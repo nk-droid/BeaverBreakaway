@@ -28,7 +28,8 @@
  *   map=m0|<daily name>                          reseed the post with another map
  *   players=<n>                                  seed n ranked players today (paired ties, one unnamed)
  *   archive=1                                    seed three past days: playable, voided, unsupported rules
- *   dropNext=submit                              process the next submission but lose its response (502)
+ *   dropSubmitFor=<user>                         process that user's next submission but lose its response (502)
+ *   failSubmitFor=<user>|none                    answer that user's submissions 503 STORAGE_UNAVAILABLE
  *   state=OPEN|GRACE|FINAL|VOID|SCHEDULED|auto   (mock mode) competition state
  *   unavailable=1|0                              (mock mode) bootstrap without a challenge
  *   participants=<n>                             (mock mode) participant count
@@ -81,7 +82,8 @@ const ctl = {
   unavailable: false,
   participants: 14,
   map: mapArg,
-  dropNext: null as string | null,
+  dropSubmitFor: null as string | null,
+  failSubmitFor: null as string | null,
 };
 const now = (): number => Date.now() + ctl.offset;
 
@@ -344,7 +346,9 @@ app.get('/__ctl', (c) => {
     loadMap(q.map);
     ctl.map = q.map;
   }
-  if (q.dropNext !== undefined) ctl.dropNext = q.dropNext === 'submit' ? 'submit' : null;
+  const userParam = (v: string | undefined): string | null => (v && /^[A-Za-z0-9_-]{1,20}$/.test(v) && v !== 'none' ? v : null);
+  if (q.dropSubmitFor !== undefined) ctl.dropSubmitFor = userParam(q.dropSubmitFor);
+  if (q.failSubmitFor !== undefined) ctl.failSubmitFor = userParam(q.failSubmitFor);
   const seeds: Promise<void>[] = [];
   if (q.players !== undefined || q.archive === '1') {
     seeds.push(
@@ -377,10 +381,14 @@ app.all('/api/*', async (c) => {
     subredditName: SUBREDDIT,
     postData: s.postData,
   };
+  const submitting = c.req.method === 'POST' && path === '/api/runs/submit';
+  if (submitting && user && ctl.failSubmitFor === user.name) {
+    return apiError(c, 'STORAGE_UNAVAILABLE', 'The game service is unavailable. Try again.', true, 500);
+  }
   const response = await contextStore.run(ctx, () => game.fetch(c.req.raw));
-  if (ctl.dropNext === 'submit' && c.req.method === 'POST' && path === '/api/runs/submit') {
+  if (submitting && user && ctl.dropSubmitFor === user.name) {
     // Processed by the server, but the answer never reaches the player.
-    ctl.dropNext = null;
+    ctl.dropSubmitFor = null;
     return c.html('<html><body>502 Bad Gateway</body></html>', 502);
   }
   if (response.status === 404 && !response.headers.get('content-type')?.includes('json')) {
