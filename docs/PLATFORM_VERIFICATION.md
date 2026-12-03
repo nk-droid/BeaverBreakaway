@@ -48,3 +48,18 @@ When the app is registered and `npm run dev` (playtest) runs, the install trigge
 | 6 | Moderator authorization, permitted and non-permitted user | menu item as moderator; `whoami.isModerator` for a non-moderator | pending |
 | 7 | Full start, finish, verify, rank, share, retry flow | after M2 | pending |
 | 8 | Daily rollover through the actual services | after M3 | pending |
+
+## Live checks raised during implementation
+
+These behaviours are covered by fakes in tests but must be confirmed against real Reddit before launch:
+
+| Raised by | Check | Why it matters |
+| --- | --- | --- |
+| A30 / D-014 | What `exec()` returns or throws on a WATCH conflict (the probe's `redis.tx.conflict` row) | The adapter must report `conflict`, never a false commit |
+| A30 / D-020 | `context.postData` reaches every `/api/*` request from both the inline and expanded entry points | Bootstrap compares it with the stored reference; if missing, every post would show as not canonical |
+| A50 | The real `onPostDelete` and `onModAction` payloads, and the `removelink`/`spamlink` action names | Removal handling must stop automatic recreation (P09) |
+| A50 | `scheduler.runJob` on a declared task without `cron` (`publication-reconcile`) | Follow-up reconciliation; the 5-minute watchdog covers it if not |
+| A50 / POSTING | The `0 0 * * *` cron fires at 00:00 **UTC** (the probe's UTC-minute cron settles this) | Day boundaries are UTC by contract |
+| A21 / D-031 | Ranked timing inside the Reddit webview on a phone: countdown alignment, background-tab behaviour, frame rate | G13/G14 are proven in desktop Chrome only |
+| A60 | `showShareSheet` availability in each client; `navigateTo` to the canonical post | Sharing falls back to copy text when unavailable |
+
