@@ -1,0 +1,43 @@
+{
+  "templateId": "hearth-meadow",
+  "templateVersion": 1,
+  "family": "close-to-home",
+  "title": "Hearth Meadow",
+  "description": "Timber lies all around the lodge. The five-log bridge to the east bank looks tempting, but will it ever pay you back?",
+  "intent": "More free timber in the meadow than one round can bank, and one expensive bridge to a small, distant east strip. Staying home should match or beat building; building late should be the worst plan.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 3301,
+  "map": [
+    "TTTTTTTTTTTTTTTTT~~TTTTT",
+    "TTT..TTT.......TT~~..TTT",
+    "T.2..3.......2..o~~...TT",
+    "T..TT...3..2..TT.~~....T",
+    "T..T.2...TT...T.2~~...TT",
+    "T.3.2...2.T..3.2.~~..T.T",
+    "T.....#..o.3......~~...T",
+    "TT.....2..2.......~~...T",
+    "TT......TT....3...~~.2.T",
+    "T......3.T..##....~~~..T",
+    "T.......o.2....2..~~~..T",
+    "T...........2.....~~.3.T",
+    "T....H::::::::::::AA:..T",
+    "T.#..:........2...~~.3.T",
+    "T....@....2..o..#.~~...T",
+    "T.3........TT....~~...TT",
+    "T..TT2....3.T.2..~~.#.TT",
+    "T...T......o.2...~~....T",
+    "T.2..3.......o..2~~..T.T",
+    "T..o...2..2...TT.~~...TT",
+    "TT......TT...2..~~.....T",
+    "TTT....o..2....2~~....TT",
+    "TTTT......TTT...~~..TTTT",
+    "TTTTTTTTTTTTTTTT~~TTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-hearth",
+      "cost": 5
+    }
+  ]
+}

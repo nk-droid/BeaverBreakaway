@@ -1,0 +1,48 @@
+{
+  "templateId": "beaver-fork",
+  "templateVersion": 1,
+  "family": "fork-in-the-river",
+  "title": "Beaver Fork",
+  "description": "The river splits around your lodge. The west bridge is cheaper, the east one opens the thicker woods. Which way do you go first?",
+  "intent": "Two bridges over the two branches of a forked river; the far banks join round the lake in the north, so one bridge reaches both sides the long way. Little free wood in the wedge, so the choice is which bridge first and whether to build the second.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 2207,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT.....T::::::T.....TTT",
+    "TT....##::~~~~::#.....TT",
+    "T.2.....:~~~~~~:..3..2.T",
+    "T..TT3..:~~~~~~:...TT..T",
+    "T..T...2:.~~~~.:o.2.T..T",
+    "T.o.2...:..~~..:...o.3.T",
+    "T.......:..~~.#:.......T",
+    "T....::::..~~..::..3...T",
+    "T....2T3...~~.o.:TT...TT",
+    "TT...:TT...~~..2:.T2..TT",
+    "T....:o.2~~~~~~.::2.2..T",
+    "T...::..~~~..~~~.:::...T",
+    "T.2.:..~~~....~~~..:#2.T",
+    "T#..:.~~~......~~~.::..T",
+    "T..o.AAA..2.....~~~.:2.T",
+    "T.2.~~~.:::...o..BBB...T",
+    "T..~~~.2..:::.:::.~~~..T",
+    "T.~~~.......:::....~~~.T",
+    "T~~~.2......H.......~~~T",
+    "~~~.........:......o.~~~",
+    "TTT.2...oT..@..T3....TTT",
+    "TTTTT....TT...TT...TTTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-west",
+      "cost": 3
+    },
+    {
+      "marker": "B",
+      "id": "bridge-east",
+      "cost": 4
+    }
+  ]
+}
