@@ -8,6 +8,7 @@ import { submissionOutcome } from '../../src/client/shell/errors.ts';
 import {
   decodeFrames,
   encodeFrames,
+  recoverable,
   loadPending,
   pendingDeadline,
   pendingFrames,
@@ -181,6 +182,15 @@ describe('pending ranked transcripts', () => {
     assert.equal(pendingDeadline(stored[0]!), Date.parse('2026-12-04T10:01:18.000Z') + 30_000);
     removePending('run00000000000000000002');
     assert.deepEqual(loadPending().map((r) => r.runId), ['run00000000000000000001']);
+  });
+
+  it('resends saved runs while the server can still answer and drops older ones', () => {
+    savePending(transcript('run00000000000000000005'), 1);
+    const [run] = loadPending();
+    assert.ok(run);
+    const finished = Date.parse(run.finishAt);
+    assert.deepEqual(recoverable([run], finished + 60_000).send.map((r) => r.runId), [run.runId], 'past the deadline it still asks the server');
+    assert.deepEqual(recoverable([run], finished + 25 * 3_600_000).drop.map((r) => r.runId), [run.runId]);
   });
 
   it('refuses incomplete transcripts and ignores corrupt storage', () => {

@@ -127,3 +127,22 @@ export const removePending = (runId: string): void => {
 export const pendingDeadline = (run: PendingRun): number => (parseIso(run.submitBy) ?? 0) + PROCESSING_DEADLINE_MS;
 
 export const pendingFrames = (run: PendingRun): InputFrame[] => decodeFrames(run.frames) ?? [];
+
+/** Run records live 24 hours after the round (Retention.runAfterFinishMs); after that there is nothing to recover. */
+const RUN_RECORD_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Which saved runs are worth sending again at `nowMs`. Within a day of the
+ * round the server still holds the run and answers with its receipt or its
+ * settled error (even past the deadline, an accepted run returns its
+ * receipt); older transcripts are dropped quietly.
+ */
+export const recoverable = (runs: readonly PendingRun[], nowMs: number): { send: PendingRun[]; drop: PendingRun[] } => {
+  const send: PendingRun[] = [];
+  const drop: PendingRun[] = [];
+  for (const run of runs) {
+    const finishedAt = parseIso(run.finishAt) ?? 0;
+    (nowMs - finishedAt > RUN_RECORD_MS ? drop : send).push(run);
+  }
+  return { send, drop };
+};

@@ -18,7 +18,7 @@ import {
 import { formatDay, type PlayMode } from './format.ts';
 import { loadGameModule } from './game-loader.ts';
 import { ScreenMachine, type Screen, type ScreenChange } from './machine.ts';
-import { loadPending, pendingDeadline, pendingFrames, removePending, savePending, type PendingRun } from './pending.ts';
+import { loadPending, pendingDeadline, pendingFrames, recoverable, removePending, savePending, type PendingRun } from './pending.ts';
 import { createPlayStage, type PlayStage } from './play-layout.ts';
 import { openPrivacyDialog } from './privacy.ts';
 import { promptSignIn } from './platform.ts';
@@ -595,7 +595,8 @@ export class ShellApp {
    */
   private async recover(boot: BootstrapResponse): Promise<void> {
     if (this.recovering) return;
-    const pending = loadPending();
+    const { send: pending, drop } = recoverable(loadPending(), this.clock.now());
+    for (const run of drop) removePending(run.runId);
     const active = boot.player.activeRun;
     if (pending.length === 0) {
       if (active && active.state === 'ISSUED' && (parseIso(active.finishAt) ?? 0) > this.clock.now()) {
