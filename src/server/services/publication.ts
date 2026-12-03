@@ -1,6 +1,6 @@
 import type { PublicationState } from '../../shared/contracts/api.ts';
 import { parseManifest, postDataFor, type DailyManifest } from '../../shared/contracts/manifest.ts';
-import type { AppPost, CreatePostOutcome, Deps, LogEvent, RedisPort, RedisTx } from '../../shared/contracts/platform.ts';
+import type { AppPost, CreatePostOutcome, Deps, LogEvent } from '../../shared/contracts/platform.ts';
 import {
   Keys,
   Retention,
@@ -9,9 +9,20 @@ import {
   type ContentRecord,
   type PostRecord,
   type PublicationRecord,
-  type Settings,
 } from '../../shared/contracts/storage.ts';
 import { dailyNumber, dayWindow, isDayKey, type DayKey } from '../../shared/contracts/time.ts';
+import {
+  abort,
+  commit,
+  decodeJson,
+  isPostRecord,
+  loadChallenge,
+  readSettings,
+  setWithExpiry,
+  withTransaction,
+  type TxResult,
+  type TxWriter,
+} from '../storage/index.ts';
 
 /**
  * Owner: A50. Daily publication state machine (POSTING_AND_OPERATIONS.md
@@ -43,48 +54,6 @@ export const RECONCILE_RETRY_DELAY_MS = 60_000;
 /** Declared one-off scheduler task for the follow-up (see the A50 devvit.json additions). */
 export const RECONCILE_TASK = 'publication-reconcile';
 const DETAIL_MAX = 200;
-const TX_ATTEMPTS = 4;
-
-// ---------------------------------------------------------------- transactions
-
-export type TxPlan<T> = { abort: T } | { result: T; writes: (tx: RedisTx) => Promise<void> };
-export type TxOutcome<T> =
-  | { status: 'committed'; value: T }
-  | { status: 'aborted'; value: T }
-  | { status: 'conflict' };
-
-/**
- * Optimistic transaction: WATCH `keys`, let `plan` read with the plain port
- * and decide, then MULTI/EXEC its writes. A conflict re-runs the plan. Every
- * early exit (abort or thrown error before EXEC) releases the watch.
- */
-export const runTx = async <T>(
-  redis: RedisPort,
-  keys: string[],
-  plan: () => Promise<TxPlan<T>>,
-  attempts = TX_ATTEMPTS
-): Promise<TxOutcome<T>> => {
-  for (let i = 0; i < attempts; i += 1) {
-    const tx = await redis.watch(...keys);
-    let stage: 'planning' | 'queued' | 'exec' = 'planning';
-    try {
-      const decision = await plan();
-      if ('abort' in decision) {
-        await tx.unwatch();
-        return { status: 'aborted', value: decision.abort };
-      }
-      await tx.multi();
-      stage = 'queued';
-      await decision.writes(tx);
-      stage = 'exec';
-      if ((await tx.exec()) === 'committed') return { status: 'committed', value: decision.result };
-    } catch (error) {
-      if (stage !== 'exec') await (stage === 'queued' ? tx.discard() : tx.unwatch()).catch(() => undefined);
-      throw error;
-    }
-  }
-  return { status: 'conflict' };
-};
 
 // ---------------------------------------------------------------- records
 
@@ -134,25 +103,6 @@ export const loadPublication = async (deps: Deps, dayKey: DayKey): Promise<Loade
   return { record, malformed: record === null };
 };
 
-export const parseSettings = (raw: string | undefined): Settings | null => {
-  const value = parseJson(raw);
-  if (
-    !isObj(value) ||
-    value.schemaVersion !== 1 ||
-    typeof value.publishingEnabled !== 'boolean' ||
-    !(value.launchDay === null || isDayKey(value.launchDay)) ||
-    !Number.isSafeInteger(value.initializedAt)
-  ) {
-    return null;
-  }
-  return {
-    schemaVersion: 1,
-    publishingEnabled: value.publishingEnabled,
-    launchDay: value.launchDay,
-    initializedAt: value.initializedAt as number,
-  };
-};
-
 /** Settings as the publisher sees them; anything missing or unreadable means "do not post automatically". */
 export type EffectiveSettings = {
   publishingEnabled: boolean;
@@ -160,17 +110,11 @@ export type EffectiveSettings = {
   status: 'ok' | 'missing' | 'unreadable';
 };
 
-export const readSettings = async (deps: Deps): Promise<EffectiveSettings> => {
-  const raw = await deps.redis.get(Keys.settings());
-  if (raw === undefined) return { publishingEnabled: false, launchDay: null, status: 'missing' };
-  const settings = parseSettings(raw);
-  if (!settings) return { publishingEnabled: false, launchDay: null, status: 'unreadable' };
-  return { publishingEnabled: settings.publishingEnabled, launchDay: settings.launchDay, status: 'ok' };
-};
-
-const parseChallenge = (raw: string | undefined): ChallengeRecord | null => {
-  const value = parseJson(raw);
-  return isObj(value) && isObj(value.manifest) ? (value as ChallengeRecord) : null;
+export const publishingSettings = async (deps: Deps): Promise<EffectiveSettings> => {
+  const settings = await readSettings(deps);
+  if (settings) return { publishingEnabled: settings.publishingEnabled, launchDay: settings.launchDay, status: 'ok' };
+  const missing = (await deps.redis.get(Keys.settings())) === undefined;
+  return { publishingEnabled: false, launchDay: null, status: missing ? 'missing' : 'unreadable' };
 };
 
 const parseContent = (raw: string | undefined): ContentRecord | null => {
@@ -178,11 +122,6 @@ const parseContent = (raw: string | undefined): ContentRecord | null => {
   return isObj(value) && typeof value.contentHash === 'string' && typeof value.state === 'string'
     ? (value as ContentRecord)
     : null;
-};
-
-export const parsePostRecord = (raw: string | undefined): PostRecord | null => {
-  const value = parseJson(raw);
-  return isObj(value) && typeof value.postId === 'string' && isDayKey(value.dayKey) ? (value as PostRecord) : null;
 };
 
 // Absolute retention deadlines, all governed by the day's close (D-011): a
@@ -194,15 +133,13 @@ export const postExpiry = (dayKey: DayKey): number => closesAt(dayKey) + Retenti
 export const contentExpiry = (dayKey: DayKey): number => closesAt(dayKey) + Retention.contentMs;
 
 /** Writes a JSON record with an absolute expiry and indexes it for cleanup. */
-export const putJson = async (tx: RedisTx, key: string, value: unknown, expireAtMs: number): Promise<void> => {
-  await tx.set(key, JSON.stringify(value), { expireAtMs });
-  await tx.zAdd(Keys.expiryIndex(), { member: key, score: expireAtMs });
-};
+export const putJson = (tx: TxWriter, key: string, value: unknown, expireAtMs: number): Promise<void> =>
+  setWithExpiry(tx, key, JSON.stringify(value), expireAtMs);
 
-const putPublication = (tx: RedisTx, record: PublicationRecord): Promise<void> =>
+const putPublication = (tx: TxWriter, record: PublicationRecord): Promise<void> =>
   putJson(tx, Keys.publish(record.dayKey), record, publishExpiry(record.dayKey));
 
-const putPost = (tx: RedisTx, record: PostRecord): Promise<void> =>
+const putPost = (tx: TxWriter, record: PostRecord): Promise<void> =>
   putJson(tx, Keys.post(record.postId), record, postExpiry(record.dayKey));
 
 const emptyRecord = (dayKey: DayKey, now: number): PublicationRecord => ({
@@ -238,17 +175,16 @@ export const buildAudit = (deps: Deps, input: AuditInput): AuditRecord => ({
 });
 
 /** Queues a bounded moderator-action record (90-day retention) inside a transaction. */
-export const queueAudit = async (tx: RedisTx, record: AuditRecord): Promise<void> => {
+export const queueAudit = async (tx: TxWriter, record: AuditRecord): Promise<void> => {
   await putJson(tx, Keys.audit(record.id), record, record.at + Retention.auditMs);
   await tx.zAdd(Keys.auditIndex(), { member: record.id, score: record.at });
 };
 
 export const recordAudit = async (deps: Deps, input: AuditInput): Promise<AuditRecord> => {
   const record = buildAudit(deps, input);
-  const outcome = await runTx(deps.redis, [Keys.audit(record.id)], async () => ({
-    result: record,
-    writes: (tx) => queueAudit(tx, record),
-  }));
+  const outcome = await withTransaction<AuditRecord>(deps.redis, [Keys.audit(record.id)], async () =>
+    commit(record, (tx) => queueAudit(tx, record))
+  );
   if (outcome.status !== 'committed') throw new Error('audit write conflicted');
   return record;
 };
@@ -407,16 +343,18 @@ type Source =
  * and pass the structural manifest checks.
  */
 const loadSource = async (deps: Deps, dayKey: DayKey, launchDay: DayKey | null): Promise<Source> => {
+  // Raw index read: a present but malformed entry still means "frozen" and is never re-frozen.
   const frozenId = await deps.redis.hGet(Keys.dayChallenge(), dayKey);
   if (frozenId !== undefined) {
-    const challenge = parseChallenge(await deps.redis.get(Keys.challenge(frozenId)));
-    if (!challenge) return { kind: 'invalid', detail: 'FROZEN_CHALLENGE_MISSING', permanent: true };
-    const parsed = parseManifest(challenge.manifest);
-    if (!parsed.ok || parsed.value.dayKey !== dayKey || parsed.value.challengeId !== frozenId) {
-      return { kind: 'invalid', detail: 'FROZEN_CHALLENGE_INVALID', permanent: true };
+    const loaded = await loadChallenge(deps, frozenId);
+    if (!loaded.ok) {
+      const detail = loaded.reason === 'MANIFEST_MISSING' ? 'FROZEN_CHALLENGE_MISSING' : 'FROZEN_CHALLENGE_INVALID';
+      return { kind: 'invalid', detail, permanent: true };
     }
-    if (challenge.voided) return { kind: 'invalid', detail: 'CHALLENGE_VOIDED', permanent: true };
-    return { kind: 'ok', manifest: parsed.value, frozen: true };
+    const { manifest, voided } = loaded.record;
+    if (manifest.dayKey !== dayKey) return { kind: 'invalid', detail: 'FROZEN_CHALLENGE_INVALID', permanent: true };
+    if (voided) return { kind: 'invalid', detail: 'CHALLENGE_VOIDED', permanent: true };
+    return { kind: 'ok', manifest, frozen: true };
   }
   const hash = await deps.redis.hGet(Keys.queue(), dayKey);
   if (hash === undefined) return { kind: 'none', detail: 'NO_APPROVED_CONTENT' };
@@ -436,10 +374,10 @@ const loadSource = async (deps: Deps, dayKey: DayKey, launchDay: DayKey | null):
   if (launchDay !== null && dailyNumber(launchDay, dayKey) !== manifest.dailyNumber) {
     return { kind: 'invalid', detail: 'DAILY_NUMBER_MISMATCH', permanent: false };
   }
-  const existing = parseChallenge(await deps.redis.get(Keys.challenge(manifest.challengeId)));
-  if (existing && existing.manifest.contentHash !== hash) {
-    return { kind: 'invalid', detail: 'CHALLENGE_ID_IN_USE', permanent: false };
-  }
+  // The ID must be free, or frozen with exactly this content; a corrupt record is never overwritten.
+  const existing = await loadChallenge(deps, manifest.challengeId);
+  const occupied = existing.ok ? existing.record.manifest.contentHash !== hash : existing.reason !== 'MANIFEST_MISSING';
+  if (occupied) return { kind: 'invalid', detail: 'CHALLENGE_ID_IN_USE', permanent: false };
   return { kind: 'ok', manifest, frozen: false };
 };
 
@@ -456,7 +394,7 @@ const markInvalid = async (
   permanent: boolean
 ): Promise<PublishResult> => {
   const state: PublicationState = permanent ? 'FAILED' : 'READY';
-  const outcome = await runTx<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const { record, malformed } = await loadPublication(deps, dayKey);
     const idle =
@@ -464,7 +402,7 @@ const markInvalid = async (
       record.state === 'READY' ||
       record.state === 'FAILED' ||
       (record.state === 'CLAIMED' && !leaseLive(record, now));
-    if (malformed || !idle || (record?.state === state && record.error === detail)) return { abort: record };
+    if (malformed || !idle || (record?.state === state && record.error === detail)) return abort(record);
     const next: PublicationRecord = {
       ...(record ?? emptyRecord(dayKey, now)),
       state,
@@ -473,7 +411,7 @@ const markInvalid = async (
       lastTransitionAt: now,
       error: detail,
     };
-    return { result: next, writes: (tx) => putPublication(tx, next) };
+    return commit(next, (tx) => putPublication(tx, next));
   });
   return resultOf(dayKey, 'invalid-content', outcome.status === 'conflict' ? null : outcome.value, detail);
 };
@@ -530,10 +468,10 @@ const claim = async (
   const owner = deps.ids.randomId();
   const attemptId = deps.ids.randomId();
   const allow = claimable(mode, actor);
-  const outcome = await runTx<{ record: PublicationRecord | null; next: PublicationRecord | null }>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<{ record: PublicationRecord | null; next: PublicationRecord | null }>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const { record, malformed } = await loadPublication(deps, dayKey);
-    if (malformed || !allow(record, now)) return { abort: { record, next: null } };
+    if (malformed || !allow(record, now)) return abort({ record, next: null });
     const base = record ?? emptyRecord(dayKey, now);
     // A replacement keeps the removed post on the day's record as a non-canonical post.
     const duplicates =
@@ -552,7 +490,7 @@ const claim = async (
       reconcileAttempts: 0,
       error: null,
     };
-    return { result: { record, next }, writes: (tx) => putPublication(tx, next) };
+    return commit({ record, next }, (tx) => putPublication(tx, next));
   });
   if (outcome.status === 'committed') {
     return { claim: { owner, attemptId, manifest, mode, previous: outcome.value.record } };
@@ -569,42 +507,43 @@ const claim = async (
 const freeze = async (deps: Deps, dayKey: DayKey, owned: Claim): Promise<string | null> => {
   const m = owned.manifest;
   const keys = [Keys.publish(dayKey), Keys.challenge(m.challengeId), Keys.content(m.contentHash), Keys.queue()];
-  const outcome = await runTx<string | null>(deps.redis, keys, async () => {
+  const outcome = await withTransaction<string | null>(deps.redis, keys, async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
     if (!ownedBy(record, owned) || record.state !== 'CLAIMED' || !leaseLive(record, now)) {
-      return { abort: 'SUPERSEDED' };
+      return abort('SUPERSEDED');
     }
     const frozenId = await deps.redis.hGet(Keys.dayChallenge(), dayKey);
-    if (frozenId !== undefined && frozenId !== m.challengeId) return { abort: 'DAY_FROZEN_TO_ANOTHER_CHALLENGE' };
-    const existing = parseChallenge(await deps.redis.get(Keys.challenge(m.challengeId)));
-    if (frozenId !== undefined && !existing) return { abort: 'FROZEN_CHALLENGE_MISSING' };
-    if (existing && existing.manifest.contentHash !== m.contentHash) return { abort: 'CHALLENGE_ID_IN_USE' };
-    if (existing?.voided) return { abort: 'CHALLENGE_VOIDED' };
+    if (frozenId !== undefined && frozenId !== m.challengeId) return abort('DAY_FROZEN_TO_ANOTHER_CHALLENGE');
+    const loaded = await loadChallenge(deps, m.challengeId);
+    if (!loaded.ok && loaded.reason !== 'MANIFEST_MISSING') {
+      return abort(frozenId !== undefined ? 'FROZEN_CHALLENGE_INVALID' : 'CHALLENGE_ID_IN_USE');
+    }
+    const existing = loaded.ok ? loaded.record : null;
+    if (frozenId !== undefined && !existing) return abort('FROZEN_CHALLENGE_MISSING');
+    if (existing && existing.manifest.contentHash !== m.contentHash) return abort('CHALLENGE_ID_IN_USE');
+    if (existing?.voided) return abort('CHALLENGE_VOIDED');
     let content: ContentRecord | null = null;
     if (frozenId === undefined) {
       // Not frozen yet: the queue must still name exactly this approved hash.
-      if ((await deps.redis.hGet(Keys.queue(), dayKey)) !== m.contentHash) return { abort: 'QUEUE_CHANGED' };
+      if ((await deps.redis.hGet(Keys.queue(), dayKey)) !== m.contentHash) return abort('QUEUE_CHANGED');
       content = parseContent(await deps.redis.get(Keys.content(m.contentHash)));
       if (!content || content.contentHash !== m.contentHash || content.state !== 'APPROVED') {
-        return { abort: 'CONTENT_NOT_APPROVED' };
+        return abort('CONTENT_NOT_APPROVED');
       }
     }
-    if (existing && frozenId !== undefined) return { abort: null };
-    return {
-      result: null,
-      writes: async (tx) => {
-        if (!existing) {
-          const challenge: ChallengeRecord = { manifest: m, frozenAt: now, voided: null };
-          await putJson(tx, Keys.challenge(m.challengeId), challenge, challengeExpiry(dayKey));
-        }
-        if (frozenId === undefined) await tx.hSet(Keys.dayChallenge(), { [dayKey]: m.challengeId });
-        if (content) {
-          const frozen: ContentRecord = { ...content, state: 'FROZEN' };
-          await putJson(tx, Keys.content(m.contentHash), frozen, contentExpiry(dayKey));
-        }
-      },
-    };
+    if (existing && frozenId !== undefined) return abort(null);
+    return commit(null, async (tx) => {
+      if (!existing) {
+        const challenge: ChallengeRecord = { manifest: m, frozenAt: now, voided: null };
+        await putJson(tx, Keys.challenge(m.challengeId), challenge, challengeExpiry(dayKey));
+      }
+      if (frozenId === undefined) await tx.hSet(Keys.dayChallenge(), { [dayKey]: m.challengeId });
+      if (content) {
+        const frozen: ContentRecord = { ...content, state: 'FROZEN' };
+        await putJson(tx, Keys.content(m.contentHash), frozen, contentExpiry(dayKey));
+      }
+    });
   });
   if (outcome.status === 'conflict') return 'FREEZE_CONTENDED';
   return outcome.value;
@@ -616,19 +555,19 @@ const freeze = async (deps: Deps, dayKey: DayKey, owned: Claim): Promise<string 
  * marker). Returns null when we may call Reddit, else the reason.
  */
 const beginPosting = async (deps: Deps, dayKey: DayKey, owned: Claim): Promise<string | null> => {
-  const outcome = await runTx<string | null>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<string | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
-    if (!ownedBy(record, owned) || record.state !== 'CLAIMED') return { abort: 'SUPERSEDED' };
-    if (!leaseLive(record, now)) return { abort: 'LEASE_EXPIRED_BEFORE_CREATE' };
-    if (now >= closesAt(dayKey)) return { abort: 'DAY_CLOSED_BEFORE_CREATE' };
+    if (!ownedBy(record, owned) || record.state !== 'CLAIMED') return abort('SUPERSEDED');
+    if (!leaseLive(record, now)) return abort('LEASE_EXPIRED_BEFORE_CREATE');
+    if (now >= closesAt(dayKey)) return abort('DAY_CLOSED_BEFORE_CREATE');
     const next: PublicationRecord = {
       ...record,
       state: 'POSTING',
       lastTransitionAt: now,
       leaseExpiresAt: now + PUBLICATION_LEASE_MS,
     };
-    return { result: null, writes: (tx) => putPublication(tx, next) };
+    return commit(null, (tx) => putPublication(tx, next));
   });
   if (outcome.status === 'conflict') return 'POSTING_CONTENDED';
   return outcome.value;
@@ -648,15 +587,15 @@ const release = async (
   detail: string,
   fallback: 'READY' | 'FAILED'
 ): Promise<PublicationRecord | null> => {
-  const outcome = await runTx<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
-    if (!ownedBy(record, owned) || !from.includes(record.state)) return { abort: record };
+    if (!ownedBy(record, owned) || !from.includes(record.state)) return abort(record);
     const next: PublicationRecord =
       owned.mode === 'retry' && owned.previous
         ? { ...owned.previous, lastTransitionAt: now, error: bounded(`RETRY_NOT_CREATED: ${detail}`) }
         : { ...record, state: fallback, owner: null, leaseExpiresAt: null, lastTransitionAt: now, error: bounded(detail) };
-    return { result: next, writes: (tx) => putPublication(tx, next) };
+    return commit(next, (tx) => putPublication(tx, next));
   });
   return outcome.status === 'conflict' ? null : outcome.value;
 };
@@ -664,6 +603,7 @@ const release = async (
 const PERMANENT_FREEZE_FAILURES = new Set([
   'DAY_FROZEN_TO_ANOTHER_CHALLENGE',
   'FROZEN_CHALLENGE_MISSING',
+  'FROZEN_CHALLENGE_INVALID',
   'CHALLENGE_ID_IN_USE',
   'CHALLENGE_VOIDED',
 ]);
@@ -712,10 +652,10 @@ const markUncertain = async (
   owned: Claim,
   detail: string
 ): Promise<PublicationRecord | null> => {
-  const outcome = await runTx<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
-    if (!ownedBy(record, owned) || record.state !== 'POSTING') return { abort: record };
+    if (!ownedBy(record, owned) || record.state !== 'POSTING') return abort(record);
     const next: PublicationRecord = {
       ...record,
       state: 'RECONCILE_REQUIRED',
@@ -725,7 +665,7 @@ const markUncertain = async (
       reconcileAttempts: 0,
       error: bounded(detail),
     };
-    return { result: next, writes: (tx) => putPublication(tx, next) };
+    return commit(next, (tx) => putPublication(tx, next));
   });
   return outcome.status === 'conflict' ? null : outcome.value;
 };
@@ -751,15 +691,16 @@ const readPostRecords = async (deps: Deps, postIds: readonly string[]): Promise<
   const raws = await deps.redis.mGet(ids.map((id) => Keys.post(id)));
   const found = new Map<string, PostRecord>();
   ids.forEach((id, i) => {
-    const record = parsePostRecord(raws[i]);
-    if (record) found.set(id, record);
+    const raw = raws[i];
+    const record = raw === undefined ? null : decodeJson(deps, raw, 'post', isPostRecord);
+    if (record && record.postId === id) found.set(id, record);
   });
   return found;
 };
 
 /** Marks posts as non-canonical for their day, keeping any removal already recorded. */
 const demote = async (
-  tx: RedisTx,
+  tx: TxWriter,
   postIds: readonly string[],
   posts: ReadonlyMap<string, AppPost>,
   known: ReadonlyMap<string, PostRecord>,
@@ -782,12 +723,12 @@ const demote = async (
 /** created: POSTING (ours) -> PUBLISHED with the canonical PostRecord, in one transaction. */
 const recordCreated = async (deps: Deps, dayKey: DayKey, owned: Claim, postId: string, actor: Actor): Promise<PublishResult> => {
   const data = postDataFor(owned.manifest);
-  let outcome: TxOutcome<PublicationRecord | null>;
+  let outcome: TxResult<PublicationRecord | null>;
   try {
-    outcome = await runTx<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey), Keys.post(postId)], async () => {
+    outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey), Keys.post(postId)], async () => {
       const now = deps.clock.now();
       const record = (await loadPublication(deps, dayKey)).record;
-      if (!ownedBy(record, owned) || record.state !== 'POSTING') return { abort: record };
+      if (!ownedBy(record, owned) || record.state !== 'POSTING') return abort(record);
       const known = await readPostRecords(deps, record.duplicates);
       const next: PublicationRecord = {
         ...record,
@@ -799,14 +740,11 @@ const recordCreated = async (deps: Deps, dayKey: DayKey, owned: Claim, postId: s
         reconcileAttempts: 0,
         error: null,
       };
-      return {
-        result: next,
-        writes: async (tx) => {
-          await putPost(tx, postRecordOf(data, postId, true, null));
-          await demote(tx, record.duplicates, new Map(), known, now);
-          await putPublication(tx, next);
-        },
-      };
+      return commit(next, async (tx) => {
+        await putPost(tx, postRecordOf(data, postId, true, null));
+        await demote(tx, record.duplicates, new Map(), known, now);
+        await putPublication(tx, next);
+      });
     });
   } catch (error) {
     // The post exists but its canonical record could not be written (P05).
@@ -951,11 +889,11 @@ const findMatchingPosts = async (deps: Deps, record: PublicationRecord, extra: r
 
 /** POSTING whose lease expired -> RECONCILE_REQUIRED (the create may have happened). */
 const expireToUncertain = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord): Promise<PublicationRecord | null> => {
-  const outcome = await runTx<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
     if (!record || record.state !== 'POSTING' || record.attemptId !== seen.attemptId || leaseLive(record, now)) {
-      return { abort: record };
+      return abort(record);
     }
     const next: PublicationRecord = {
       ...record,
@@ -966,7 +904,7 @@ const expireToUncertain = async (deps: Deps, dayKey: DayKey, seen: PublicationRe
       reconcileAttempts: 0,
       error: 'LEASE_EXPIRED_DURING_CREATE',
     };
-    return { result: next, writes: (tx) => putPublication(tx, next) };
+    return commit(next, (tx) => putPublication(tx, next));
   });
   if (outcome.status === 'committed') {
     deps.log.event({ action: 'publication.lease-expired', status: 'warn', dayKey, ...(seen.attemptId ? { publicationId: seen.attemptId } : {}) });
@@ -992,17 +930,17 @@ const duplicateError = (live: number): string | null =>
 const settle = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord, posts: AppPost[]): Promise<PublishResult> => {
   const byId = new Map(posts.map((post) => [post.postId, post]));
   const keys = [Keys.publish(dayKey), ...posts.map((post) => Keys.post(post.postId))];
-  const outcome = await runTx<Settled>(deps.redis, keys, async () => {
+  const outcome = await withTransaction<Settled>(deps.redis, keys, async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
     if (!record || record.challengeId !== seen.challengeId || record.contentHash !== seen.contentHash) {
-      return { abort: { kind: 'unchanged', record } };
+      return abort({ kind: 'unchanged', record });
     }
     const known = await readPostRecords(deps, [...byId.keys(), ...record.duplicates, ...(record.postId ? [record.postId] : [])]);
 
     if (record.state === 'PUBLISHED' || record.state === 'REMOVED') {
       const fresh = posts.filter((post) => post.postId !== record.postId && !record.duplicates.includes(post.postId));
-      if (fresh.length === 0) return { abort: { kind: 'unchanged', record } };
+      if (fresh.length === 0) return abort({ kind: 'unchanged', record });
       const duplicates = unique([...record.duplicates, ...fresh.map((post) => post.postId)]).sort();
       const live = duplicates.filter((id) => byId.get(id)?.removed === false).length;
       const next: PublicationRecord = {
@@ -1010,13 +948,10 @@ const settle = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord, posts
         duplicates,
         error: record.state === 'PUBLISHED' ? duplicateError(live) : record.error,
       };
-      return {
-        result: { kind: 'duplicates', record: next, fresh: fresh.length },
-        writes: async (tx) => {
-          await demote(tx, fresh.map((post) => post.postId), byId, known, now);
-          await putPublication(tx, next);
-        },
-      };
+      return commit({ kind: 'duplicates', record: next, fresh: fresh.length }, async (tx) => {
+        await demote(tx, fresh.map((post) => post.postId), byId, known, now);
+        await putPublication(tx, next);
+      });
     }
 
     const { canonical, others } = chooseCanonical(posts);
@@ -1036,14 +971,11 @@ const settle = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord, posts
         error: duplicateError(liveDuplicates),
       };
       const data = canonical.postData;
-      return {
-        result: { kind: 'adopted', record: next, liveDuplicates },
-        writes: async (tx) => {
-          await putPost(tx, postRecordOf(data, canonical.postId, true, known.get(canonical.postId)?.removedAt ?? null));
-          await demote(tx, duplicates, byId, known, now);
-          await putPublication(tx, next);
-        },
-      };
+      return commit({ kind: 'adopted', record: next, liveDuplicates }, async (tx) => {
+        await putPost(tx, postRecordOf(data, canonical.postId, true, known.get(canonical.postId)?.removedAt ?? null));
+        await demote(tx, duplicates, byId, known, now);
+        await putPublication(tx, next);
+      });
     }
 
     const [first, ...rest] = [...posts].sort(byCreation);
@@ -1063,19 +995,16 @@ const settle = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord, posts
         error: 'POST_REMOVED',
       };
       const data = first.postData;
-      return {
-        result: { kind: 'removed', record: next },
-        writes: async (tx) => {
-          await putPost(tx, postRecordOf(data, first.postId, true, known.get(first.postId)?.removedAt ?? now));
-          await demote(tx, duplicates, byId, known, now);
-          await putPublication(tx, next);
-        },
-      };
+      return commit({ kind: 'removed', record: next }, async (tx) => {
+        await putPost(tx, postRecordOf(data, first.postId, true, known.get(first.postId)?.removedAt ?? now));
+        await demote(tx, duplicates, byId, known, now);
+        await putPublication(tx, next);
+      });
     }
 
     // Nothing visible. Absence from a bounded listing is not proof the create failed.
     if (record.state !== 'RECONCILE_REQUIRED' || record.attemptId !== seen.attemptId) {
-      return { abort: { kind: 'unchanged', record } };
+      return abort({ kind: 'unchanged', record });
     }
     const attempts = record.reconcileAttempts + 1;
     const next: PublicationRecord = {
@@ -1086,7 +1015,7 @@ const settle = async (deps: Deps, dayKey: DayKey, seen: PublicationRecord, posts
           ? `MODERATOR_REQUIRED: no matching post visible after ${attempts} checks; adopt a post or authorize retry-create`
           : `NOT_VISIBLE: no matching post among the newest ${RECONCILE_SCAN_LIMIT} (check ${attempts})`,
     };
-    return { result: { kind: 'not-visible', record: next }, writes: (tx) => putPublication(tx, next) };
+    return commit({ kind: 'not-visible', record: next }, (tx) => putPublication(tx, next));
   });
 
   const now = deps.clock.now();
@@ -1166,7 +1095,7 @@ const ensureInner = async (deps: Deps, dayKey: DayKey, actor: Actor): Promise<Pu
   if (now < window.opensAt) return resultOf(dayKey, 'not-today', null, 'DAY_NOT_OPEN');
   if (now >= window.closesAt) return resultOf(dayKey, 'not-today', null, 'DAY_CLOSED');
 
-  const settings = await readSettings(deps);
+  const settings = await publishingSettings(deps);
   if (actor.kind !== 'moderator') {
     if (!settings.publishingEnabled) {
       return resultOf(dayKey, 'disabled', null, settings.status === 'ok' ? 'PUBLISHING_DISABLED' : `SETTINGS_${settings.status.toUpperCase()}`);
@@ -1268,17 +1197,17 @@ export const adoptPost = async (
     if (!matchesPublication(post, seen) || !post.postData) return resultOf(dayKey, 'refused', seen, 'POST_DOES_NOT_MATCH');
     const data = post.postData;
 
-    const outcome = await runTx<{ record: PublicationRecord | null; refusal: string | null }>(deps.redis, [Keys.publish(dayKey), Keys.post(postId)], async () => {
+    const outcome = await withTransaction<{ record: PublicationRecord | null; refusal: string | null }>(deps.redis, [Keys.publish(dayKey), Keys.post(postId)], async () => {
       const now = deps.clock.now();
       const record = (await loadPublication(deps, dayKey)).record;
       if (!record || record.challengeId !== seen.challengeId || record.contentHash !== seen.contentHash) {
-        return { abort: { record, refusal: 'PUBLICATION_CHANGED' } };
+        return abort({ record, refusal: 'PUBLICATION_CHANGED' });
       }
       if (record.state === 'PUBLISHED') {
-        return { abort: { record, refusal: record.postId === postId ? null : 'ALREADY_PUBLISHED' } };
+        return abort({ record, refusal: record.postId === postId ? null : 'ALREADY_PUBLISHED' });
       }
       if ((record.state === 'CLAIMED' || record.state === 'POSTING') && leaseLive(record, now)) {
-        return { abort: { record, refusal: 'BUSY' } };
+        return abort({ record, refusal: 'BUSY' });
       }
       const duplicates = unique([...record.duplicates, ...(record.postId ? [record.postId] : [])])
         .filter((id) => id !== postId)
@@ -1301,15 +1230,12 @@ export const adoptPost = async (
         reason: `adopted existing post from ${record.state}`,
         detail: `post=${postId} previous=${record.postId ?? 'none'} attempt=${record.attemptId ?? 'none'}`,
       });
-      return {
-        result: { record: next, refusal: null },
-        writes: async (tx) => {
-          await putPost(tx, postRecordOf(data, postId, true, null));
-          await demote(tx, duplicates, new Map(), known, now);
-          await putPublication(tx, next);
-          await queueAudit(tx, audit);
-        },
-      };
+      return commit({ record: next, refusal: null }, async (tx) => {
+        await putPost(tx, postRecordOf(data, postId, true, null));
+        await demote(tx, duplicates, new Map(), known, now);
+        await putPublication(tx, next);
+        await queueAudit(tx, audit);
+      });
     });
     if (outcome.status === 'conflict') return resultOf(dayKey, 'busy', null, 'ADOPT_CONTENDED');
     const { record, refusal } = outcome.value;
@@ -1367,7 +1293,7 @@ export const retryCreate = async (
       reason: consequence,
       detail: `state=${record?.state ?? 'none'} attempt=${record?.attemptId ?? 'none'} challenge=${record?.challengeId ?? 'none'}`,
     });
-    const settings = await readSettings(deps);
+    const settings = await publishingSettings(deps);
     const attempt = await attemptCreate(deps, dayKey, actor, settings.launchDay, 'retry');
     return attempt.status === 'published' ? { ...attempt, detail: consequence } : attempt;
   });

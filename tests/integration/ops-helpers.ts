@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createTestPlatform, type TestPlatform } from '../../src/server/platform/fakes.ts';
-import { parsePostRecord, parsePublication, type ModeratorActor } from '../../src/server/services/publication.ts';
+import { parsePublication, type ModeratorActor } from '../../src/server/services/publication.ts';
+import { readPost as readStoredPost } from '../../src/server/storage/index.ts';
 import type { ContentState } from '../../src/shared/contracts/api.ts';
 import { postDataFor, withContentHash, type DailyManifest, type ManifestBody } from '../../src/shared/contracts/manifest.ts';
 import type { AppPost } from '../../src/shared/contracts/platform.ts';
@@ -90,8 +91,7 @@ export const setup = async (
 export const readPublication = async (p: TestPlatform, dayKey: DayKey): Promise<PublicationRecord | null> =>
   parsePublication(await p.redis.get(Keys.publish(dayKey)));
 
-export const readPost = async (p: TestPlatform, postId: string): Promise<PostRecord | null> =>
-  parsePostRecord(await p.redis.get(Keys.post(postId)));
+export const readPost = (p: TestPlatform, postId: string): Promise<PostRecord | null> => readStoredPost(p, postId);
 
 export const readChallenge = async (p: TestPlatform, challengeId: string): Promise<ChallengeRecord | null> => {
   const raw = await p.redis.get(Keys.challenge(challengeId));

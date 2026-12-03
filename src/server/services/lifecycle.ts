@@ -2,17 +2,15 @@ import type { PublicationState } from '../../shared/contracts/api.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { Keys, type PostRecord, type PublicationRecord, type Settings } from '../../shared/contracts/storage.ts';
 import type { DayKey } from '../../shared/contracts/time.ts';
+import { abort, commit, isSettings, readPost, withTransaction } from '../storage/index.ts';
 import {
   buildAudit,
   loadPublication,
-  parsePostRecord,
-  parseSettings,
   postExpiry,
   publishExpiry,
   putJson,
   queueAudit,
   retryCreate,
-  runTx,
   type ModeratorActor,
   type PublishResult,
 } from './publication.ts';
@@ -78,20 +76,20 @@ export const initializeInstallation = async (
     // Losing the NX race means a concurrent trigger initialized it first.
     return { outcome: created ? 'created' : 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
   }
-  if (parseSettings(raw)) return { outcome: 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
-
   const { value, version } = versionOf(raw);
+  if (isSettings(value)) return { outcome: 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
+
   const migrate = version !== null && version !== SETTINGS_SCHEMA_VERSION ? migrations[version] : undefined;
   if (!value || !migrate) {
     const unreadable = version === null || version === SETTINGS_SCHEMA_VERSION;
     return { outcome: unreadable ? 'unreadable' : 'unsupported', schemaVersion: version };
   }
   const next = migrate(value);
-  if (!next || !parseSettings(JSON.stringify(next))) return { outcome: 'unsupported', schemaVersion: version };
-  const outcome = await runTx<InitOutcome>(deps.redis, [Keys.settings()], async () => {
+  if (!next || !isSettings(next)) return { outcome: 'unsupported', schemaVersion: version };
+  const outcome = await withTransaction<InitOutcome>(deps.redis, [Keys.settings()], async () => {
     // Only the exact record that was read is migrated.
-    if ((await deps.redis.get(Keys.settings())) !== raw) return { abort: 'kept' };
-    return { result: 'migrated', writes: (tx) => tx.set(Keys.settings(), JSON.stringify(next)) };
+    if ((await deps.redis.get(Keys.settings())) !== raw) return abort('kept');
+    return commit('migrated', (tx) => tx.set(Keys.settings(), JSON.stringify(next)));
   });
   if (outcome.status === 'conflict') return { outcome: 'kept', schemaVersion: version };
   return { outcome: outcome.value, schemaVersion: outcome.value === 'migrated' ? SETTINGS_SCHEMA_VERSION : version };
@@ -147,19 +145,19 @@ export const markPostRemoved = async (
   const postId = normalizePostId(input.postId);
   const empty: RemovalResult = { status: 'not-ours', postId, dayKey: null, canonical: false, publicationState: null };
   if (!postId) return empty;
-  const known = parsePostRecord(await deps.redis.get(Keys.post(postId)));
+  const known = await readPost(deps, postId);
   if (!known) return empty;
   const dayKey = known.dayKey;
 
   type Seen = { post: PostRecord | null; publication: PublicationRecord | null };
-  const outcome = await runTx<Seen>(deps.redis, [Keys.post(postId), Keys.publish(dayKey)], async () => {
+  const outcome = await withTransaction<Seen>(deps.redis, [Keys.post(postId), Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
-    const post = parsePostRecord(await deps.redis.get(Keys.post(postId)));
+    const post = await readPost(deps, postId);
     const publication = (await loadPublication(deps, dayKey)).record;
-    if (!post) return { abort: { post, publication } };
+    if (!post) return abort({ post, publication });
     const markPost = post.removedAt === null;
     const markDay = publication !== null && publication.state === 'PUBLISHED' && publication.postId === postId;
-    if (!markPost && !markDay) return { abort: { post, publication } };
+    if (!markPost && !markDay) return abort({ post, publication });
     const nextPost: PostRecord = markPost ? { ...post, removedAt: now } : post;
     const nextDay: PublicationRecord | null =
       markDay && publication
@@ -174,14 +172,11 @@ export const markPostRemoved = async (
           detail: `post=${postId}`,
         })
       : null;
-    return {
-      result: { post: nextPost, publication: nextDay },
-      writes: async (tx) => {
-        if (markPost) await putJson(tx, Keys.post(postId), nextPost, postExpiry(dayKey));
-        if (markDay && nextDay) await putJson(tx, Keys.publish(dayKey), nextDay, publishExpiry(dayKey));
-        if (audit) await queueAudit(tx, audit);
-      },
-    };
+    return commit({ post: nextPost, publication: nextDay }, async (tx) => {
+      if (markPost) await putJson(tx, Keys.post(postId), nextPost, postExpiry(dayKey));
+      if (markDay && nextDay) await putJson(tx, Keys.publish(dayKey), nextDay, publishExpiry(dayKey));
+      if (audit) await queueAudit(tx, audit);
+    });
   });
   if (outcome.status === 'conflict') throw new Error('post removal conflicted repeatedly');
   const { post, publication } = outcome.value;
