@@ -13,7 +13,8 @@ import {
   removedPostFromModAction,
   type RemovalSource,
 } from '../services/lifecycle.ts';
-import { ensureDailyPublished, reconcile, type PublishResult } from '../services/publication.ts';
+import { ensureDailyPublished, loadPublication, reconcile, type PublishResult } from '../services/publication.ts';
+import { readPost } from '../storage/index.ts';
 import { TEST_SUBREDDIT, runPlatformProbe } from '../spike/probe.ts';
 import { describePublication, publicationOk, recordHealth, type HealthJob } from './health.ts';
 import { WATCHDOG_ACTOR, runWatchdog } from './watchdog.ts';
@@ -219,5 +220,35 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
     return c.json<UiResponse>({ showToast: toast }, 200);
   });
 
+  /**
+   * "Moderator tools": opens today's live canonical post, where the tools are
+   * on the launch screen. Read-only; the tools re-check authority on every call.
+   */
+  app.post('/internal/menu/mod-tools', async (c) => {
+    const { userId, subredditName } = deps.context();
+    const moderator = userId ? await deps.reddit.isModerator(userId).catch(() => false) : false;
+    if (!userId || !moderator) return c.json<UiResponse>({ showToast: 'Moderators only' }, 200);
+    try {
+      const { record } = await loadPublication(deps, dayKeyOf(deps.clock.now()));
+      const post = record?.state === 'PUBLISHED' && record.postId ? await readPost(deps, record.postId) : null;
+      if (post?.canonical && post.removedAt === null) {
+        return c.json<UiResponse>({ navigateTo: postUrl(post.postId, subredditName) }, 200);
+      }
+      return c.json<UiResponse>({ showToast: NO_LIVE_POST }, 200);
+    } catch (error) {
+      deps.log.event({ action: 'menu.mod-tools', status: 'error', error: errorText(error) });
+      return c.json<UiResponse>({ showToast: 'The game service is unavailable. Try again.' }, 200);
+    }
+  });
+
   return app;
+};
+
+export const NO_LIVE_POST =
+  "No live Beaver Breakaway post for today yet. Use \"Post today's daily\" first; the tools open from a daily post's launch screen.";
+
+/** A canonical post's Reddit URL (`t3_` prefix dropped). */
+export const postUrl = (postId: string, subredditName: string | undefined): string => {
+  const id = postId.replace(/^t3_/, '');
+  return subredditName ? `https://www.reddit.com/r/${subredditName}/comments/${id}/` : `https://www.reddit.com/comments/${id}/`;
 };

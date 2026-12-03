@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Hono } from 'hono';
 import { createApp } from '../../src/server/app.ts';
-import { createJobRoutes } from '../../src/server/jobs/routes.ts';
+import { NO_LIVE_POST, createJobRoutes } from '../../src/server/jobs/routes.ts';
+import { markPostRemoved } from '../../src/server/services/lifecycle.ts';
 import { createTestPlatform, type TestPlatform } from '../../src/server/platform/fakes.ts';
 import { RECONCILE_TASK, ensureDailyPublished } from '../../src/server/services/publication.ts';
 import type { Deps } from '../../src/shared/contracts/platform.ts';
@@ -243,5 +244,32 @@ describe('A50 observability', () => {
     assert.equal(ensure?.dayKey, DAY);
     assert.ok(ensure?.publicationId);
     assert.equal(typeof ensure?.durationMs, 'number');
+  });
+});
+
+describe('A70 routes: moderator tools menu', () => {
+  it('refuses anyone the platform does not confirm as a moderator', async () => {
+    const p = await setup(at(DAY, 9), [DAY]);
+    const app = fullApp(p);
+    for (const userId of [undefined, 't2_player']) {
+      p.as({ userId });
+      assert.deepEqual(await (await post(app, '/internal/menu/mod-tools', { isModerator: true })).json(), { showToast: 'Moderators only' });
+    }
+  });
+
+  it("opens today's live canonical post, or explains that there is none", async () => {
+    const p = await setup(at(DAY, 9), [DAY]);
+    const app = fullApp(p);
+    p.as({ userId: MOD_ID });
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_LIVE_POST });
+
+    await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), {
+      navigateTo: 'https://www.reddit.com/r/some_community/comments/fake1/',
+    });
+
+    await markPostRemoved(p, { postId: 't3_fake1', source: 'mod-action' });
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_LIVE_POST });
+    assert.equal(p.reddit.createCalls, 1);
   });
 });
