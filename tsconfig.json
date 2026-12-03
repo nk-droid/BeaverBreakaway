@@ -5,6 +5,9 @@
       "path": "./src/shared/tsconfig.json"
     },
     {
+      "path": "./scripts/tsconfig.json"
+    },
+    {
       "path": "./tsconfig.vite.json"
     }
   ]
