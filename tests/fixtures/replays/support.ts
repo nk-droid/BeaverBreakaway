@@ -133,6 +133,25 @@ export class Script {
 
 export const idleScript = (): InputSample[] => new Script().done();
 
+/**
+ * A deterministic busy transcript: runs of 1-15 samples in a random
+ * direction (or idle), a build press at the start of about one run in four.
+ */
+export const busyScript = (seed: number): InputSample[] => {
+  let state = seed >>> 0;
+  const next = (bound: number): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % bound;
+  };
+  const script = new Script();
+  while (script.length < SAMPLES) {
+    const direction = next(9) === 0 ? IDLE : next(256);
+    const count = Math.min(1 + next(15), SAMPLES - script.length);
+    script.move(direction, 1, next(4) === 0).move(direction, count - 1);
+  }
+  return script.done();
+};
+
 /** Steps up to `ticks` ticks (stopping when finished), feeding `frames`. */
 export const advance = (game: Game, frames: readonly InputSample[], ticks: number): GameEvent[] => {
   const events: GameEvent[] = [];
