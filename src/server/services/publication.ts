@@ -4,13 +4,13 @@ import type { AppPost, CreatePostOutcome, Deps, LogEvent } from '../../shared/co
 import {
   Keys,
   Retention,
-  type AuditRecord,
   type ChallengeRecord,
   type ContentRecord,
   type PostRecord,
   type PublicationRecord,
 } from '../../shared/contracts/storage.ts';
 import { dailyNumber, dayWindow, isDayKey, type DayKey } from '../../shared/contracts/time.ts';
+import { buildAudit, queueAudit, recordAudit } from './audit.ts';
 import {
   abort,
   commit,
@@ -159,35 +159,6 @@ const emptyRecord = (dayKey: DayKey, now: number): PublicationRecord => ({
 
 export const leaseLive = (record: PublicationRecord, now: number): boolean =>
   record.leaseExpiresAt !== null && now < record.leaseExpiresAt;
-
-// ---------------------------------------------------------------- audit
-
-export type AuditInput = { actor: string; action: string; dayKey: DayKey | null; reason: string; detail: string };
-
-export const buildAudit = (deps: Deps, input: AuditInput): AuditRecord => ({
-  id: deps.ids.randomId(),
-  at: deps.clock.now(),
-  actor: input.actor,
-  action: input.action,
-  dayKey: input.dayKey,
-  reason: bounded(input.reason),
-  detail: bounded(input.detail),
-});
-
-/** Queues a bounded moderator-action record (90-day retention) inside a transaction. */
-export const queueAudit = async (tx: TxWriter, record: AuditRecord): Promise<void> => {
-  await putJson(tx, Keys.audit(record.id), record, record.at + Retention.auditMs);
-  await tx.zAdd(Keys.auditIndex(), { member: record.id, score: record.at });
-};
-
-export const recordAudit = async (deps: Deps, input: AuditInput): Promise<AuditRecord> => {
-  const record = buildAudit(deps, input);
-  const outcome = await withTransaction<AuditRecord>(deps.redis, [Keys.audit(record.id)], async () =>
-    commit(record, (tx) => queueAudit(tx, record))
-  );
-  if (outcome.status !== 'committed') throw new Error('audit write conflicted');
-  return record;
-};
 
 // ---------------------------------------------------------------- post content
 

@@ -3,13 +3,12 @@ import type { Deps } from '../../shared/contracts/platform.ts';
 import { Keys, type PostRecord, type PublicationRecord, type Settings } from '../../shared/contracts/storage.ts';
 import type { DayKey } from '../../shared/contracts/time.ts';
 import { abort, commit, isSettings, readPost, withTransaction } from '../storage/index.ts';
+import { buildAudit, queueAudit } from './audit.ts';
 import {
-  buildAudit,
   loadPublication,
   postExpiry,
   publishExpiry,
   putJson,
-  queueAudit,
   retryCreate,
   type ModeratorActor,
   type PublishResult,
