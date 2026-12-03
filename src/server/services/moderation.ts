@@ -88,8 +88,10 @@ export const QUEUE_VIEW_DAYS = 7;
 export const MOD_PAGE_SIZE = 25;
 export const REASON_MIN = 3;
 export const REASON_MAX = AUDIT_TEXT_MAX;
-/** Audit records scanned for recent imports. */
+/** Newest content-index entries read for the recent-imports list. */
 const IMPORT_SCAN = 200;
+/** Audit records shown in the status. */
+const AUDIT_VIEW = 30;
 const CLEANUP_BACKLOG_CAP = 1000;
 const UNAVAILABLE_NAME = 'Unavailable player';
 
@@ -201,6 +203,7 @@ export const importManifest = async (deps: Deps, input: unknown, actor: Moderato
     });
     return commit({ contentHash: hash, state, report }, async (tx) => {
       await setWithExpiry(tx, Keys.content(hash), JSON.stringify(record), contentExpiry(manifest.dayKey));
+      await tx.zAdd(Keys.contentIndex(), { member: hash, score: now });
       await queueAudit(tx, audit);
     });
   });
@@ -573,13 +576,10 @@ export const readModStatus = async (deps: Deps, bundled: number): Promise<ModSta
 
   const queueHash = await deps.redis.hGetAll(Keys.queue());
   const frozenDays = new Map((await readDayIndex(deps)).map((entry) => [entry.dayKey, entry.challengeId]));
-  const auditRecords = await readRecentAudit(deps, IMPORT_SCAN);
-  const importedHashes = new Set<string>();
-  for (const record of auditRecords) {
-    if (record.action !== 'content.import') continue;
-    const hash = /hash=([0-9a-f]{64})/.exec(record.detail)?.[1];
-    if (hash) importedHashes.add(hash);
-  }
+  const auditRecords = await readRecentAudit(deps, AUDIT_VIEW);
+  const importedHashes = new Set(
+    (await deps.redis.zRange(Keys.contentIndex(), 0, IMPORT_SCAN - 1, { reverse: true })).map(({ member }) => member)
+  );
   const contents = new Map<string, ContentRecord>();
   for (const hash of new Set([...importedHashes, ...Object.values(queueHash)])) {
     const record = await readContent(deps, hash);
@@ -637,7 +637,7 @@ export const readModStatus = async (deps: Deps, bundled: number): Promise<ModSta
     .sort((a, b) => (a.job < b.job ? -1 : 1));
 
   const audit = await Promise.all(
-    auditRecords.slice(0, 30).map(async (record) => ({
+    auditRecords.map(async (record) => ({
       at: isoOf(record.at),
       action: record.action,
       actor: await actorName(record.actor, resolve),

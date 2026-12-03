@@ -16,7 +16,7 @@ import { abort, commit, withTransaction } from '../storage/index.ts';
  * idempotent (deleting an already-missing key is a no-op).
  *
  * After the index is drained, the pass prunes the day-keyed hash indexes
- * (`days`, `queue`) and the audit index past their retention.
+ * (`days`, `queue`) and the audit and content indexes past their retention.
  */
 
 export const CLEANUP_BATCH = 100;
@@ -35,6 +35,7 @@ const PROTECTED: ReadonlySet<string> = new Set([
   Keys.expiryIndex(),
   Keys.cleanup(),
   Keys.auditIndex(),
+  Keys.contentIndex(),
   Keys.probe(),
 ]);
 
@@ -120,13 +121,15 @@ const pruneIndexes = async (deps: Deps, now: number): Promise<number> => {
   };
   await pruneHash(Keys.dayChallenge(), Retention.challengeAfterCloseMs);
   await pruneHash(Keys.queue(), Retention.contentMs);
-  if (pruned < CLEANUP_PRUNE_LIMIT) {
-    const stale = await deps.redis.zRangeByScore(Keys.auditIndex(), 0, now - Retention.auditMs, CLEANUP_PRUNE_LIMIT - pruned);
-    if (stale.length > 0) {
-      await deps.redis.zRem(Keys.auditIndex(), stale.map(({ member }) => member));
-      pruned += stale.length;
-    }
-  }
+  const pruneSortedSet = async (key: string, retentionMs: number): Promise<void> => {
+    if (pruned >= CLEANUP_PRUNE_LIMIT) return;
+    const stale = await deps.redis.zRangeByScore(key, 0, now - retentionMs, CLEANUP_PRUNE_LIMIT - pruned);
+    if (stale.length === 0) return;
+    await deps.redis.zRem(key, stale.map(({ member }) => member));
+    pruned += stale.length;
+  };
+  await pruneSortedSet(Keys.auditIndex(), Retention.auditMs);
+  await pruneSortedSet(Keys.contentIndex(), Retention.contentMs);
   return pruned;
 };
 

@@ -6,9 +6,10 @@ import { createApp } from '../../src/server/app.ts';
 import type { TestPlatform } from '../../src/server/platform/fakes.ts';
 import { createModRoutes } from '../../src/server/routes/mod.ts';
 import { ensureDailyPublished } from '../../src/server/services/publication.ts';
-import type { ApiError, ContentView, ModBundledImportResponse, ModImportResponse } from '../../src/shared/contracts/api.ts';
+import type { ApiError, ContentView, ModBundledImportResponse, ModImportResponse, ModStatus } from '../../src/shared/contracts/api.ts';
 import { withContentHash, type DailyManifest } from '../../src/shared/contracts/manifest.ts';
-import { Keys, type AuditRecord, type ContentRecord } from '../../src/shared/contracts/storage.ts';
+import { Keys, Retention, type AuditRecord, type ContentRecord } from '../../src/shared/contracts/storage.ts';
+import { runCleanup } from '../../src/server/services/cleanup.ts';
 import { addDays } from '../../src/shared/contracts/time.ts';
 import { CRON, LAUNCH, MOD_ID, at, manifestFor, readContent, setup } from './ops-helpers.ts';
 import { call } from './ranking-support.ts';
@@ -48,8 +49,9 @@ describe('A70 content import (D04)', () => {
     assert.equal(stored?.state, 'VALIDATED');
     assert.equal(stored?.importedBy, MOD_ID);
     assert.deepEqual(stored?.manifest, manifest);
-    // Nothing is queued or approved by an import.
+    // Nothing is queued or approved by an import; it is indexed by hash and import time.
     assert.equal(await p.redis.hGet(Keys.queue(), TOMORROW), undefined);
+    assert.equal(await p.redis.zScore(Keys.contentIndex(), manifest.contentHash), NOON);
     const [audit] = await audits(p);
     assert.equal(audit?.action, 'content.import');
     assert.match(audit?.detail ?? '', new RegExp(`hash=${manifest.contentHash}`));
@@ -250,5 +252,30 @@ describe('A70 bundled reviewed drafts', () => {
     const reply = await call<ApiError>(app, 'POST', '/api/mod/challenges/import-bundled', {});
     assert.equal(reply.status, 404);
     assert.match(reply.body.message, /Paste them instead/);
+  });
+});
+
+describe('A70 content index (C4)', () => {
+  it('lists recent imports from the content index, not the audit trail', async () => {
+    const { p, app } = await modApp();
+    const manifest = manifestFor(TOMORROW);
+    await importJson(app, manifest);
+    await p.redis.del(Keys.auditIndex());
+    const status = await call<ModStatus>(app, 'GET', '/api/mod/status');
+    assert.deepEqual(status.body.imports.map((i) => i.contentHash), [manifest.contentHash]);
+    assert.deepEqual(status.body.week[1]?.candidates.map((c) => c.contentHash), [manifest.contentHash]);
+  });
+
+  it('cleanup prunes index entries after the content retention and never deletes the index itself', async () => {
+    const { p, app } = await modApp();
+    const manifest = manifestFor(TOMORROW);
+    await importJson(app, manifest);
+    await p.redis.zAdd(Keys.expiryIndex(), { member: Keys.contentIndex(), score: 1 });
+    p.clock.set(NOON + Retention.contentMs - 1);
+    await runCleanup(p);
+    assert.equal(await p.redis.zScore(Keys.contentIndex(), manifest.contentHash), NOON);
+    p.clock.set(NOON + Retention.contentMs);
+    await runCleanup(p);
+    assert.equal(await p.redis.zScore(Keys.contentIndex(), manifest.contentHash), undefined);
   });
 });

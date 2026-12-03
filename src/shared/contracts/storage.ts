@@ -26,6 +26,11 @@ export const Keys = {
   queue: () => `${KEY_PREFIX}queue`,
   /** JSON ContentRecord, by content hash (drafts, validated, approved). */
   content: (contentHash: string) => `${KEY_PREFIX}content:${contentHash}`,
+  /**
+   * Sorted set: member contentHash, score = importedAt ms (C4, D-030). The
+   * recent-import index; entries older than Retention.contentMs are pruned.
+   */
+  contentIndex: () => `${KEY_PREFIX}contentIndex`,
   /** JSON ChallengeRecord (frozen manifest + lifecycle). */
   challenge: (challengeId: string) => `${KEY_PREFIX}challenge:${challengeId}`,
   /** Hash: dayKey -> challengeId of the frozen challenge for that day. */
