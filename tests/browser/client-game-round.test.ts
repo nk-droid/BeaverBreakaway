@@ -9,6 +9,8 @@
  *    mid-round neither restarts it nor changes the visible world.
  *  - G13: the same scripted input at 30, 60 and 120 frames a second gives
  *    identical transcripts and results.
+ *  - G14 (browser half): samples while the page is hidden are neutral and
+ *    the round still finishes on time; practice pauses, ranked cannot.
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -69,17 +71,22 @@ const stopHarness = async (): Promise<void> => {
   await exited;
 };
 
-const openGame = async (query: string, user: string, size = { width: 390, height: 844 }): Promise<{ page: Page; errors: string[]; close(): Promise<void> }> => {
+const openGame = async (
+  query: string,
+  user: string,
+  size = { width: 390, height: 844 },
+  settings: { reducedMotion: boolean | null } = { reducedMotion: null }
+): Promise<{ page: Page; errors: string[]; close(): Promise<void> }> => {
   if (!browser) throw new Error('no browser');
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1 });
   await context.addCookies([{ name: 'u', value: user, url: base }]);
-  await context.addInitScript(() => {
+  await context.addInitScript((reducedMotion) => {
     try {
-      localStorage.setItem('bb:settings', JSON.stringify({ sound: false, reducedMotion: null, helpSeen: true }));
+      localStorage.setItem('bb:settings', JSON.stringify({ sound: false, reducedMotion, helpSeen: true }));
     } catch {
       // Storage unavailable: help shows once, which the test tolerates.
     }
-  });
+  }, settings.reducedMotion);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('console', (m) => {
@@ -93,6 +100,24 @@ const openGame = async (query: string, user: string, size = { width: 390, height
 
 const waitForScreen = (page: Page, name: string, timeout = 10_000): Promise<unknown> =>
   page.waitForFunction((want) => document.getElementById('app')?.dataset.screen === want, name, { timeout });
+
+type Probe = { tick: number; frames: number; timeLeft: number };
+/** Reads the live round (harness debug hook). */
+const probe = (page: Page): Promise<Probe> =>
+  page.evaluate(() => {
+    const rt = (globalThis as unknown as {
+      __bbRuntime: { driver: { game: { state: { tick: number } }; frames: unknown[]; timeLeftMs(now: number): number }; session: { clock: { now(): number } } };
+    }).__bbRuntime;
+    return { tick: rt.driver.game.state.tick, frames: rt.driver.frames.length, timeLeft: rt.driver.timeLeftMs(rt.session.clock.now()) };
+  });
+
+/** Fakes the page visibility (headless pages are always visible). */
+const setHidden = (page: Page, hidden: boolean): Promise<void> =>
+  page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
 
 const lastRun = async (page: Page): Promise<LastRun> => {
   await page.waitForFunction(() => (globalThis as unknown as { __bbLastRun?: unknown }).__bbLastRun !== undefined, null, { timeout: 90_000 });
@@ -132,6 +157,7 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
       await waitForScreen(page, 'Countdown');
       assert.equal(await page.getAttribute('.play-hud .mode-badge', 'data-mode'), 'ranked');
       await waitForScreen(page, 'Playing', 8_000);
+      assert.equal(await page.locator('.pause-btn, .end-btn').count(), 0, 'ranked rounds cannot pause or end early');
       const script: [string, number][] = [
         ['ArrowUp', 900],
         ['ArrowLeft', 700],
@@ -150,6 +176,18 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
       await page.waitForTimeout(1200);
       await page.keyboard.up('KeyD');
       await page.keyboard.up('KeyS');
+
+      // Hide the page while a key is held: those samples must be neutral, time keeps running.
+      await page.keyboard.down('ArrowLeft');
+      await page.waitForTimeout(400);
+      const hiddenAt = await probe(page);
+      await setHidden(page, true);
+      await page.waitForTimeout(2_500);
+      const stillHidden = await probe(page);
+      await setHidden(page, false);
+      await page.waitForTimeout(400);
+      await page.keyboard.up('ArrowLeft');
+      assert.ok(stillHidden.timeLeft <= hiddenAt.timeLeft - 2_300, 'the ranked clock kept running while hidden');
 
       // Rotate mid-round: same round, same world, new canvas size.
       const before = await page.evaluate(() => {
@@ -171,6 +209,10 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
       assert.equal(run.mode, 'ranked');
       assert.equal(run.endedEarly, false);
       assertReplays(run, 'ranked keyboard round');
+      const hiddenFrames = run.frames.slice(hiddenAt.frames + 2, stillHidden.frames - 1);
+      assert.ok(hiddenFrames.length >= 15, `hidden span recorded (${hiddenFrames.length} samples)`);
+      assert.ok(hiddenFrames.every((f) => f.direction === 256 && !f.build), 'samples while hidden are neutral');
+      assert.ok(run.frames.slice(hiddenAt.frames - 3, hiddenAt.frames).every((f) => f.direction === 128), 'held key counted before hiding');
       assert.ok(run.frames.some((f) => f.build), 'the build press was recorded');
       assert.ok(run.frames.filter((f) => f.direction !== 256).length > 60, 'movement was recorded');
       await waitForScreen(page, 'ResultsUnranked', 20_000).catch(() => undefined);
@@ -204,6 +246,68 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
     for (const other of rest) {
       assert.deepEqual(other.run.frames, first.run.frames, `${other.fps} fps transcript matches ${first.fps} fps`);
       assert.deepEqual(other.run.summary, first.run.summary);
+    }
+  });
+
+  it('pauses practice from the button and Escape without losing time', async () => {
+    const { page, errors, close } = await openGame('touch=0', 'none', { width: 844, height: 390 });
+    try {
+      await page.click('.launch-play');
+      await waitForScreen(page, 'Playing', 8_000);
+      await page.waitForTimeout(800);
+      await page.click('.pause-btn');
+      const paused = await probe(page);
+      await page.waitForTimeout(1_200);
+      const later = await probe(page);
+      assert.equal(later.tick, paused.tick, 'no ticks while paused');
+      assert.equal(Math.round(later.timeLeft), Math.round(paused.timeLeft), 'the timer is frozen');
+      assert.equal(await page.locator('.pause-card').count(), 1);
+      assert.equal(await page.getAttribute('.pause-btn', 'aria-pressed'), 'true');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(700);
+      const resumed = await probe(page);
+      assert.ok(resumed.tick > paused.tick, 'Escape resumed the round');
+      assert.ok(resumed.timeLeft > 58_000 - 2_500, 'paused time was not lost');
+      await page.click('.end-btn');
+      await waitForScreen(page, 'ResultsLocal');
+      const run = await lastRun(page);
+      assert.equal(run.endedEarly, true);
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+    }
+  });
+
+  it('keeps effects restrained under reduced motion', async () => {
+    const { page, errors, close } = await openGame('touch=0&autopilot=1', 'none', { width: 600, height: 600 }, { reducedMotion: true });
+    try {
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduce');
+      await page.click('.launch-play');
+      let maxParticles = 0;
+      let shook = false;
+      const deadline = Date.now() + 25_000;
+      while (Date.now() < deadline) {
+        const sample = await page.evaluate(() => {
+          const g = globalThis as unknown as {
+            __bbScene?: { particles: { img: { visible: boolean } }[]; cameras?: { main?: { shakeEffect?: { isRunning: boolean } } } };
+            __bbRuntime?: { driver: { game: { state: { metrics: { deposits: number } } } } };
+          };
+          return {
+            particles: g.__bbScene?.particles.filter((p) => p.img.visible).length ?? 0,
+            shaking: g.__bbScene?.cameras?.main?.shakeEffect?.isRunning ?? false,
+            deposits: g.__bbRuntime?.driver.game.state.metrics.deposits ?? 0,
+          };
+        });
+        maxParticles = Math.max(maxParticles, sample.particles);
+        shook ||= sample.shaking;
+        if (sample.deposits >= 2) break;
+        await page.waitForTimeout(50);
+      }
+      assert.ok(maxParticles <= 4, `at most a few particles at once (${maxParticles})`);
+      assert.equal(shook, false, 'no camera shake');
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
     }
   });
 });
