@@ -41,6 +41,8 @@ export type BridgeAnalysis = {
   crossingTiles: number;
   /** Logs that can be reached with every bridge open but not without this one. */
   logsUnlocked: number;
+  /** Logs that become reachable when this bridge is the only one built. */
+  logsOpenedAlone: number;
 };
 
 export type ChallengeAnalysis = {
@@ -248,6 +250,7 @@ export const validateChallenge = (input: unknown, options: ValidateOptions = {})
       wayRoundTiles,
       crossingTiles,
       logsUnlocked: 0,
+      logsOpenedAlone: 0,
     });
   });
 
@@ -348,6 +351,7 @@ export const validateChallenge = (input: unknown, options: ValidateOptions = {})
     for (const bridge of bridgeAnalysis) {
       const without = new Set(bridgeIds.filter((id) => id !== bridge.id));
       bridge.logsUnlocked = allOpen.length - reachable(distancesFrom(grid, without, startSources)).length;
+      bridge.logsOpenedAlone = reachable(distancesFrom(grid, new Set([bridge.id]), startSources)).length - freeLogs.length;
     }
   }
 

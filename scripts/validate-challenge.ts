@@ -81,7 +81,9 @@ for (const file of files) {
     for (const bridge of analysis.bridges) {
       const route = bridge.wayRoundTiles === null ? 'no way round' : `saves ${bridge.wayRoundTiles - bridge.crossingTiles} steps (${bridge.wayRoundTiles} round, ${bridge.crossingTiles} across)`;
       const access = bridge.reachableBeforeBuilding ? '' : ', anchor only after another bridge';
-      console.log(`     ${bridge.id} cost ${bridge.cost}: ${route}, unlocks ${bridge.logsUnlocked} logs${access}${bridge.fundable ? '' : ', NEVER FUNDABLE'}`);
+      console.log(
+        `     ${bridge.id} cost ${bridge.cost}: ${route}; opens ${bridge.logsOpenedAlone} logs on its own, ${bridge.logsUnlocked} need it${access}${bridge.fundable ? '' : '; NEVER FUNDABLE'}`
+      );
     }
   }
   for (const issue of result.issues.filter((entry) => entry.severity === 'warning')) {

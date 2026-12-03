@@ -227,6 +227,7 @@ describe('D05 softlock', () => {
       wayRoundTiles: null,
       crossingTiles: 2,
       logsUnlocked: 10,
+      logsOpenedAlone: 10,
     });
   });
 });
