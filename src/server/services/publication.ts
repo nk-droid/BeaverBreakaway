@@ -621,12 +621,13 @@ const markUncertain = async (
   deps: Deps,
   dayKey: DayKey,
   owned: Claim,
-  detail: string
+  detail: string,
+  from: PublicationState = 'POSTING'
 ): Promise<PublicationRecord | null> => {
   const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
     const record = (await loadPublication(deps, dayKey)).record;
-    if (!ownedBy(record, owned) || record.state !== 'POSTING') return abort(record);
+    if (!ownedBy(record, owned) || record.state !== from) return abort(record);
     const next: PublicationRecord = {
       ...record,
       state: 'RECONCILE_REQUIRED',
@@ -776,6 +777,20 @@ const recordFailed = async (
   return { ...result, created: true };
 };
 
+/**
+ * Read-only look for an existing post of a frozen day that had no record.
+ * Returns null (go on and create) when nothing matches; otherwise the claim
+ * becomes RECONCILE_REQUIRED and the matches are settled like any scan.
+ */
+const adoptBeforeCreate = async (deps: Deps, dayKey: DayKey, owned: Claim): Promise<PublishResult | null> => {
+  const ref = { dayKey, challengeId: owned.manifest.challengeId, contentHash: owned.manifest.contentHash };
+  const posts = (await deps.reddit.listRecentAppPosts(RECONCILE_SCAN_LIMIT)).filter((post) => matchesPublication(post, ref));
+  if (posts.length === 0) return null;
+  const uncertain = await markUncertain(deps, dayKey, owned, 'FROZEN_WITHOUT_RECORD: a matching post already exists', 'CLAIMED');
+  if (!uncertain || uncertain.state !== 'RECONCILE_REQUIRED') return observed(dayKey, uncertain, deps.clock.now());
+  return settle(deps, dayKey, uncertain, posts);
+};
+
 /** Claim, freeze, re-check ownership, create, record. The only path that calls Reddit. */
 const attemptCreate = async (
   deps: Deps,
@@ -801,6 +816,13 @@ const attemptCreate = async (
     const permanent = PERMANENT_FREEZE_FAILURES.has(frozen);
     const after = await release(deps, dayKey, owned, ['CLAIMED'], frozen, permanent ? 'FAILED' : 'READY');
     return afterRelease(dayKey, after, frozen, true, deps.clock.now());
+  }
+
+  if (source.frozen && owned.previous === null) {
+    // Frozen, yet no publication record existed: the record was lost or the day was frozen
+    // outside this service. A post may already exist, so look before creating one.
+    const found = await adoptBeforeCreate(deps, dayKey, owned);
+    if (found) return found;
   }
 
   const blocked = await beginPosting(deps, dayKey, owned);

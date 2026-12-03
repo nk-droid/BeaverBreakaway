@@ -683,3 +683,31 @@ describe('A50 publication: midnight boundaries', () => {
     assert.equal(at(later) - at(DAY), 2 * DAY_MS);
   });
 });
+
+describe('A50 publication: a frozen day without a publication record', () => {
+  const freezeOutside = async (p: Awaited<ReturnType<typeof setup>>): Promise<ReturnType<typeof manifestFor>> => {
+    const manifest = manifestFor(DAY);
+    await p.redis.set(Keys.challenge(manifest.challengeId), JSON.stringify({ manifest, frozenAt: NOON - 1000, voided: null }));
+    await p.redis.hSet(Keys.dayChallenge(), { [DAY]: manifest.challengeId });
+    return manifest;
+  };
+
+  it('adopts an existing matching post instead of creating a second one', async () => {
+    const p = await setup(NOON, [DAY]);
+    const manifest = await freezeOutside(p);
+    addAppPost(p, matchingPost(manifest, 't3_seeded', NOON - 1000));
+    const result = await ensureDailyPublished(p, { dayKey: DAY, actor: MOD });
+    assert.equal(result.status, 'adopted');
+    assert.equal(result.postId, 't3_seeded');
+    assert.equal(p.reddit.createCalls, 0);
+    assert.equal((await readPublication(p, DAY))?.state, 'PUBLISHED');
+    assert.equal((await readPost(p, 't3_seeded'))?.canonical, true);
+  });
+
+  it('creates the post when nothing matches', async () => {
+    const p = await setup(NOON, [DAY]);
+    await freezeOutside(p);
+    assert.equal((await ensureDailyPublished(p, { dayKey: DAY, actor: CRON })).status, 'published');
+    assert.equal(p.reddit.createCalls, 1);
+  });
+});
