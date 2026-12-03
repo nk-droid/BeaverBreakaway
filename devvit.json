@@ -1,0 +1,68 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "beaver-breakaway",
+  "permissions": {
+    "redis": true,
+    "reddit": true
+  },
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": {
+        "entry": "splash.html",
+        "height": "tall"
+      },
+      "game": {
+        "entry": "game.html"
+      }
+    }
+  },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/install",
+    "onAppUpgrade": "/internal/triggers/upgrade"
+  },
+  "scheduler": {
+    "tasks": {
+      "publish-daily": {
+        "endpoint": "/internal/scheduler/publish-daily",
+        "cron": "0 0 * * *"
+      },
+      "watchdog": {
+        "endpoint": "/internal/scheduler/watchdog",
+        "cron": "*/5 * * * *"
+      },
+      "cleanup": {
+        "endpoint": "/internal/scheduler/cleanup",
+        "cron": "17 2 * * *"
+      },
+      "platform-probe-tick": {
+        "endpoint": "/internal/scheduler/platform-probe-tick"
+      }
+    }
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Beaver Breakaway: Platform check",
+        "description": "Run the M0 platform probe (test subreddit only) and show its report",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/platform-check"
+      }
+    ]
+  },
+  "forms": {
+    "probeReport": "/internal/form/probe-report"
+  },
+  "dev": {
+    "subreddit": "beaver_breakaway_dev"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch"
+  }
+}
