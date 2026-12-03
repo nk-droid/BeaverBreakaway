@@ -33,6 +33,8 @@ export type PreviewOptions = {
   showStart?: boolean;
   /** Draw bridge cost badges (skip on tiny thumbnails). */
   showCosts?: boolean;
+  /** Bridges drawn as built planks instead of a dashed, costed site. */
+  openBridges?: ReadonlySet<string>;
 };
 
 const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void => {
@@ -133,6 +135,20 @@ export const drawMapPreview = (
       maxY = Math.max(maxY, Math.floor(cell / n));
     }
     const bx = minX * t, by = minY * t, bw = (maxX - minX + 1) * t, bh = (maxY - minY + 1) * t;
+    if (options.openBridges?.has(bridge.id)) {
+      const horizontal = bw >= bh;
+      ctx.fillStyle = C.wood;
+      if (horizontal) ctx.fillRect(bx - t * 0.15, by + bh * 0.2, bw + t * 0.3, bh * 0.6);
+      else ctx.fillRect(bx + bw * 0.2, by - t * 0.15, bw * 0.6, bh + t * 0.3);
+      ctx.strokeStyle = C.woodDark;
+      ctx.lineWidth = Math.max(1, t * 0.08);
+      const step = Math.max(2, t * 0.28);
+      ctx.beginPath();
+      if (horizontal) for (let x = bx; x <= bx + bw; x += step) { ctx.moveTo(x, by + bh * 0.2); ctx.lineTo(x, by + bh * 0.8); }
+      else for (let y = by; y <= by + bh; y += step) { ctx.moveTo(bx + bw * 0.2, y); ctx.lineTo(bx + bw * 0.8, y); }
+      ctx.stroke();
+      continue;
+    }
     ctx.save();
     ctx.globalAlpha = 0.28;
     ctx.fillStyle = C.bridge;

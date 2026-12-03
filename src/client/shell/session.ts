@@ -1,4 +1,4 @@
-import type { BootstrapResponse, InputFrame, RunStartResponse, VerifiedReceipt } from '../../shared/contracts/api.ts';
+import type { BootstrapResponse, InputFrame, RunStartResponse, StreakView, VerifiedReceipt } from '../../shared/contracts/api.ts';
 import type { RunSummary } from '../../shared/contracts/engine.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import type { InputController } from '../input/controller.ts';
@@ -99,7 +99,8 @@ export type GameModule = {
 
 // ---------------------------------------------------------------- results (A60)
 
-export type UnrankedReason = 'expired' | 'rejected' | 'unavailable';
+/** Why a ranked round stayed a local result (D-027 maps the server errors). */
+export type UnrankedReason = 'expired' | 'void' | 'rejected' | 'unavailable';
 
 export type ResultsModel =
   | { screen: 'ResultsLocal'; result: LocalRunResult }
@@ -108,9 +109,16 @@ export type ResultsModel =
   | { screen: 'ResultsVerified'; result: LocalRunResult; receipt: VerifiedReceipt }
   | { screen: 'ResultsUnranked'; result: LocalRunResult; reason: UnrankedReason; message: string };
 
+/** Standing after a verified run, read back from bootstrap (rank is never a percentile). */
+export type Standing = { rank: number | null; participants: number; best: number | null; streak: StreakView | null };
+
 export type ResultsActions = {
   /** SubmissionRetry: try the same submission again now. */
   retry(): void;
+  /** Verified results: another ranked attempt (via Launch). */
+  playRanked(): void;
+  /** Re-reads bootstrap for rank, participants and streak. */
+  standing(): Promise<Standing | null>;
   /** Back to the launch screen. */
   toLaunch(): void;
   /** Practice results: start another practice round (via Launch). */
@@ -119,7 +127,28 @@ export type ResultsActions = {
   toLeaderboard(): void;
 };
 
-export type MountResults = (container: HTMLElement, model: ResultsModel, actions: ResultsActions) => { destroy(): void };
+export type ResultsContext = {
+  boot: BootstrapResponse | null;
+  reducedMotion: () => boolean;
+};
 
-export type LeaderboardContext = { api: ApiClient; boot: BootstrapResponse | null };
-export type MountLeaderboard = (container: HTMLElement, context: LeaderboardContext, actions: { back(): void }) => { destroy(): void };
+export type MountResults = (
+  container: HTMLElement,
+  model: ResultsModel,
+  actions: ResultsActions,
+  context: ResultsContext
+) => { destroy(): void };
+
+export type LeaderboardContext = { api: ApiClient; boot: BootstrapResponse | null; clock: ServerClock };
+export type LeaderboardActions = {
+  back(): void;
+  /** Practice an archived day's own challenge (D06). */
+  practice(manifest: DailyManifest, label: string): void;
+  signIn(): void;
+};
+export type MountLeaderboard = (
+  container: HTMLElement,
+  context: LeaderboardContext,
+  actions: LeaderboardActions,
+  initialTab?: 'today' | 'archive'
+) => { destroy(): void };

@@ -100,8 +100,10 @@ export const submissionOutcome = (
   deadlineMs: number
 ): { kind: 'retry' } | { kind: 'unranked'; reason: UnrankedReason; message: string } => {
   if (isApiRequestError(error)) {
+    // D-027: expired, abandoned and timed-out verification are RUN_EXPIRED;
+    // a voided day is DAILY_CLOSED; exclusions are a neutral CONFLICT.
     if (error.code === 'RUN_EXPIRED') return { kind: 'unranked', reason: 'expired', message: error.message };
-    if (error.code === 'DAILY_CLOSED') return { kind: 'unranked', reason: 'expired', message: error.message };
+    if (error.code === 'DAILY_CLOSED') return { kind: 'unranked', reason: 'void', message: error.message };
     if (error.code === 'CHALLENGE_UNAVAILABLE') return { kind: 'unranked', reason: 'unavailable', message: error.message };
     if (!error.retryable) return { kind: 'unranked', reason: 'rejected', message: error.message };
   }

@@ -165,7 +165,11 @@ export class ShellApp {
         this.enterPlaying();
         return;
       case 'Leaderboard':
-        this.view = this.mountLeaderboardImpl(this.main, { api: this.api, boot: this.boot }, { back: () => this.toLaunch() });
+        this.view = this.mountLeaderboardImpl(
+          this.main,
+          { api: this.api, boot: this.boot, clock: this.clock },
+          { back: () => this.toLaunch(), practice: () => this.toLaunch(), signIn: () => promptSignIn() }
+        );
         return;
       case 'RecoverableError': {
         const info = change.payload;
@@ -404,13 +408,18 @@ export class ShellApp {
   private showResults(model: ResultsModel): void {
     this.view = this.mountResultsImpl(this.main, model, {
       retry: () => this.retrySubmit(),
+      playRanked: () => {
+        this.toLaunch();
+        this.later(() => this.play('ranked'));
+      },
+      standing: async () => null,
       toLaunch: () => this.toLaunch(),
       playAgain: () => {
         this.toLaunch();
         this.later(() => this.play('practice'));
       },
       toLeaderboard: () => this.machine.tryGo('Leaderboard', { from: 'results' }),
-    });
+    }, { boot: this.boot, reducedMotion: () => this.settings.reducedMotion() });
     if (model.screen === 'ResultsLocal') {
       const { session, frames, endedEarly } = model.result;
       if (session.mode === 'ranked' && session.run && !endedEarly && frames.length === session.run.inputSamples) {
