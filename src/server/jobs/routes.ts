@@ -61,7 +61,7 @@ export const toastFor = (result: PublishResult): string => {
     case 'busy':
       return 'Another publication attempt is in progress. Check again in a minute.';
     case 'no-content':
-      return 'No approved challenge for today. Approve one in the moderator queue first.';
+      return NO_APPROVED_TODAY;
     case 'invalid-content':
       return `Today's challenge failed its pre-publication checks (${result.detail ?? 'invalid'}). Nothing was posted.`;
     case 'reconcile-required':
@@ -221,20 +221,18 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
   });
 
   /**
-   * "Moderator tools": opens today's live canonical post, where the tools are
-   * on the launch screen. Read-only; the tools re-check authority on every call.
+   * "Moderator tools": opens today's live canonical post, otherwise the newest
+   * live app post (for example the platform check post), where the client
+   * offers the tools. Read-only; the tools re-check authority on every call.
    */
   app.post('/internal/menu/mod-tools', async (c) => {
     const { userId, subredditName } = deps.context();
     const moderator = userId ? await deps.reddit.isModerator(userId).catch(() => false) : false;
     if (!userId || !moderator) return c.json<UiResponse>({ showToast: 'Moderators only' }, 200);
     try {
-      const { record } = await loadPublication(deps, dayKeyOf(deps.clock.now()));
-      const post = record?.state === 'PUBLISHED' && record.postId ? await readPost(deps, record.postId) : null;
-      if (post?.canonical && post.removedAt === null) {
-        return c.json<UiResponse>({ navigateTo: postUrl(post.postId, subredditName) }, 200);
-      }
-      return c.json<UiResponse>({ showToast: NO_LIVE_POST }, 200);
+      const target = await moderatorToolsPost(deps);
+      if (target) return c.json<UiResponse>({ navigateTo: postUrl(target, subredditName) }, 200);
+      return c.json<UiResponse>({ showToast: NO_APP_POST }, 200);
     } catch (error) {
       deps.log.event({ action: 'menu.mod-tools', status: 'error', error: errorText(error) });
       return c.json<UiResponse>({ showToast: 'The game service is unavailable. Try again.' }, 200);
@@ -244,8 +242,28 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
   return app;
 };
 
-export const NO_LIVE_POST =
-  "No live Beaver Breakaway post for today yet. Use \"Post today's daily\" first; the tools open from a daily post's launch screen.";
+export const NO_APPROVED_TODAY = 'No approved challenge for today. Open Moderator tools to prepare and approve one.';
+
+export const NO_APP_POST = 'There is no Beaver Breakaway post in this subreddit yet, so the tools have nowhere to open.';
+
+/** How many newest app posts the menu looks through. */
+const MENU_SCAN = 25;
+
+/**
+ * Where "Moderator tools" opens: today's live canonical post; else the newest
+ * live app post in the listing; else the stored platform check post, read
+ * directly because a fresh post may not be listed yet.
+ */
+export const moderatorToolsPost = async (deps: Deps): Promise<string | null> => {
+  const { record } = await loadPublication(deps, dayKeyOf(deps.clock.now()));
+  const canonical = record?.state === 'PUBLISHED' && record.postId ? await readPost(deps, record.postId) : null;
+  if (canonical?.canonical && canonical.removedAt === null) return canonical.postId;
+  const newest = (await deps.reddit.listRecentAppPosts(MENU_SCAN).catch(() => [])).find((post) => !post.removed);
+  if (newest) return newest.postId;
+  const probeId = await deps.redis.get(Keys.probe() + ':post');
+  const probe = probeId ? await deps.reddit.getPost(probeId).catch(() => null) : null;
+  return probe && !probe.removed ? probe.postId : null;
+};
 
 /** A canonical post's Reddit URL (`t3_` prefix dropped). */
 export const postUrl = (postId: string, subredditName: string | undefined): string => {

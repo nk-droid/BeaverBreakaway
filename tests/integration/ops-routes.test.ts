@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Hono } from 'hono';
 import { createApp } from '../../src/server/app.ts';
-import { NO_LIVE_POST, createJobRoutes } from '../../src/server/jobs/routes.ts';
+import { NO_APPROVED_TODAY, NO_APP_POST, createJobRoutes } from '../../src/server/jobs/routes.ts';
 import { markPostRemoved } from '../../src/server/services/lifecycle.ts';
 import { createTestPlatform, type TestPlatform } from '../../src/server/platform/fakes.ts';
 import { RECONCILE_TASK, ensureDailyPublished } from '../../src/server/services/publication.ts';
 import type { Deps } from '../../src/shared/contracts/platform.ts';
 import { Keys, type HealthEntry } from '../../src/shared/contracts/storage.ts';
 import { addDays, dayWindow } from '../../src/shared/contracts/time.ts';
-import { CRON, LAUNCH, MOD_ID, at, holdCreates, readPost, readPublication, setup } from './ops-helpers.ts';
+import { CRON, LAUNCH, MOD_ID, addAppPost, at, holdCreates, readPost, readPublication, setup } from './ops-helpers.ts';
 
 const DAY = LAUNCH;
 const NEXT = addDays(DAY, 1);
@@ -257,19 +257,59 @@ describe('A70 routes: moderator tools menu', () => {
     }
   });
 
-  it("opens today's live canonical post, or explains that there is none", async () => {
+  it("opens today's live canonical post first", async () => {
     const p = await setup(at(DAY, 9), [DAY]);
     const app = fullApp(p);
     p.as({ userId: MOD_ID });
-    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_LIVE_POST });
-
+    addAppPost(p, { postId: 't3_probe', createdAtMs: at(DAY, 8), title: 'probe' });
     await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    addAppPost(p, { postId: 't3_newer', createdAtMs: at(DAY, 10), title: 'newer' });
     assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), {
       navigateTo: 'https://www.reddit.com/r/some_community/comments/fake1/',
     });
+  });
 
+  it('without a live daily it opens the newest live app post, such as the platform check post', async () => {
+    const p = await setup(at(DAY, 9), [DAY]);
+    const app = fullApp(p);
+    p.as({ userId: MOD_ID });
+    addAppPost(p, { postId: 't3_probe', createdAtMs: at(DAY, 8), title: 'Beaver Breakaway platform probe' });
+    addAppPost(p, { postId: 't3_gone', createdAtMs: at(DAY, 8, 30), title: 'removed', removed: true });
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), {
+      navigateTo: 'https://www.reddit.com/r/some_community/comments/probe/',
+    });
+  });
+
+  it('finds the platform check post directly when the listing does not show it yet', async () => {
+    const p = await setup(at(DAY, 9), [DAY]);
+    const app = fullApp(p);
+    p.as({ userId: MOD_ID });
+    addAppPost(p, { postId: 't3_probe', createdAtMs: at(DAY, 8), title: 'probe' });
+    await p.redis.set(Keys.probe() + ':post', 't3_probe');
+    p.reddit.listRecentAppPosts = async () => [];
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), {
+      navigateTo: 'https://www.reddit.com/r/some_community/comments/probe/',
+    });
+  });
+
+  it('explains when the subreddit has no live app post at all', async () => {
+    const p = await setup(at(DAY, 9), [DAY]);
+    const app = fullApp(p);
+    p.as({ userId: MOD_ID });
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_APP_POST });
+    await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
     await markPostRemoved(p, { postId: 't3_fake1', source: 'mod-action' });
-    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_LIVE_POST });
+    p.reddit.remove('t3_fake1');
+    assert.deepEqual(await (await post(app, '/internal/menu/mod-tools')).json(), { showToast: NO_APP_POST });
     assert.equal(p.reddit.createCalls, 1);
+  });
+
+  it('"Post today\'s daily" points to the tools when today has no approved challenge', async () => {
+    const p = await setup(at(DAY, 9), [], { publishingEnabled: false });
+    p.as({ userId: MOD_ID });
+    const toast = (await (await post(fullApp(p), '/internal/menu/post-daily')).json()) as { showToast: string };
+    assert.equal(toast.showToast, NO_APPROVED_TODAY);
+    assert.equal(NO_APPROVED_TODAY, 'No approved challenge for today. Open Moderator tools to prepare and approve one.');
+    assert.equal(p.reddit.createCalls, 0);
   });
 });
