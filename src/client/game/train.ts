@@ -1,0 +1,73 @@
+/**
+ * The carried-log train is presentation only (GAMEPLAY "Collection and
+ * carrying" 4-5): the beaver's recent path is recorded and each carried log
+ * is placed a fixed arc length behind the one before it. Nothing here
+ * collides or affects the engine.
+ */
+
+export type Pose = { x: number; y: number; angle: number };
+
+/** World units between the beaver and the first log, and between logs. */
+export const TRAIN_LEAD = 560;
+export const TRAIN_SPACING = 400;
+/** The path is sampled at this spacing. */
+const STEP = 48;
+
+export class TrainPath {
+  private readonly points: { x: number; y: number }[] = [];
+  private readonly maxLength: number;
+
+  constructor(capacity = 12) {
+    this.maxLength = TRAIN_LEAD + TRAIN_SPACING * (capacity + 1);
+  }
+
+  /** Records the head position (world units); call every rendered frame. */
+  push(x: number, y: number): void {
+    const last = this.points[this.points.length - 1];
+    if (last && Math.hypot(x - last.x, y - last.y) < STEP) return;
+    this.points.push({ x, y });
+    // Trim the tail beyond what the longest train needs.
+    let length = 0;
+    for (let i = this.points.length - 1; i > 0; i -= 1) {
+      const a = this.points[i]!;
+      const b = this.points[i - 1]!;
+      length += Math.hypot(a.x - b.x, a.y - b.y);
+      if (length > this.maxLength) {
+        this.points.splice(0, i - 1);
+        break;
+      }
+    }
+  }
+
+  /** The pose `distance` units back along the path from `head`. */
+  at(distance: number, head: { x: number; y: number }): Pose {
+    let remaining = distance;
+    let ax = head.x;
+    let ay = head.y;
+    let angle = 0;
+    for (let i = this.points.length - 1; i >= 0; i -= 1) {
+      const p = this.points[i]!;
+      const segment = Math.hypot(ax - p.x, ay - p.y);
+      if (segment > 0) angle = Math.atan2(ay - p.y, ax - p.x);
+      if (segment >= remaining && segment > 0) {
+        const t = remaining / segment;
+        return { x: ax + (p.x - ax) * t, y: ay + (p.y - ay) * t, angle };
+      }
+      remaining -= segment;
+      ax = p.x;
+      ay = p.y;
+    }
+    // Path too short (just started): bunch the rest behind the oldest point.
+    return { x: ax - Math.cos(angle) * remaining * 0.15, y: ay - Math.sin(angle) * remaining * 0.15, angle };
+  }
+
+  /** Poses for `count` logs behind `head`, nearest first. */
+  slots(count: number, head: { x: number; y: number }): Pose[] {
+    return Array.from({ length: count }, (_, i) => this.at(TRAIN_LEAD + i * TRAIN_SPACING, head));
+  }
+
+  reset(x: number, y: number): void {
+    this.points.length = 0;
+    this.points.push({ x, y });
+  }
+}
