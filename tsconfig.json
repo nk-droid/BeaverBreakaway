@@ -1,20 +1,11 @@
 {
   "files": [],
   "references": [
-    {
-      "path": "./src/shared/tsconfig.json"
-    },
-    {
-      "path": "./src/server/tsconfig.json"
-    },
-    {
-      "path": "./src/client/tsconfig.json"
-    },
-    {
-      "path": "./scripts/tsconfig.json"
-    },
-    {
-      "path": "./tsconfig.vite.json"
-    }
+    { "path": "./src/shared/tsconfig.json" },
+    { "path": "./src/server/tsconfig.json" },
+    { "path": "./src/client/tsconfig.json" },
+    { "path": "./scripts/tsconfig.json" },
+    { "path": "./tests/tsconfig.json" },
+    { "path": "./tsconfig.vite.json" }
   ]
 }
