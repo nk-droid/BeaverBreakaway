@@ -26,6 +26,9 @@
  *   delay=<ms>    added latency for /api requests
  *   offset=<ms>   shifts the server clock
  *   map=m0|<daily name>                          reseed the post with another map
+ *   players=<n>                                  seed n ranked players today (paired ties, one unnamed)
+ *   archive=1                                    seed three past days: playable, voided, unsupported rules
+ *   dropNext=submit                              process the next submission but lose its response (502)
  *   state=OPEN|GRACE|FINAL|VOID|SCHEDULED|auto   (mock mode) competition state
  *   unavailable=1|0                              (mock mode) bootstrap without a challenge
  *   participants=<n>                             (mock mode) participant count
@@ -50,7 +53,7 @@ import { createTestPlatform } from '../src/server/platform/fakes.ts';
 import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } from '../src/shared/contracts/api.ts';
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
-import { Keys, type ChallengeRecord, type PostRecord, type Settings } from '../src/shared/contracts/storage.ts';
+import { Keys, type BestRecord, type ChallengeRecord, type PostRecord, type PublicationRecord, type Settings } from '../src/shared/contracts/storage.ts';
 import {
   DAY_MS,
   competitionState,
@@ -78,6 +81,7 @@ const ctl = {
   unavailable: false,
   participants: 14,
   map: mapArg,
+  dropNext: null as string | null,
 };
 const now = (): number => Date.now() + ctl.offset;
 
@@ -159,6 +163,70 @@ const seedToday = async (): Promise<Seed> => {
   platform.reddit.moderators.add('t2_mod');
   seed = { manifest, postData, map: ctl.map };
   return seed;
+};
+
+// ---------------------------------------------------------------- seeded rankings and archive
+
+const seededPlayers = new Set<string>();
+
+/** Ranked players for today: scores fall in pairs (30, 30, 29, 29, ...) so ranks tie; seed4 has no name. */
+const seedPlayers = async (s: Seed, count: number): Promise<void> => {
+  const day = s.manifest.dayKey;
+  const at = now();
+  for (let i = 1; i <= count; i += 1) {
+    const userId = `t2_seed${String(i).padStart(2, '0')}`;
+    if (seededPlayers.has(`${day}|${userId}`)) continue;
+    seededPlayers.add(`${day}|${userId}`);
+    const score = Math.max(1, 30 - Math.floor((i - 1) / 2));
+    const best: BestRecord = { userId, dayKey: day, score, runId: `seedrun${String(i).padStart(14, '0')}`, acceptedAt: at, bestHaul: Math.min(12, score), bridgesBuilt: 1, excluded: false };
+    await platform.redis.set(Keys.best(day, userId), JSON.stringify(best));
+    await platform.redis.zAdd(Keys.leaderboard(day), { member: userId, score });
+    await platform.redis.hIncrBy(Keys.buckets(day), String(score), 1);
+    await platform.redis.zAdd(Keys.userDays(userId), { member: day, score: dayStartMs(day) });
+    if (i !== 4) platform.reddit.names.set(userId, `river_${['otter', 'heron', 'pike', 'mink', 'vole', 'newt'][i % 6]}_${i}`);
+  }
+};
+
+let archiveSeeded = '';
+
+/** Three earlier days in the day index: yesterday (playable, with its own post), a voided day and one on unsupported rules. */
+const seedArchive = async (s: Seed): Promise<void> => {
+  const today = s.manifest.dayKey;
+  if (archiveSeeded === today) return;
+  archiveSeeded = today;
+  const at = now();
+  const rematerialize = (name: string, day: string, id: string): DailyManifest => {
+    const { contentHash: _old, ...body } = loadMap(name);
+    const window = dayWindow(day);
+    return withContentHash({ ...body, challengeId: id, dayKey: day, dailyNumber: Math.max(1, body.dailyNumber - 1), opensAt: isoOf(window.opensAt), closesAt: isoOf(window.closesAt) });
+  };
+  const [y1, y2, y3] = [1, 2, 3].map((n) => dayKeyOf(dayStartMs(today) - n * DAY_MS)) as [string, string, string];
+  const yesterday = rematerialize('m0', y1, `preview-${y1}`);
+  const voided = rematerialize('mill-creek', y2, `preview-${y2}`);
+  const old = rematerialize('split-rock', y3, `preview-${y3}`);
+  const records: [DailyManifest, ChallengeRecord][] = [
+    [yesterday, { manifest: yesterday, frozenAt: dayStartMs(y1), voided: null }],
+    [voided, { manifest: voided, frozenAt: dayStartMs(y2), voided: { reason: 'A map defect was found after posting', by: 't2_mod', at } }],
+    [old, { manifest: { ...old, rulesVersion: 'bb-rules-0' as never }, frozenAt: dayStartMs(y3), voided: null }],
+  ];
+  for (const [manifest, record] of records) {
+    await platform.redis.set(Keys.challenge(manifest.challengeId), JSON.stringify(record));
+    await platform.redis.hSet(Keys.dayChallenge(), { [manifest.dayKey]: manifest.challengeId });
+  }
+  const postId = 't3_preview0';
+  const post: PostRecord = { postId, dayKey: y1, challengeId: yesterday.challengeId, contentHash: yesterday.contentHash, rulesVersion: yesterday.rulesVersion, canonical: true, removedAt: null };
+  await platform.redis.set(Keys.post(postId), JSON.stringify(post));
+  const publication: PublicationRecord = {
+    dayKey: y1, challengeId: yesterday.challengeId, contentHash: yesterday.contentHash, state: 'PUBLISHED', attemptId: 'seed', owner: null,
+    leaseExpiresAt: null, lastTransitionAt: dayStartMs(y1), postId, duplicates: [], reconcileAttempts: 0, error: null,
+  };
+  await platform.redis.set(Keys.publish(y1), JSON.stringify(publication));
+  // A few ranked players yesterday, so the previous-day link has results.
+  for (const [i, score] of [[1, 22], [2, 18], [3, 18]] as const) {
+    const userId = `t2_seed${String(i).padStart(2, '0')}`;
+    await platform.redis.zAdd(Keys.leaderboard(y1), { member: userId, score });
+    await platform.redis.hIncrBy(Keys.buckets(y1), String(score), 1);
+  }
 };
 
 // ---------------------------------------------------------------- mock API
@@ -276,7 +344,20 @@ app.get('/__ctl', (c) => {
     loadMap(q.map);
     ctl.map = q.map;
   }
-  return c.json({ ...ctl, mockApi: MOCK_API, redditCreateCalls: platform.reddit.createCalls, posts: platform.reddit.posts.length });
+  if (q.dropNext !== undefined) ctl.dropNext = q.dropNext === 'submit' ? 'submit' : null;
+  const seeds: Promise<void>[] = [];
+  if (q.players !== undefined || q.archive === '1') {
+    seeds.push(
+      seedToday().then(async (s) => {
+        platform.clock.set(now());
+        if (q.players !== undefined) await seedPlayers(s, Math.max(0, Math.min(200, Number(q.players) || 0)));
+        if (q.archive === '1') await seedArchive(s);
+      })
+    );
+  }
+  return Promise.all(seeds).then(() =>
+    c.json({ ...ctl, mockApi: MOCK_API, redditCreateCalls: platform.reddit.createCalls, posts: platform.reddit.posts.length, seededPlayers: seededPlayers.size })
+  );
 });
 
 app.all('/api/*', async (c) => {
@@ -297,6 +378,11 @@ app.all('/api/*', async (c) => {
     postData: s.postData,
   };
   const response = await contextStore.run(ctx, () => game.fetch(c.req.raw));
+  if (ctl.dropNext === 'submit' && c.req.method === 'POST' && path === '/api/runs/submit') {
+    // Processed by the server, but the answer never reaches the player.
+    ctl.dropNext = null;
+    return c.html('<html><body>502 Bad Gateway</body></html>', 502);
+  }
   if (response.status === 404 && !response.headers.get('content-type')?.includes('json')) {
     return apiError(c, 'NOT_FOUND', `${c.req.method} ${path} is not implemented on this branch yet`);
   }
@@ -304,6 +390,8 @@ app.all('/api/*', async (c) => {
 });
 
 app.get('/', (c) => c.redirect('/splash.html'));
+// showShareSheet checks for the app icon before sharing.
+app.on(['GET', 'HEAD'], '/$devvit_icon.png', async (c) => c.body(new Uint8Array(await readFile(new URL('assets/ui/favicon.svg', DIST))), 200, { 'content-type': 'image/svg+xml' }));
 
 app.get('/*', async (c) => {
   const url = new URL(c.req.url);
