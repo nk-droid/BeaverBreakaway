@@ -5,6 +5,7 @@ import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
 import { formatDay, formatDuration, plural, rankedAvailability, statusLine, type PlayMode } from '../format.ts';
 import { describeMap, drawMapPreview } from '../map-preview.ts';
+import { moderatorEntry } from '../../moderator/entry.ts';
 import { pageClass, type View } from './view.ts';
 
 export type LaunchActions = {
@@ -71,7 +72,9 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
         { class: 'launch-more' },
         ranked ? h('button', { class: 'btn', onClick: () => actions.play('practice') }, icon('leaf'), h('span', { text: 'Practice' })) : null,
         h('button', { class: 'btn', onClick: () => actions.help() }, icon('help'), h('span', { text: 'How to play' })),
-        h('button', { class: 'btn', onClick: () => actions.leaderboard() }, icon('podium'), h('span', { text: 'Leaderboard' }))
+        h('button', { class: 'btn', onClick: () => actions.leaderboard() }, icon('podium'), h('span', { text: 'Leaderboard' })),
+        // A70: moderators only; the tools load on demand and the server re-checks authority.
+        moderatorEntry(boot)
       ),
       h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime)
     )
