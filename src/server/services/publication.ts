@@ -576,13 +576,18 @@ const scheduleFollowUp = async (deps: Deps, dayKey: DayKey): Promise<void> => {
   }
 };
 
-/** POSTING (ours) -> RECONCILE_REQUIRED. The create outcome is unknown; never retry it blindly. */
+/**
+ * POSTING (ours) -> RECONCILE_REQUIRED. The create outcome is unknown; never
+ * retry it blindly. A post ID that Reddit did return is kept on the record,
+ * so reconciliation reads it directly instead of depending on the listing.
+ */
 const markUncertain = async (
   deps: Deps,
   dayKey: DayKey,
   owned: Claim,
   detail: string,
-  from: PublicationState = 'POSTING'
+  from: PublicationState = 'POSTING',
+  knownPostId: string | null = null
 ): Promise<PublicationRecord | null> => {
   const outcome = await withTransaction<PublicationRecord | null>(deps.redis, [Keys.publish(dayKey)], async () => {
     const now = deps.clock.now();
@@ -594,6 +599,7 @@ const markUncertain = async (
       owner: null,
       leaseExpiresAt: null,
       lastTransitionAt: now,
+      postId: knownPostId ?? record.postId,
       reconcileAttempts: 0,
       error: bounded(detail),
     };
@@ -688,7 +694,7 @@ const recordCreated = async (deps: Deps, dayKey: DayKey, owned: Claim, postId: s
       publicationId: owned.attemptId,
       error: bounded(`RECORD_FAILED_AFTER_CREATE post=${postId} ${errorText(error)}`),
     });
-    const after = await markUncertain(deps, dayKey, owned, 'RECORD_FAILED_AFTER_CREATE').catch(() => null);
+    const after = await markUncertain(deps, dayKey, owned, 'RECORD_FAILED_AFTER_CREATE', 'POSTING', postId).catch(() => null);
     await scheduleFollowUp(deps, dayKey);
     return resultOf(dayKey, 'reconcile-required', after, 'RECORD_FAILED_AFTER_CREATE', true);
   }

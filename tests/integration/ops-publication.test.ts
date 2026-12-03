@@ -711,3 +711,48 @@ describe('A50 publication: a frozen day without a publication record', () => {
     assert.equal(p.reddit.createCalls, 1);
   });
 });
+
+describe('A50 publication: reconciliation without listing visibility', () => {
+  it('a created post whose record write failed is adopted by its returned ID even if the listing never shows it', async () => {
+    const p = await setup(NOON, [DAY]);
+    const original = p.reddit.submitDailyPost;
+    p.reddit.submitDailyPost = async (input) => {
+      const outcome = await original(input);
+      p.redis.controls.failNextExec('before-apply');
+      return outcome;
+    };
+    // The live platform did not list a just-created post; here it never does.
+    p.reddit.listRecentAppPosts = async () => [];
+    const result = await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    assert.equal(result.status, 'reconcile-required');
+    const record = await readPublication(p, DAY);
+    assert.equal(record?.state, 'RECONCILE_REQUIRED');
+    assert.equal(record?.postId, 't3_fake1');
+    const adopted = await reconcile(p, DAY);
+    assert.equal(adopted.status, 'adopted');
+    assert.equal(adopted.postId, 't3_fake1');
+    assert.equal(p.reddit.createCalls, 1);
+  });
+
+  it('a create that returns after ownership moved on is adopted without the listing', async () => {
+    const p = await setup(NOON, [DAY]);
+    p.reddit.listRecentAppPosts = async () => [];
+    const hold = holdCreates(p);
+    const first = ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    await hold.started;
+    p.clock.advance(PUBLICATION_LEASE_MS);
+    assert.equal((await ensureDailyPublished(p, { dayKey: DAY, actor: WATCHDOG })).status, 'reconcile-required');
+    hold.release();
+    assert.equal((await first).status, 'adopted');
+    assert.equal((await readPublication(p, DAY))?.postId, 't3_fake1');
+  });
+
+  it('a moderator adopts by post ID without the listing', async () => {
+    const p = await setup(NOON, [DAY]);
+    p.reddit.behaviors.push('lost');
+    p.reddit.listRecentAppPosts = async () => [];
+    await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    assert.equal((await reconcile(p, DAY)).status, 'reconcile-required');
+    assert.equal((await adoptPost(p, { dayKey: DAY, postId: 't3_fake1', actor: MOD })).status, 'adopted');
+  });
+});
