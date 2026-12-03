@@ -343,6 +343,25 @@ describe('client shell in the browser', { skip }, () => {
     }
   });
 
+  it('offers another day as practice when this post’s challenge is unavailable', async () => {
+    await control('unavailable=1&archive=1');
+    const { context, page, errors } = await open('/game.html?touch=0', SIZES.desktop);
+    try {
+      await waitForScreen(page, 'RecoverableError');
+      assert.equal(await page.getAttribute('.page-error', 'data-kind'), 'unavailable');
+      const offer = page.locator('.page-error .btn-primary');
+      assert.match((await offer.textContent()) ?? '', /Practice “The Shortcut”/);
+      await offer.click();
+      await waitForScreen(page, 'Countdown', 15_000);
+      assert.match((await page.textContent('.countdown-note')) ?? '', /Practice: The Shortcut \(Daily #\d+\)/);
+      assert.equal(await page.getAttribute('.play-hud .mode-badge', 'data-mode'), 'practice');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+      await control('unavailable=0');
+    }
+  });
+
   it('stores sound and reduced-motion settings', async () => {
     const { context, page, errors } = await open('/game.html', SIZES.portrait);
     try {

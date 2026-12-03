@@ -266,7 +266,14 @@ const mockBootstrap = (s: Seed, user: User): BootstrapResponse => {
           },
         },
     unavailable: ctl.unavailable ? { reason: 'MANIFEST_MISSING', message: 'Today’s map could not be loaded from storage.' } : null,
-    practiceAlternative: null,
+    // With seeded archive days, an unavailable post offers yesterday as practice (as A30 does).
+    practiceAlternative:
+      ctl.unavailable && archiveSeeded === s.manifest.dayKey
+        ? (() => {
+            const day = dayKeyOf(dayStartMs(s.manifest.dayKey) - DAY_MS);
+            return { challengeId: `preview-${day}`, dayKey: day, title: 'The Shortcut' };
+          })()
+        : null,
     player: {
       signedIn: user !== null,
       isModerator,
