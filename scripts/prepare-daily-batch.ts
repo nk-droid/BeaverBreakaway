@@ -28,27 +28,16 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DailyManifest } from '../src/shared/contracts/manifest.ts';
-import { addDays, dailyNumber, isDayKey } from '../src/shared/contracts/time.ts';
+import { isDayKey } from '../src/shared/contracts/time.ts';
+import { DEFAULT_SCHEDULE, planBatch } from '../src/shared/challenges/batch.ts';
 import { formatManifest } from '../src/shared/challenges/format.ts';
 import { materialize } from '../src/shared/challenges/materialize.ts';
 import { parseTemplate } from '../src/shared/challenges/template.ts';
 import { validateChallenge } from '../src/shared/challenges/validate.ts';
 
 export const DEFAULT_LAUNCH_DAY = '2026-12-05';
-/**
- * Launch-week order: the introductory shortcut first, then alternating
- * decisions (stay home, pick a fork, free loop or crossing, a far grove,
- * expensive versus cheap, a chain) so no family repeats on consecutive days.
- */
-export const DEFAULT_SCHEDULE = [
-  'mill-creek',
-  'hearth-meadow',
-  'beaver-fork',
-  'oxbow-bend',
-  'far-grove',
-  'split-rock',
-  'stepping-stones',
-] as const;
+/** The rotation lives in src/shared/challenges/batch.ts, shared with the moderator prepare action. */
+export { DEFAULT_SCHEDULE };
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -79,9 +68,9 @@ const outDir = isAbsolute(options.out) ? options.out : join(root, options.out);
 type Planned = { dayKey: string; manifest: DailyManifest; path: string; text: string };
 const planned: Planned[] = [];
 let errors = 0;
-options.templates.forEach((templateId, i) => {
-  const dayKey = addDays(options.start, i);
-  const number = dailyNumber(options.launch, dayKey);
+// One day per listed template, rotating from the launch day (default order: launch week).
+const slots = planBatch({ startDay: options.start, days: options.templates.length, anchorDay: options.launch, schedule: options.templates });
+slots.forEach(({ dayKey, dailyNumber: number, templateId }) => {
   if (number < 1) {
     errors += 1;
     console.log(`FAIL ${dayKey} ${templateId}: the day is before launch day ${options.launch}`);
