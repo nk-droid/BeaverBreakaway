@@ -1,0 +1,62 @@
+{
+  "contentHash": "743b95ed4fae23f33993174d4b6e5112530be74ecd51022176d252846ef38753",
+  "ok": true,
+  "issues": [],
+  "routes": [
+    {
+      "strategy": "nearby-banking",
+      "score": 48,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 11,
+      "firstDepositTick": 34,
+      "unreachableLogs": 31
+    },
+    {
+      "strategy": "nearest-bridge-first",
+      "score": 60,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 6,
+      "firstDepositTick": 323,
+      "unreachableLogs": 0
+    },
+    {
+      "strategy": "densest-grove-first",
+      "score": 61,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 6,
+      "firstDepositTick": 467,
+      "unreachableLogs": 0
+    },
+    {
+      "strategy": "capacity-trips",
+      "score": 61,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 7,
+      "firstDepositTick": 209,
+      "unreachableLogs": 31
+    },
+    {
+      "strategy": "never-build",
+      "score": 65,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 7,
+      "firstDepositTick": 74,
+      "unreachableLogs": 31
+    },
+    {
+      "strategy": "bridge-far-after-deposit",
+      "score": 60,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 7,
+      "firstDepositTick": 74,
+      "unreachableLogs": 0
+    }
+  ],
+  "generatedAt": "2026-12-03T17:31:07.808Z"
+}

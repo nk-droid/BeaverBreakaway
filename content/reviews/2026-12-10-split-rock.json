@@ -1,0 +1,98 @@
+{
+  "contentHash": "11dc06ddb2c6715c056f58beeb33067835837bb685cf3f7f2a4eb6a864a86a05",
+  "ok": true,
+  "issues": [],
+  "routes": [
+    {
+      "strategy": "nearby-banking",
+      "score": 23,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 6,
+      "firstDepositTick": 110,
+      "unreachableLogs": 55
+    },
+    {
+      "strategy": "nearest-bridge-first",
+      "score": 59,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 6,
+      "firstDepositTick": 334,
+      "unreachableLogs": 12
+    },
+    {
+      "strategy": "densest-grove-first",
+      "score": 59,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 7,
+      "firstDepositTick": 352,
+      "unreachableLogs": 12
+    },
+    {
+      "strategy": "capacity-trips",
+      "score": 23,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 2,
+      "firstDepositTick": 252,
+      "unreachableLogs": 55
+    },
+    {
+      "strategy": "never-build",
+      "score": 23,
+      "spentLogs": 0,
+      "bridgesBuilt": 0,
+      "deposits": 5,
+      "firstDepositTick": 159,
+      "unreachableLogs": 55
+    },
+    {
+      "strategy": "bridge-east-after-deposit",
+      "score": 54,
+      "spentLogs": 5,
+      "bridgesBuilt": 1,
+      "deposits": 7,
+      "firstDepositTick": 191,
+      "unreachableLogs": 12
+    },
+    {
+      "strategy": "bridge-west-first-chance",
+      "score": 33,
+      "spentLogs": 2,
+      "bridgesBuilt": 1,
+      "deposits": 5,
+      "firstDepositTick": 244,
+      "unreachableLogs": 43
+    },
+    {
+      "strategy": "bridge-west-after-deposit",
+      "score": 33,
+      "spentLogs": 2,
+      "bridgesBuilt": 1,
+      "deposits": 5,
+      "firstDepositTick": 159,
+      "unreachableLogs": 43
+    },
+    {
+      "strategy": "all-bridges-first-chance",
+      "score": 53,
+      "spentLogs": 7,
+      "bridgesBuilt": 2,
+      "deposits": 5,
+      "firstDepositTick": 427,
+      "unreachableLogs": 0
+    },
+    {
+      "strategy": "all-bridges-after-deposit",
+      "score": 52,
+      "spentLogs": 7,
+      "bridgesBuilt": 2,
+      "deposits": 5,
+      "firstDepositTick": 191,
+      "unreachableLogs": 0
+    }
+  ],
+  "generatedAt": "2026-12-03T17:31:08.142Z"
+}
