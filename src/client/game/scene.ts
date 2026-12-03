@@ -116,6 +116,7 @@ export class RiverScene extends Phaser.Scene {
   private lodgeBounce = 0;
   private smokeAt = 0;
   private lodgePx = { x: 0, y: 0 };
+  private worldLogCount = -1;
 
   constructor(runtime: GameRuntime, options: SceneOptions) {
     super({ key: 'river' });
@@ -327,6 +328,14 @@ export class RiverScene extends Phaser.Scene {
     const reduced = this.reduced;
     const pose = driver.pose(alpha);
     const px = { x: unitsToPx(pose.x), y: unitsToPx(pose.y) };
+
+    // Events processed while the page was hidden never reach the scene, so
+    // the world logs are reconciled with the engine whenever their count changes.
+    if (state.worldLogs.length !== this.worldLogCount) {
+      this.worldLogCount = state.worldLogs.length;
+      const present = new Set(state.worldLogs);
+      for (const [id, img] of this.logs) img.setVisible(present.has(id));
+    }
 
     // Beaver: smooth turn toward its facing, paddle while moving.
     const target = (state.facing / 256) * Math.PI * 2;
