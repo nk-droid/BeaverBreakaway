@@ -1,0 +1,480 @@
+import type { BootstrapResponse, RunStartResponse, VerifiedReceipt } from '../../shared/contracts/api.ts';
+import { PROCESSING_DEADLINE_MS, RUN_MS, START_DELAY_MS, parseIso } from '../../shared/contracts/time.ts';
+import { InputController } from '../input/controller.ts';
+import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
+import { ServerClock } from './clock.ts';
+import { detectTouch } from './controls.ts';
+import { h } from './dom.ts';
+import {
+  describeAssetError,
+  describeBootError,
+  describeStartError,
+  describeUnavailable,
+  submissionOutcome,
+  type ErrorInfo,
+} from './errors.ts';
+import type { PlayMode } from './format.ts';
+import { loadGameModule } from './game-loader.ts';
+import { ScreenMachine, type Screen, type ScreenChange } from './machine.ts';
+import { createPlayStage, type PlayStage } from './play-layout.ts';
+import { promptSignIn } from './platform.ts';
+import type {
+  GameHandle,
+  GameModule,
+  GameSession,
+  LocalRunResult,
+  MountLeaderboard,
+  MountResults,
+  ResultsModel,
+  UnrankedReason,
+} from './session.ts';
+import { applySettingsToDocument, createSettingsStore, type SettingsStore } from './settings.ts';
+import { takeRoute, type LaunchRoute } from './storage.ts';
+import { createTopBar, type TopBar } from './topbar.ts';
+import { helpView } from './views/help.ts';
+import { launchView } from './views/launch.ts';
+import { mountLeaderboard } from './views/leaderboard.ts';
+import { mountResults } from './views/results.ts';
+import { errorView, loadingView } from './views/simple.ts';
+import type { View } from './views/view.ts';
+
+/** What each screen renders from. */
+export type ShellPayloads = {
+  Loading: { retryMode: PlayMode | null };
+  Launch: { boot: BootstrapResponse };
+  Help: { firstTime: boolean };
+  Starting: { mode: PlayMode };
+  Countdown: { session: GameSession };
+  Playing: { session: GameSession };
+  ResultsLocal: { result: LocalRunResult };
+  Submitting: { result: LocalRunResult; attempt: number };
+  SubmissionRetry: { result: LocalRunResult; error: ApiRequestError; attempt: number; autoRetryAtMs: number | null };
+  ResultsVerified: { result: LocalRunResult; receipt: VerifiedReceipt };
+  ResultsUnranked: { result: LocalRunResult; reason: UnrankedReason; message: string };
+  Leaderboard: { from: 'launch' | 'results' };
+  RecoverableError: ErrorInfo & { retryMode: PlayMode | null };
+};
+
+export type ShellOptions = {
+  api?: ApiClient;
+  clock?: ServerClock;
+  settings?: SettingsStore;
+  loadGame?: () => Promise<GameModule>;
+  mountResults?: MountResults;
+  mountLeaderboard?: MountLeaderboard;
+  route?: LaunchRoute;
+};
+
+type Prepared = { session: GameSession; stage: PlayStage; handle: GameHandle };
+
+const RESULT_SCREENS: ReadonlySet<Screen> = new Set(['ResultsLocal', 'Submitting', 'SubmissionRetry', 'ResultsVerified', 'ResultsUnranked']);
+
+/**
+ * The expanded view. One ScreenMachine decides what shows; this class
+ * renders each screen and runs the async work between them. Every
+ * transition after an await uses `tryGo` and a token, so a late response
+ * can never drag the player back to a screen they already left.
+ */
+export class ShellApp {
+  readonly machine: ScreenMachine<ShellPayloads>;
+  readonly api: ApiClient;
+  readonly clock: ServerClock;
+  readonly settings: SettingsStore;
+  private readonly root: HTMLElement;
+  private readonly main: HTMLElement;
+  private readonly topbar: TopBar;
+  private readonly loadGame: () => Promise<GameModule>;
+  private readonly mountResultsImpl: MountResults;
+  private readonly mountLeaderboardImpl: MountLeaderboard;
+  private route: LaunchRoute;
+  private boot: BootstrapResponse | null = null;
+  private view: { destroy?(): void } | null = null;
+  private prepared: Prepared | null = null;
+  private token = 0;
+  private timers: number[] = [];
+
+  constructor(root: HTMLElement, options: ShellOptions = {}) {
+    this.root = root;
+    this.api = options.api ?? createApiClient();
+    this.clock = options.clock ?? new ServerClock();
+    this.settings = options.settings ?? createSettingsStore();
+    this.loadGame = options.loadGame ?? loadGameModule;
+    this.mountResultsImpl = options.mountResults ?? mountResults;
+    this.mountLeaderboardImpl = options.mountLeaderboard ?? mountLeaderboard;
+    this.route = options.route ?? takeRoute(Date.now());
+    applySettingsToDocument(this.settings);
+    this.machine = new ScreenMachine<ShellPayloads>({ retryMode: null });
+    this.topbar = createTopBar(this.settings, { onHelp: () => this.openHelp(false), canHelp: () => this.machine.can('Help') });
+    this.main = h('main', { class: 'stage', id: 'bb-main', attrs: { tabindex: '-1' } });
+    root.classList.add('shell');
+    root.replaceChildren(this.topbar.el, this.main);
+    this.machine.subscribe((change) => this.render(change));
+  }
+
+  /** Renders Loading and fetches bootstrap. */
+  start(): void {
+    this.render({ from: null, to: 'Loading', payload: { retryMode: null } });
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  private render(change: ScreenChange<ShellPayloads>): void {
+    this.root.dataset.screen = change.to;
+    for (const timer of this.timers) window.clearTimeout(timer);
+    this.timers = [];
+    this.view?.destroy?.();
+    this.view = null;
+    if (change.to !== 'Countdown' && change.to !== 'Playing') this.teardownStage();
+
+    switch (change.to) {
+      case 'Loading':
+        this.show(loadingView());
+        void this.load(change.payload.retryMode);
+        return;
+      case 'Launch':
+        this.boot = change.payload.boot;
+        this.show(
+          launchView(change.payload.boot, this.clock, {
+            play: (mode) => this.play(mode),
+            help: () => this.openHelp(false),
+            leaderboard: () => this.machine.go('Leaderboard', { from: 'launch' }),
+            signIn: () => promptSignIn(),
+          })
+        );
+        return;
+      case 'Help':
+        this.show(
+          helpView({
+            touch: detectTouch(),
+            firstTime: change.payload.firstTime,
+            done: () => {
+              this.settings.set({ helpSeen: true });
+              if (this.boot) this.machine.go('Launch', { boot: this.boot });
+            },
+          })
+        );
+        return;
+      case 'Starting':
+        this.show(loadingView(change.payload.mode === 'ranked' ? 'Starting your ranked run…' : 'Getting the river ready…'));
+        return;
+      case 'Countdown':
+        this.enterCountdown(change.payload.session);
+        return;
+      case 'Playing':
+        this.enterPlaying();
+        return;
+      case 'Leaderboard':
+        this.view = this.mountLeaderboardImpl(this.main, { api: this.api, boot: this.boot }, { back: () => this.toLaunch() });
+        return;
+      case 'RecoverableError': {
+        const info = change.payload;
+        this.show(
+          errorView(
+            info,
+            {
+              retry: () => this.machine.go('Loading', { retryMode: info.retryMode }),
+              back: () => this.toLaunch(),
+              signIn: () => promptSignIn(),
+              practice: () => {
+                this.toLaunch();
+                this.later(() => this.play('practice'));
+              },
+            },
+            this.boot?.challenge != null
+          )
+        );
+        return;
+      }
+      default:
+        if (RESULT_SCREENS.has(change.to)) this.showResults({ screen: change.to, ...change.payload } as ResultsModel);
+    }
+  }
+
+  private show(view: View): void {
+    this.main.replaceChildren(view.el);
+    this.view = view;
+    (view.focus ?? this.main).focus({ preventScroll: true });
+  }
+
+  private later(task: () => void, ms = 0): void {
+    this.timers.push(window.setTimeout(task, ms));
+  }
+
+  private toLaunch(): void {
+    if (this.boot) this.machine.tryGo('Launch', { boot: this.boot });
+  }
+
+  private openHelp(firstTime: boolean): void {
+    this.machine.tryGo('Help', { firstTime });
+  }
+
+  // ---------------------------------------------------------------- loading
+
+  private async load(retryMode: PlayMode | null): Promise<void> {
+    const token = ++this.token;
+    const sentAt = performance.now();
+    let boot: BootstrapResponse;
+    try {
+      boot = await this.api.bootstrap();
+    } catch (error) {
+      if (token === this.token) this.machine.tryGo('RecoverableError', { ...describeBootError(error), retryMode });
+      return;
+    }
+    if (token !== this.token) return;
+    this.clock.sync(boot.serverNow, sentAt, performance.now());
+    this.boot = boot;
+    if (!boot.challenge) {
+      this.machine.tryGo('RecoverableError', { ...describeUnavailable(boot), retryMode: null });
+      return;
+    }
+    if (!this.machine.tryGo('Launch', { boot })) return;
+    const route = this.route;
+    this.route = 'launch';
+    this.later(() => {
+      if (retryMode) this.play(retryMode);
+      else if (route === 'leaderboard') this.machine.tryGo('Leaderboard', { from: 'launch' });
+      else if (route === 'help' || !this.settings.get().helpSeen) this.openHelp(!this.settings.get().helpSeen);
+    });
+  }
+
+  // ---------------------------------------------------------------- starting a round
+
+  private play(mode: PlayMode): void {
+    if (!this.boot?.challenge || !this.machine.tryGo('Starting', { mode })) return;
+    void this.prepare(mode, ++this.token);
+  }
+
+  private async prepare(mode: PlayMode, token: number): Promise<void> {
+    const manifest = this.boot?.challenge?.manifest;
+    if (!manifest) return;
+    const stillStarting = (): boolean => token === this.token && this.machine.screen === 'Starting';
+    let module: GameModule;
+    try {
+      module = await this.loadGame();
+      await module.prepare?.(manifest);
+    } catch {
+      if (stillStarting()) this.machine.tryGo('RecoverableError', { ...describeAssetError(), retryMode: mode });
+      return;
+    }
+    let run: RunStartResponse | null = null;
+    if (mode === 'ranked') {
+      try {
+        run = await this.startRanked(token);
+      } catch (error) {
+        if (stillStarting()) this.machine.tryGo('RecoverableError', { ...describeStartError(error), retryMode: mode });
+        return;
+      }
+    }
+    if (!stillStarting()) return;
+    const session = this.makeSession(mode, manifest, run);
+    try {
+      this.prepared = this.mountStage(session, module);
+    } catch {
+      this.teardownStage();
+      this.machine.tryGo('RecoverableError', { ...describeAssetError(), retryMode: mode });
+      return;
+    }
+    this.machine.go('Countdown', { session });
+  }
+
+  /**
+   * Requests a ranked run. If its assigned start has already passed by the
+   * time the response arrives, abandon it and ask once more rather than
+   * shifting the start (BACKEND "Ranked session lifecycle" step 6).
+   */
+  private async startRanked(token: number): Promise<RunStartResponse> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const sentAt = performance.now();
+      const run = await this.api.startRun();
+      this.clock.sync(run.serverNow, sentAt, performance.now());
+      const startAt = parseIso(run.startAt);
+      if (startAt !== null && startAt - this.clock.now() > 400) return run;
+      await this.api.abandonRun(run.runId, { attempts: 2 }).catch(() => undefined);
+      if (token !== this.token) break;
+    }
+    throw new ApiRequestError('timeout', 'The ranked run could not start on time.');
+  }
+
+  private makeSession(mode: PlayMode, manifest: NonNullable<BootstrapResponse['challenge']>['manifest'], run: RunStartResponse | null): GameSession {
+    const now = this.clock.now();
+    const startAtMs = (run && parseIso(run.startAt)) ?? now + START_DELAY_MS;
+    const finishAtMs = (run && parseIso(run.finishAt)) ?? startAtMs + RUN_MS;
+    return {
+      id: `${mode}-${Math.floor(now).toString(36)}`,
+      mode,
+      manifest,
+      run,
+      startAtMs,
+      finishAtMs,
+      submitByMs: run ? parseIso(run.submitBy) : null,
+      clock: this.clock,
+      input: new InputController(),
+      settings: this.settings,
+    };
+  }
+
+  private mountStage(session: GameSession, module: GameModule): Prepared {
+    let handle: GameHandle | null = null;
+    const stage = createPlayStage({
+      mode: session.mode,
+      input: session.input,
+      settings: this.settings,
+      ...(session.mode === 'practice' ? { onEnd: () => handle?.end?.() } : {}),
+      onResize: (size) => handle?.resize?.(size),
+    });
+    stage.hud.update({ timeLeftMs: session.finishAtMs - session.startAtMs });
+    // The stage is mounted (off-screen until Countdown) so the game can measure it.
+    this.main.append(stage.root);
+    stage.root.hidden = true;
+    let finished = false;
+    handle = module.mountGame(stage.gameHost, session, {
+      hud: stage.hud,
+      onFinish: (result) => {
+        if (finished) return;
+        finished = true;
+        session.input.setEnabled(false);
+        window.setTimeout(() => this.machine.tryGo('ResultsLocal', { result }), 0);
+      },
+      onError: () => {
+        if (finished) return;
+        finished = true;
+        session.input.setEnabled(false);
+        window.setTimeout(() => this.machine.tryGo('ResultsLocal', { result: { session, frames: [], summary: null, endedEarly: true } }), 0);
+      },
+    });
+    return { session, stage, handle };
+  }
+
+  private teardownStage(): void {
+    if (!this.prepared) return;
+    this.prepared.handle.destroy();
+    this.prepared.stage.destroy();
+    this.prepared = null;
+  }
+
+  // ---------------------------------------------------------------- countdown and play
+
+  private enterCountdown(session: GameSession): void {
+    const prepared = this.prepared;
+    if (!prepared) return;
+    const { stage } = prepared;
+    this.main.replaceChildren(stage.root);
+    stage.root.hidden = false;
+    const number = h('b', { class: 'countdown-number' });
+    const note = h(
+      'p',
+      { class: 'countdown-note' },
+      session.mode === 'ranked' ? 'Ranked: the clock won’t pause.' : 'Practice: nothing is ranked.'
+    );
+    const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
+    stage.overlay.replaceChildren(box);
+    stage.field.focus({ preventScroll: true });
+    const tick = (): void => {
+      const left = session.startAtMs - this.clock.now();
+      if (left <= 0) {
+        this.machine.tryGo('Playing', { session });
+        return;
+      }
+      const shown = String(Math.ceil(left / 1000));
+      if (number.textContent !== shown) {
+        number.textContent = shown;
+        number.dataset.tick = shown;
+      }
+      this.later(tick, Math.min(100, left));
+    };
+    // First tick after this render returns: the machine refuses re-entrant transitions.
+    this.later(tick);
+  }
+
+  private enterPlaying(): void {
+    const prepared = this.prepared;
+    if (!prepared) return;
+    prepared.stage.overlay.replaceChildren();
+    prepared.stage.field.focus({ preventScroll: true });
+    prepared.handle.start();
+  }
+
+  // ---------------------------------------------------------------- results and submission
+
+  private showResults(model: ResultsModel): void {
+    this.view = this.mountResultsImpl(this.main, model, {
+      retry: () => this.retrySubmit(),
+      toLaunch: () => this.toLaunch(),
+      playAgain: () => {
+        this.toLaunch();
+        this.later(() => this.play('practice'));
+      },
+      toLeaderboard: () => this.machine.tryGo('Leaderboard', { from: 'results' }),
+    });
+    if (model.screen === 'ResultsLocal') {
+      const { session, frames, endedEarly } = model.result;
+      if (session.mode === 'ranked' && session.run && !endedEarly && frames.length === session.run.inputSamples) {
+        this.later(() => this.submit(model.result, 1), 400);
+      }
+    }
+  }
+
+  private retrySubmit(): void {
+    const payload = this.machine.screen === 'SubmissionRetry' ? (this.machine.payload as ShellPayloads['SubmissionRetry']) : null;
+    if (payload) this.submit(payload.result, payload.attempt + 1);
+  }
+
+  /**
+   * Submits the exact transcript. Before a resubmission it asks for the
+   * run's status, so a receipt whose response was lost is recovered rather
+   * than sent again. Never restarts the round's clock.
+   */
+  private submit(result: LocalRunResult, attempt: number): void {
+    const run = result.session.run;
+    const submitBy = result.session.submitByMs;
+    if (!run || submitBy === null || !this.machine.tryGo('Submitting', { result, attempt })) return;
+    const token = ++this.token;
+    const deadlineMs = submitBy + PROCESSING_DEADLINE_MS;
+    const live = (): boolean => token === this.token && this.machine.screen === 'Submitting';
+    void (async () => {
+      try {
+        if (attempt > 1) {
+          const status = await this.api.runStatus(run.runId, { attempts: 2 }).catch(() => null);
+          if (!live()) return;
+          if (status?.state === 'ACCEPTED' && status.receipt) {
+            this.verified(result, status.receipt);
+            return;
+          }
+          if (status && (status.state === 'REJECTED' || status.state === 'EXPIRED' || status.state === 'ABANDONED')) {
+            this.unranked(result, status.state === 'EXPIRED' ? 'expired' : 'rejected', status.error?.message ?? 'The server did not accept this run.', attempt);
+            return;
+          }
+        }
+        const receipt = await this.api.submitRun(
+          { runId: run.runId, contentHash: run.contentHash, rulesVersion: run.rulesVersion, frames: result.frames },
+          { deadline: this.clock.localAt(deadlineMs) }
+        );
+        if (live()) this.verified(result, receipt);
+      } catch (thrown) {
+        if (!live()) return;
+        const error = isApiRequestError(thrown) ? thrown : new ApiRequestError('network', String(thrown));
+        const outcome = submissionOutcome(error, this.clock.now(), deadlineMs);
+        if (outcome.kind === 'unranked') {
+          this.unranked(result, outcome.reason, outcome.message, attempt, error);
+          return;
+        }
+        const autoRetryAtMs = attempt < 6 ? performance.now() + Math.min(8_000, 1_500 * attempt) : null;
+        if (this.machine.tryGo('SubmissionRetry', { result, error, attempt, autoRetryAtMs }) && autoRetryAtMs !== null) {
+          this.later(() => this.retrySubmit(), autoRetryAtMs - performance.now());
+        }
+      }
+    })();
+  }
+
+  private verified(result: LocalRunResult, receipt: VerifiedReceipt): void {
+    if (this.boot) this.boot = { ...this.boot, player: { ...this.boot.player, best: receipt.personalBest } };
+    this.machine.tryGo('ResultsVerified', { result, receipt });
+  }
+
+  /** The machine reaches ResultsUnranked only through SubmissionRetry (spec diagram). */
+  private unranked(result: LocalRunResult, reason: UnrankedReason, message: string, attempt: number, error?: ApiRequestError): void {
+    const cause = error ?? new ApiRequestError('api', message);
+    if (this.machine.screen === 'Submitting') this.machine.tryGo('SubmissionRetry', { result, error: cause, attempt, autoRetryAtMs: null });
+    this.later(() => this.machine.tryGo('ResultsUnranked', { result, reason, message }));
+  }
+}

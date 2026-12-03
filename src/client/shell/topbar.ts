@@ -1,0 +1,95 @@
+import { soundToggle } from './controls.ts';
+import { h, icon } from './dom.ts';
+import type { SettingsStore } from './settings.ts';
+
+/**
+ * The expanded view's top bar (hidden during play, which has its own HUD)
+ * and the settings dialog: sound, reduced motion (follow the device, or
+ * force on/off) and a way back to the help.
+ */
+export type TopBar = { el: HTMLElement; destroy(): void };
+
+export const createTopBar = (settings: SettingsStore, options: { onHelp: () => void; canHelp: () => boolean }): TopBar => {
+  const sound = soundToggle(settings);
+  const dialog = settingsDialog(settings, options);
+  const open = h(
+    'button',
+    { class: 'btn btn-chip', onClick: () => dialog.open(), attrs: { 'aria-haspopup': 'dialog' } },
+    icon('sliders'),
+    h('span', { class: 'btn-text', text: 'Settings' })
+  );
+  const el = h(
+    'header',
+    { class: 'topbar' },
+    h('div', { class: 'topbar-brand' }, icon('beaver'), h('span', { text: 'Beaver Breakaway' })),
+    h('div', { class: 'topbar-tools' }, sound.el, open),
+    dialog.el
+  );
+  return {
+    el,
+    destroy: () => {
+      sound.destroy();
+      dialog.destroy();
+    },
+  };
+};
+
+const settingsDialog = (
+  settings: SettingsStore,
+  options: { onHelp: () => void; canHelp: () => boolean }
+): { el: HTMLDialogElement; open(): void; destroy(): void } => {
+  const sound = soundToggle(settings);
+  const motionChoices: [string, boolean | null, string][] = [
+    ['system', null, 'Match my device'],
+    ['reduce', true, 'Reduce motion'],
+    ['full', false, 'Full motion'],
+  ];
+  const radios = motionChoices.map(([value, setting, text]) => {
+    const input = h('input', { attrs: { type: 'radio', name: 'bb-motion', value } });
+    input.addEventListener('change', () => {
+      if (input.checked) settings.set({ reducedMotion: setting });
+    });
+    return { input, setting, label: h('label', { class: 'choice' }, input, h('span', { text })) };
+  });
+  const help = h(
+    'button',
+    {
+      class: 'btn',
+      onClick: () => {
+        el.close();
+        options.onHelp();
+      },
+    },
+    icon('help'),
+    h('span', { text: 'How to play' })
+  );
+  const done = h('button', { class: 'btn btn-primary', onClick: () => el.close() }, icon('check'), h('span', { text: 'Done' }));
+  const el = h(
+    'dialog',
+    { class: 'settings', attrs: { 'aria-labelledby': 'settings-title' } },
+    h('h2', { id: 'settings-title', text: 'Settings' }),
+    h('div', { class: 'setting' }, h('span', { class: 'setting-name', text: 'Sound' }), sound.el),
+    h(
+      'fieldset',
+      { class: 'setting setting-motion' },
+      h('legend', { class: 'setting-name' }, icon('motion'), h('span', { text: 'Motion' })),
+      ...radios.map((r) => r.label)
+    ),
+    h('p', { class: 'setting-note', text: 'Sound starts only after you press a button, and the game never needs it.' }),
+    h('div', { class: 'settings-actions' }, help, done)
+  );
+  const sync = (): void => {
+    const current = settings.get().reducedMotion;
+    for (const r of radios) r.input.checked = r.setting === current;
+  };
+  return {
+    el,
+    open: () => {
+      sync();
+      help.hidden = !options.canHelp();
+      el.showModal();
+      done.focus();
+    },
+    destroy: () => sound.destroy(),
+  };
+};

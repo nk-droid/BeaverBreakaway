@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
+  <!-- Help step 1: move. The beaver (top-down) can head in any direction. Hand-authored. -->
+  <defs>
+    <pattern id="grass" width="20" height="20" patternUnits="userSpaceOnUse">
+      <rect width="20" height="20" fill="#7fae5a"/><rect width="10" height="10" fill="#78a654"/><rect x="10" y="10" width="10" height="10" fill="#78a654"/>
+    </pattern>
+    <g id="arrow"><path d="M0 -9 L8 1 H3 V9 H-3 V1 H-8 Z" fill="#fff6e3" stroke="#5e3a1f" stroke-width="2" stroke-linejoin="round"/></g>
+  </defs>
+  <rect x="2" y="2" width="236" height="146" rx="16" fill="url(#grass)" stroke="#5e3a1f" stroke-width="3"/>
+  <circle cx="120" cy="75" r="50" fill="none" stroke="#fff6e3" stroke-width="2" stroke-dasharray="4 6" opacity=".8"/>
+  <use href="#arrow" transform="translate(120 20)"/>
+  <use href="#arrow" transform="translate(159 36) rotate(45)"/>
+  <use href="#arrow" transform="translate(175 75) rotate(90)"/>
+  <use href="#arrow" transform="translate(159 114) rotate(135)"/>
+  <use href="#arrow" transform="translate(120 130) rotate(180)"/>
+  <use href="#arrow" transform="translate(81 114) rotate(225)"/>
+  <use href="#arrow" transform="translate(65 75) rotate(270)"/>
+  <use href="#arrow" transform="translate(81 36) rotate(315)"/>
+  <g transform="translate(120 78)">
+    <ellipse cx="0" cy="22" rx="10" ry="15" fill="#4a2c16"/>
+    <path d="M-7 14h14M-8 21h16M-7 28h14" stroke="#6b4a2c" stroke-width="1.5"/>
+    <ellipse cx="0" cy="2" rx="16" ry="19" fill="#8a5a32"/>
+    <circle cx="-9" cy="-17" r="4" fill="#5e3a1f"/><circle cx="9" cy="-17" r="4" fill="#5e3a1f"/>
+    <circle cx="0" cy="-13" r="12" fill="#a06a3c"/>
+    <circle cx="-5" cy="-16" r="2" fill="#2b1a0e"/><circle cx="5" cy="-16" r="2" fill="#2b1a0e"/>
+    <ellipse cx="0" cy="-23" rx="4" ry="3" fill="#2b1a0e"/>
+  </g>
+</svg>

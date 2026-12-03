@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 150">
+  <!-- Help step 3: spend carried logs at a bridge marker to open a shortcut. Hand-authored. -->
+  <defs>
+    <pattern id="grass" width="20" height="20" patternUnits="userSpaceOnUse">
+      <rect width="20" height="20" fill="#7fae5a"/><rect width="10" height="10" fill="#78a654"/><rect x="10" y="10" width="10" height="10" fill="#78a654"/>
+    </pattern>
+    <clipPath id="frame"><rect x="2" y="2" width="236" height="146" rx="16"/></clipPath>
+    <g id="log">
+      <rect x="-10" y="-4.5" width="20" height="9" rx="4.5" fill="#a8652c" stroke="#5e3a1f" stroke-width="1.5"/>
+      <ellipse cx="7.5" cy="0" rx="3" ry="4" fill="#e3b27a" stroke="#5e3a1f" stroke-width="1.2"/>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect x="2" y="2" width="236" height="146" fill="url(#grass)"/>
+    <rect x="104" y="0" width="56" height="150" fill="#3d8db3"/>
+    <path d="M112 30q8-5 16 0M134 58q8-5 16 0M112 112q8-5 16 0M136 132q8-5 16 0" stroke="#86c6dd" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <rect x="100" y="66" width="64" height="26" fill="#fff6e3" fill-opacity=".3" stroke="#fff6e3" stroke-width="3" stroke-dasharray="7 5"/>
+    <path d="M114 70v18M126 70v18M138 70v18M150 70v18" stroke="#fff6e3" stroke-width="2" stroke-dasharray="3 3" opacity=".9"/>
+  </g>
+  <rect x="2" y="2" width="236" height="146" rx="16" fill="none" stroke="#5e3a1f" stroke-width="3"/>
+  <g transform="translate(132 40)">
+    <circle r="15" fill="#fff6e3" stroke="#3a2313" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" font-weight="800" fill="#3a2313">3</text>
+  </g>
+  <use href="#log" transform="translate(28 64) rotate(-6)"/>
+  <use href="#log" transform="translate(30 82) rotate(4)"/>
+  <use href="#log" transform="translate(32 100) rotate(-3)"/>
+  <path d="M44 82 C58 82 62 80 70 80" stroke="#5e3a1f" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+  <g transform="translate(82 80) rotate(90)">
+    <ellipse cx="0" cy="18" rx="7" ry="11" fill="#4a2c16"/>
+    <ellipse cx="0" cy="2" rx="12" ry="14" fill="#8a5a32"/>
+    <circle cx="-7" cy="-13" r="3" fill="#5e3a1f"/><circle cx="7" cy="-13" r="3" fill="#5e3a1f"/>
+    <circle cx="0" cy="-10" r="9" fill="#a06a3c"/>
+    <circle cx="-4" cy="-12" r="1.6" fill="#2b1a0e"/><circle cx="4" cy="-12" r="1.6" fill="#2b1a0e"/>
+    <ellipse cx="0" cy="-18" rx="3" ry="2.2" fill="#2b1a0e"/>
+  </g>
+  <g transform="translate(200 82)">
+    <rect x="-28" y="-14" width="56" height="28" rx="14" fill="#f6b94f" stroke="#3a2313" stroke-width="2.5"/>
+    <text x="0" y="6" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="800" fill="#3a2313">Build</text>
+  </g>
+</svg>
