@@ -300,7 +300,8 @@ export class RiverScene extends Phaser.Scene {
         break;
       }
       case 'buildFail':
-        this.label(buildFailText(event), this.lastPose.x, this.lastPose.y - 64, 1700, 50);
+        // Above the cost badge, which sits over the bridge the beaver is next to.
+        this.label(buildFailText(event), this.lastPose.x, this.lastPose.y - 118, 1700, 50);
         break;
       case 'bridgeOpen': {
         const view = this.bridges.find((b) => b.spec.id === event.bridgeId);
