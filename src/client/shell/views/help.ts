@@ -18,7 +18,7 @@ export const helpSteps = (touch: boolean): HelpStep[] => [
   {
     image: '/assets/help/bank.svg',
     title: 'Collect, then bank',
-    text: 'Swim past logs to pick them up (12 at most). Bring them home to the lodge: only banked logs score.',
+    text: 'Walk over logs to pick them up (12 at most). Bring them home to the lodge: only banked logs score. Rivers are too deep to swim: walk around or build a bridge.',
   },
   {
     image: '/assets/help/build.svg',
