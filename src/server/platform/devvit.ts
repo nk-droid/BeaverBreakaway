@@ -212,6 +212,7 @@ export const devvitDeps: Deps = {
     username: context.username,
     postId: context.postId,
     subredditName: context.subredditName,
+    postData: context.postData,
   }),
   clock: { now: () => Date.now() },
   ids: { randomId: () => randomBytes(18).toString('base64url') },

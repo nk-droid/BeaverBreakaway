@@ -145,6 +145,7 @@ export const createTestPlatform = (startMs: number): TestPlatform => {
     username: undefined,
     postId: undefined,
     subredditName: 'beaver_breakaway_dev',
+    postData: undefined,
   };
   return {
     redis: createMemoryRedis(clock.now),

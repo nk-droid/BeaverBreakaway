@@ -104,6 +104,8 @@ export type RequestContext = {
   username: string | undefined;
   postId: string | undefined;
   subredditName: string | undefined;
+  /** The current post's public post data as delivered by the platform (untrusted shape; parse it). */
+  postData: unknown;
 };
 
 export interface ClockPort {
