@@ -1,0 +1,46 @@
+{
+  "private": true,
+  "name": "beaver-breakaway",
+  "version": "0.0.0",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "dev": "devvit playtest",
+    "build": "vite build",
+    "typecheck": "tsc --build",
+    "lint": "eslint 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
+    "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tests/unit/**/*.test.ts\" \"tests/integration/**/*.test.ts\"",
+    "test:property": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tests/property/**/*.test.ts\"",
+    "test:browser": "npm run build && node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tests/browser/**/*.test.ts\"",
+    "validate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/validate-challenge.ts",
+    "simulate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/simulate-routes.ts",
+    "preview": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/preview-challenge.ts",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run test:property && npm run validate:content && npm run build",
+    "upload": "npm run check && devvit upload",
+    "login": "devvit login",
+    "prettier": "prettier --write ."
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@devvit/start": "0.15.6",
+    "@devvit/web": "0.15.6",
+    "@hono/node-server": "2.1.6",
+    "devvit": "0.15.6",
+    "hono": "4.13.17",
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "^24.13.3",
+    "eslint": "10.14.0",
+    "fast-check": "4.11.0",
+    "globals": "17.14.0",
+    "playwright-core": "1.65.2",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vite": "8.3.7"
+  }
+}

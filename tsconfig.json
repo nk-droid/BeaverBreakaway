@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./src/shared/tsconfig.json"
+    },
+    {
+      "path": "./tsconfig.vite.json"
+    }
+  ]
+}
