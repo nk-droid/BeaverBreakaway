@@ -1,5 +1,5 @@
 {
-  "contentHash": "c764a888517e3f1d9b337d32f00a1ba8c325a3cd84955f86f8599ac852d1c94c",
+  "contentHash": "350e0ded7d18cfd68364475a5b574962b4dfbff713e2b9969beb54aafce716b6",
   "ok": true,
   "issues": [],
   "routes": [
@@ -14,11 +14,11 @@
     },
     {
       "strategy": "nearest-bridge-first",
-      "score": 85,
+      "score": 82,
       "spentLogs": 5,
       "bridgesBuilt": 1,
       "deposits": 8,
-      "firstDepositTick": 227,
+      "firstDepositTick": 350,
       "unreachableLogs": 0
     },
     {
@@ -26,8 +26,8 @@
       "score": 88,
       "spentLogs": 0,
       "bridgesBuilt": 0,
-      "deposits": 9,
-      "firstDepositTick": 189,
+      "deposits": 8,
+      "firstDepositTick": 227,
       "unreachableLogs": 8
     },
     {
@@ -36,12 +36,12 @@
       "spentLogs": 0,
       "bridgesBuilt": 0,
       "deposits": 7,
-      "firstDepositTick": 202,
+      "firstDepositTick": 165,
       "unreachableLogs": 8
     },
     {
       "strategy": "never-build",
-      "score": 88,
+      "score": 87,
       "spentLogs": 0,
       "bridgesBuilt": 0,
       "deposits": 8,
@@ -50,13 +50,13 @@
     },
     {
       "strategy": "bridge-hearth-after-deposit",
-      "score": 88,
+      "score": 81,
       "spentLogs": 5,
       "bridgesBuilt": 1,
-      "deposits": 8,
+      "deposits": 7,
       "firstDepositTick": 114,
       "unreachableLogs": 0
     }
   ],
-  "generatedAt": "2026-12-03T17:31:06.916Z"
+  "generatedAt": "2026-12-03T17:33:52.020Z"
 }

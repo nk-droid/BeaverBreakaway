@@ -25,10 +25,10 @@ import {
  */
 const FROZEN: Readonly<Record<string, string>> = {
   '2026-12-05-mill-creek.json': '2c3529c5503be5b18a21b3be9ce7510ff95381cc944f04a8f2b70a5f8fdcb0e2',
-  '2026-12-06-hearth-meadow.json': 'c764a888517e3f1d9b337d32f00a1ba8c325a3cd84955f86f8599ac852d1c94c',
+  '2026-12-06-hearth-meadow.json': '350e0ded7d18cfd68364475a5b574962b4dfbff713e2b9969beb54aafce716b6',
   '2026-12-07-beaver-fork.json': 'ad7ce29e008c163033c759e638243f0c4564af4a99f685b14a98f25cb24b18dd',
   '2026-12-08-oxbow-bend.json': '533453a5fd60c3df1cf4c0a6bb1e383e1bde43fea93accf1ff4aa69b72113cac',
-  '2026-12-09-far-grove.json': '743b95ed4fae23f33993174d4b6e5112530be74ecd51022176d252846ef38753',
+  '2026-12-09-far-grove.json': '4247e68ce5796d52ce76526f1b0e6714a5e05577e21903d9d6ad6949d23fbe8d',
   '2026-12-10-split-rock.json': '11dc06ddb2c6715c056f58beeb33067835837bb685cf3f7f2a4eb6a864a86a05',
   '2026-12-11-stepping-stones.json': 'f48fcabec3fab27f2d737091b79d6a09aab96c0e170ada11b8fe4f08d6c6f1f7',
 };

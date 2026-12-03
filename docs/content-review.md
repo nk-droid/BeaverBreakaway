@@ -11,19 +11,19 @@ Each map is played by a fixed set of strategies: four baselines from the spec (n
 | # | Day | Map | Family | Best tested strategy | Score | Best never-build | Best build at first chance | Best build after a deposit |
 |---:|---|---|---|---|---:|---:|---:|---:|
 | 1 | 2026-12-05 | Mill Creek | The Shortcut | bridge-mill-after-deposit (builds after a deposit; bridge-mill) | 59 | 50 | 58 | 59 |
-| 2 | 2026-12-06 | Hearth Meadow | Close to Home | densest-grove-first (never builds; no bridge) | 88 | 88 | 85 | 88 |
+| 2 | 2026-12-06 | Hearth Meadow | Close to Home | densest-grove-first (never builds; no bridge) | 88 | 88 | 82 | 81 |
 | 3 | 2026-12-07 | Beaver Fork | Fork in the River | all-bridges-first-chance (builds at first chance; bridge-east + bridge-west) | 51 | 14 | 51 | 48 |
 | 4 | 2026-12-08 | Oxbow Bend | Long Way Round | nearest-bridge-first (builds at first chance; bridge-south) | 59 | 55 | 59 | 58 |
-| 5 | 2026-12-09 | The Far Grove | The Far Grove | never-build (never builds; no bridge) | 65 | 65 | 61 | 60 |
+| 5 | 2026-12-09 | The Far Grove | The Far Grove | nearest-bridge-first (builds at first chance; bridge-far) | 59 | 52 | 59 | 58 |
 | 6 | 2026-12-10 | Split Rock | Fork in the River | nearest-bridge-first (builds at first chance; bridge-east) | 59 | 23 | 59 | 54 |
 | 7 | 2026-12-11 | Stepping Stones | The Far Grove | bridge-far-after-deposit (builds after a deposit; bridge-far + bridge-island) | 59 | 30 | 58 | 59 |
 
 ## Investment timing across the set
 
-- **Is "always build immediately" uniformly best?** No. Building at first chance ties or leads on 3 of 7 days (Beaver Fork, Oxbow Bend, Split Rock).
-- **Is "never build" uniformly best?** No. Never building ties or leads on 2 of 7 days (Hearth Meadow, The Far Grove).
-- **Building after a first deposit** ties or leads on 3 of 7 days (Mill Creek, Hearth Meadow, Stepping Stones).
-- **Distinct best decisions:** 6 different combinations of investment timing and bridges built are best across the 7 days.
+- **Is "always build immediately" uniformly best?** No. Building at first chance ties or leads on 4 of 7 days (Beaver Fork, Oxbow Bend, The Far Grove, Split Rock).
+- **Is "never build" uniformly best?** No. Never building ties or leads on 1 of 7 days (Hearth Meadow).
+- **Building after a first deposit** ties or leads on 2 of 7 days (Mill Creek, Stepping Stones).
+- **Distinct best decisions:** 7 different combinations of investment timing and bridges built are best across the 7 days.
 - **First deposit on the introductory map** (Mill Creek): 3.4 s with nearby-banking (target: about 5 s).
 - **Check 9:** 62 of 62 transcripts passed replay verification and every invariant.
 
@@ -52,17 +52,17 @@ Best: bridge-mill-after-deposit (builds after a deposit; bridge-mill) with 59 lo
 
 > Timber lies all around the lodge. The five-log bridge to the east bank looks tempting, but will it ever pay you back?
 
-Template `hearth-meadow` v1 (Close to Home) · content hash `c764a888517e3f1d…` · 96 logs · bridges: bridge-hearth (5)
+Template `hearth-meadow` v2 (Close to Home) · content hash `350e0ded7d18cfd6…` · 96 logs · bridges: bridge-hearth (5)
 
 ![Best tested route on Hearth Meadow: densest-grove-first](../content/reviews/2026-12-06-hearth-meadow.svg)
 
 | Strategy | Investment | Score | Spent | Bridges built | Deposits | First deposit | Unreachable logs |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **densest-grove-first** | never builds | **88** | 0 | 0 | 9 | 6.3 s | 8 |
-| **never-build** | never builds | **88** | 0 | 0 | 8 | 3.8 s | 8 |
-| **bridge-hearth-after-deposit** | builds after a deposit | **88** | 5 | 1 | 8 | 3.8 s | 0 |
-| nearest-bridge-first | builds at first chance | 85 | 5 | 1 | 8 | 7.6 s | 0 |
-| capacity-trips | never builds | 84 | 0 | 0 | 7 | 6.7 s | 8 |
+| **densest-grove-first** | never builds | **88** | 0 | 0 | 8 | 7.6 s | 8 |
+| never-build | never builds | 87 | 0 | 0 | 8 | 3.8 s | 8 |
+| capacity-trips | never builds | 84 | 0 | 0 | 7 | 5.5 s | 8 |
+| nearest-bridge-first | builds at first chance | 82 | 5 | 1 | 8 | 11.7 s | 0 |
+| bridge-hearth-after-deposit | builds after a deposit | 81 | 5 | 1 | 7 | 3.8 s | 0 |
 | nearby-banking | never builds | 57 | 0 | 0 | 13 | 2.0 s | 8 |
 
 Best: densest-grove-first (never builds; no bridge) with 88 logs. Check 9: 6/6 transcripts verified. Issues: none.
@@ -117,20 +117,20 @@ Best: nearest-bridge-first (builds at first chance; bridge-south) with 59 logs. 
 
 > The best timber stands far across the river, behind a five-log bridge. Will it pay you back before the clock runs out?
 
-Template `far-grove` v1 (The Far Grove) · content hash `743b95ed4fae23f3…` · 96 logs · bridges: bridge-far (5)
+Template `far-grove` v2 (The Far Grove) · content hash `4247e68ce5796d52…` · 96 logs · bridges: bridge-far (5)
 
-![Best tested route on The Far Grove: never-build](../content/reviews/2026-12-09-far-grove.svg)
+![Best tested route on The Far Grove: nearest-bridge-first](../content/reviews/2026-12-09-far-grove.svg)
 
 | Strategy | Investment | Score | Spent | Bridges built | Deposits | First deposit | Unreachable logs |
 |---|---|---:|---:|---:|---:|---:|---:|
-| **never-build** | never builds | **65** | 0 | 0 | 7 | 2.5 s | 31 |
-| densest-grove-first | builds at first chance | 61 | 5 | 1 | 6 | 15.6 s | 0 |
-| capacity-trips | never builds | 61 | 0 | 0 | 7 | 7.0 s | 31 |
-| nearest-bridge-first | builds at first chance | 60 | 5 | 1 | 6 | 10.8 s | 0 |
-| bridge-far-after-deposit | builds after a deposit | 60 | 5 | 1 | 7 | 2.5 s | 0 |
-| nearby-banking | never builds | 48 | 0 | 0 | 11 | 1.1 s | 31 |
+| **nearest-bridge-first** | builds at first chance | **59** | 5 | 1 | 6 | 10.4 s | 0 |
+| bridge-far-after-deposit | builds after a deposit | 58 | 5 | 1 | 6 | 2.5 s | 0 |
+| capacity-trips | never builds | 52 | 0 | 0 | 6 | 7.1 s | 44 |
+| never-build | never builds | 52 | 0 | 0 | 7 | 2.5 s | 44 |
+| densest-grove-first | builds at first chance | 50 | 5 | 1 | 5 | 15.5 s | 0 |
+| nearby-banking | never builds | 45 | 0 | 0 | 10 | 1.1 s | 44 |
 
-Best: never-build (never builds; no bridge) with 65 logs. Check 9: 6/6 transcripts verified. Issues: none.
+Best: nearest-bridge-first (builds at first chance; bridge-far) with 59 logs. Check 9: 6/6 transcripts verified. Issues: none.
 
 ### #6 · Split Rock · 2026-12-10
 
