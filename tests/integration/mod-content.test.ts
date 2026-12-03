@@ -247,8 +247,18 @@ describe('A70 bundled reviewed drafts', () => {
     assert.equal((await approve(app, first.dayKey, first.contentHash)).body.status, 'approved');
   });
 
+  it('the production routes offer the generated bundle by default', async () => {
+    const p = await setup(at('2026-12-04', 12), [], { launchDay: '2026-12-05' });
+    p.as({ userId: MOD_ID });
+    const app = createApp(p);
+    assert.equal((await call<ModStatus>(app, 'GET', '/api/mod/status')).body.bundled, 7);
+    const reply = await call<ModBundledImportResponse>(app, 'POST', '/api/mod/challenges/import-bundled', {});
+    assert.deepEqual(reply.body.results.map((r) => r.contentHash), drafts.map((d) => d.contentHash));
+  });
+
   it('without bundled drafts the action explains that content must be pasted', async () => {
-    const { app } = await modApp();
+    const { p } = await modApp();
+    const app = createModRoutes(p, { bundledDrafts: async () => [] });
     const reply = await call<ApiError>(app, 'POST', '/api/mod/challenges/import-bundled', {});
     assert.equal(reply.status, 404);
     assert.match(reply.body.message, /Paste them instead/);

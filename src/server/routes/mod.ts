@@ -10,6 +10,7 @@ import type {
 import { HASH_PATTERN, MAX_MANIFEST_BYTES } from '../../shared/contracts/manifest.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { addDays, dayKeyOf, isDayKey, type DayKey } from '../../shared/contracts/time.ts';
+import { BUNDLED_DAILIES } from '../content/bundledDailies.ts';
 import { recordAudit } from '../services/audit.ts';
 import { normalizePostId } from '../services/lifecycle.ts';
 import {
@@ -45,7 +46,7 @@ import { ApiFailure, fail, handle, parseJson, readBody, requireModerator } from 
  */
 
 export type ModRouteOptions = {
-  /** Reviewed drafts bundled with this build (content/dailies); none unless wired. */
+  /** Reviewed drafts offered for import; defaults to the generated bundle of content/dailies. */
   bundledDrafts?: () => Promise<readonly unknown[]>;
 };
 
@@ -95,7 +96,7 @@ const outcome = async (deps: Deps, result: PublishResult): Promise<{ result: Pub
 
 export const createModRoutes = (deps: Deps, options: ModRouteOptions = {}): Hono => {
   const app = new Hono();
-  const bundled = options.bundledDrafts ?? (async () => []);
+  const bundled = options.bundledDrafts ?? (async () => BUNDLED_DAILIES);
   const today = (): DayKey => dayKeyOf(deps.clock.now());
 
   app.get(
