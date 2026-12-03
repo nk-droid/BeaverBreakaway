@@ -4,8 +4,12 @@
  * scores are not route results: travel costs 8 ticks per orthogonal tile and
  * 11 per diagonal one, a log is collected on entering its tile, a deposit
  * happens on entering the lodge tile or an orthogonal neighbour, and a build
- * on reaching an anchor tile (plus 15 ticks). The route simulator (A41)
- * replays real engine inputs; use this only to compare strategies.
+ * on reaching an anchor tile (plus 15 ticks).
+ *
+ * It overstates travel (the real beaver collects from 0.7 tiles away and
+ * banks from 1.1), so maps that look time-bound here can run out of logs in
+ * the engine. Judge balance with `npm run simulate:content`, which plays the
+ * strategies through the real engine and writes docs/content-review.md.
  *
  *   node --experimental-strip-types scripts/content-estimate.ts [file.json ...]
  *
