@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import type { LeaderboardResponse, RunStatusResponse } from '../../src/shared/contracts/api.ts';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const skip = existsSync(CHROME) ? false : `system Chrome not found at ${CHROME}`;
 

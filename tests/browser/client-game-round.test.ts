@@ -23,7 +23,7 @@ import type { RunSummary } from '../../src/shared/contracts/engine.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { replayRun } from '../../src/shared/game/index.ts';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const skip = existsSync(CHROME) ? false : `system Chrome not found at ${CHROME}`;
 

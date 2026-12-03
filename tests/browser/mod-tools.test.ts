@@ -17,7 +17,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { withContentHash, type DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { DAY_MS, addDays, dayKeyOf, dayStartMs, isoOf } from '../../src/shared/contracts/time.ts';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const skip = existsSync(CHROME) ? false : `system Chrome not found at ${CHROME}`;
 const SHOTS = process.env.BB_SHOTS_DIR ?? null;
