@@ -370,3 +370,183 @@ export type ModExcludeRequest = { dayKey: DayKey; userId: string; reason: string
 export type ModSettingsRequest = { publishingEnabled?: boolean; launchDay?: DayKey };
 
 export const DEFAULT_RULES: RulesVersion = RULES_V1;
+
+// ---------------------------------------------------------------- moderator responses (C4, D-030)
+
+/** One imported content record, summarized for the queue and import lists. */
+export type ContentSummary = {
+  contentHash: string;
+  dayKey: DayKey;
+  challengeId: string;
+  title: string;
+  state: ContentState;
+  ok: boolean;
+  errors: number;
+  warnings: number;
+  importedAt: string;
+};
+
+/** One day's publication and competition as the moderator status shows it. */
+export type ModDayView = {
+  dayKey: DayKey;
+  publication: PublicationView | null;
+  /** RECONCILE_REQUIRED, or POSTING whose lease expired. */
+  uncertain: boolean;
+  /** Automatic reconciliation has stopped; a moderator must adopt or retry. */
+  needsModerator: boolean;
+  competition: {
+    state: CompetitionState;
+    challengeId: string | null;
+    title: string | null;
+    dailyNumber: number | null;
+    voidReason: string | null;
+  };
+  post: { postId: string; canonical: boolean; removed: boolean } | null;
+};
+
+/** One day of the moderator's seven-day queue. */
+export type ModQueueDay = {
+  dayKey: DayKey;
+  /** From the launch day, when set. */
+  dailyNumber: number | null;
+  entry: QueueEntry | null;
+  /** Frozen challenge for the day, if any (the day can no longer be edited). */
+  frozenChallengeId: string | null;
+  /** Imported content for this day other than the queued entry. */
+  candidates: ContentSummary[];
+};
+
+export type ModAuditView = { at: string; action: string; actor: string; dayKey: DayKey | null; reason: string; detail: string };
+
+/** What GET /api/mod/status adds to ModStatusResponse. */
+export type ModStatusExtras = {
+  serverNow: string;
+  /** Yesterday and today. */
+  days: ModDayView[];
+  week: ModQueueDay[];
+  imports: ContentSummary[];
+  audit: ModAuditView[];
+  storage: { ok: boolean; failing: string[] };
+  cleanup: { backlog: number; backlogCapped: boolean; lastCompletedAt: string | null; inProgress: boolean };
+  /** Reviewed drafts bundled with this build, available to import. */
+  bundled: number;
+};
+
+/** GET /api/mod/status. */
+export type ModStatus = ModStatusResponse & ModStatusExtras;
+
+/** GET /api/mod/content/:hash: one stored content record for preview. */
+export type ContentView = {
+  contentHash: string;
+  state: ContentState;
+  manifest: DailyManifest;
+  report: ValidationReport | null;
+  importedAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+};
+
+export type ModRankingRow = { rank: number; userId: string; displayName: string; score: number; playerRef: string };
+export type ModExcludedRow = {
+  userId: string;
+  displayName: string;
+  playerRef: string;
+  score: number | null;
+  reason: string;
+  excludedAt: string;
+  restoredAt: string | null;
+};
+
+/** GET /api/mod/leaderboard: moderators only, with user IDs; never served to players. */
+export type ModRankingsResponse = {
+  dayKey: DayKey;
+  page: number;
+  pages: number;
+  participants: number;
+  rows: ModRankingRow[];
+  excluded: ModExcludedRow[];
+};
+
+/** POST /api/mod/challenges/approve. */
+export type ModApproveResponse = {
+  dayKey: DayKey;
+  contentHash: string;
+  status: 'approved' | 'replaced' | 'already-approved';
+  /** The previously approved hash for the day, now back to VALIDATED. */
+  replaced: string | null;
+};
+
+/** POST /api/mod/daily/void. */
+export type ModVoidResponse = { dayKey: DayKey; challengeId: string; status: 'voided' | 'already-voided'; voidReason: string };
+
+/** POST /api/mod/settings. */
+export type ModSettingsResponse = {
+  status: 'updated' | 'unchanged';
+  settings: { publishingEnabled: boolean; launchDay: DayKey | null };
+};
+
+/** POST /api/mod/leaderboard/exclude (exclude or restore). */
+export type ModExcludeResponse = {
+  dayKey: DayKey;
+  playerRef: string;
+  status: 'excluded' | 'already-excluded' | 'restored' | 'not-excluded';
+  score: number | null;
+};
+
+export type ModBundledImport = {
+  file: number;
+  dayKey: DayKey | null;
+  contentHash: string | null;
+  state: ContentState | null;
+  error: string | null;
+};
+
+/** POST /api/mod/challenges/import-bundled. */
+export type ModBundledImportResponse = { results: ModBundledImport[] };
+
+/** Outcome of one publication service call (ensure, reconcile, adopt, retry-create). */
+export type PublishStatus =
+  /** This call created the post and recorded it as canonical. */
+  | 'published'
+  /** A canonical post was already recorded; no Reddit write. */
+  | 'existing'
+  /** Reconciliation or a moderator recorded an existing post as canonical. */
+  | 'adopted'
+  /** Automatic posting is off (or not configured) for a scheduled actor. */
+  | 'disabled'
+  /** No approved content for the day; nothing is fabricated. */
+  | 'no-content'
+  /** Pre-publication validation failed; no external write happened. */
+  | 'invalid-content'
+  /** The day is not open now (before its 00:00 UTC or at/after its close). */
+  | 'not-today'
+  /** Another owner holds a live claim. */
+  | 'busy'
+  /** The create outcome is uncertain; only read-only reconciliation follows. */
+  | 'reconcile-required'
+  /** The canonical post was removed; automatic recreation is stopped. */
+  | 'removed'
+  /** Definitely not created and not automatically retried. */
+  | 'failed'
+  /** Definitely not created; the next ensure may try again. */
+  | 'retryable'
+  /** This call lost ownership before it could create. */
+  | 'superseded'
+  /** A moderator action that is not allowed in the current state. */
+  | 'refused';
+
+export type PublishResult = {
+  dayKey: DayKey;
+  status: PublishStatus;
+  state: PublicationState | null;
+  postId: string | null;
+  attemptId: string | null;
+  /** Categorized reason; never tokens, identities or bodies. */
+  detail: string | null;
+  /** True when this call invoked the Reddit create. */
+  created: boolean;
+  duplicates: string[];
+};
+
+/** POST /api/mod/daily/ensure and /api/mod/daily/reconcile. */
+export type ModPublishResponse = { result: PublishResult; publication: PublicationView | null };

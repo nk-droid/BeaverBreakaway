@@ -1,11 +1,21 @@
 import './moderator.css';
-import type { PublicationState, PublicationView, ValidationReport } from '../../shared/contracts/api.ts';
+import type {
+  ContentSummary,
+  ContentView,
+  ModDayView,
+  ModPublishResponse,
+  ModQueueDay,
+  ModRankingsResponse,
+  ModStatus,
+  PublicationState,
+  PublicationView,
+  ValidationReport,
+} from '../../shared/contracts/api.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { addDays, type DayKey } from '../../shared/contracts/time.ts';
 import { h, icon, type Child } from '../shell/dom.ts';
 import { describeMap, drawMapPreview } from '../shell/map-preview.ts';
 import { ModRequestError, modApi, type ModApi } from './api.ts';
-import type { ContentSummary, ContentView, ModDayView, ModQueueDay, ModRankingsResponse, ModStatus, PublishOutcome } from './types.ts';
 
 /**
  * Moderator and operations tools (POSTING "Initialization and settings"
@@ -277,7 +287,7 @@ class ModeratorPanel {
 
   // ------------------------------------------------------------ today
 
-  private publicationOutcome(outcome: PublishOutcome): string {
+  private publicationOutcome(outcome: ModPublishResponse): string {
     const r = outcome.result;
     const detail = r.detail ? ` (${r.detail})` : '';
     switch (r.status) {

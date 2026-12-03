@@ -3,14 +3,14 @@ import { describe, it } from 'node:test';
 import type { Hono } from 'hono';
 import { createApp } from '../../src/server/app.ts';
 import type { TestPlatform } from '../../src/server/platform/fakes.ts';
-import type { ModRankingsResponse, ModStatus } from '../../src/server/services/moderation.ts';
-import type { PublishResult } from '../../src/server/services/publication.ts';
 import { checkRankingInvariants } from '../../src/server/services/ranking.ts';
 import type {
   ApiError,
   BootstrapResponse,
   LeaderboardResponse,
-  PublicationView,
+  ModPublishResponse,
+  ModRankingsResponse,
+  ModStatus,
   RunStatusResponse,
 } from '../../src/shared/contracts/api.ts';
 import { withContentHash } from '../../src/shared/contracts/manifest.ts';
@@ -222,7 +222,7 @@ describe('A70 settings', () => {
 
 describe('A70 publishing actions', () => {
   const TODAY = LAUNCH;
-  type Outcome = { result: PublishResult; publication: PublicationView | null } & ApiError;
+  type Outcome = ModPublishResponse & ApiError;
 
   it("an exhausted queue shows the warning and creating today's post invents nothing (D07)", async () => {
     const p = await setup(at(TODAY, 9), []);

@@ -1,17 +1,19 @@
-import { isApiError, type ErrorCode, type ModSettingsRequest } from '../../shared/contracts/api.ts';
+import {
+  isApiError,
+  type ContentView,
+  type ErrorCode,
+  type ModApproveResponse,
+  type ModBundledImportResponse,
+  type ModExcludeResponse,
+  type ModImportResponse,
+  type ModPublishResponse,
+  type ModRankingsResponse,
+  type ModSettingsRequest,
+  type ModSettingsResponse,
+  type ModStatus,
+  type ModVoidResponse,
+} from '../../shared/contracts/api.ts';
 import type { DayKey } from '../../shared/contracts/time.ts';
-import type {
-  ApproveResult,
-  BundledImport,
-  ContentView,
-  ModImportResponse,
-  ModRankingsResponse,
-  ModStatus,
-  ModerateResult,
-  PublishOutcome,
-  SettingsResult,
-  VoidResult,
-} from './types.ts';
 
 /**
  * The moderator routes. Nothing here carries authority: the server checks
@@ -67,16 +69,16 @@ export const modApi = {
   rankings: (day: DayKey, page = 1) =>
     request<ModRankingsResponse>('GET', `/api/mod/leaderboard?day=${encodeURIComponent(day)}&page=${page}`),
   importManifest: (manifest: unknown) => request<ModImportResponse>('POST', '/api/mod/challenges/import', { manifest }),
-  importBundled: () => request<{ results: BundledImport[] }>('POST', '/api/mod/challenges/import-bundled', {}),
+  importBundled: () => request<ModBundledImportResponse>('POST', '/api/mod/challenges/import-bundled', {}),
   approve: (dayKey: DayKey, contentHash: string) =>
-    request<ApproveResult>('POST', '/api/mod/challenges/approve', { dayKey, contentHash }),
-  ensure: (dayKey: DayKey) => request<PublishOutcome>('POST', '/api/mod/daily/ensure', { dayKey }),
+    request<ModApproveResponse>('POST', '/api/mod/challenges/approve', { dayKey, contentHash }),
+  ensure: (dayKey: DayKey) => request<ModPublishResponse>('POST', '/api/mod/daily/ensure', { dayKey }),
   reconcile: (dayKey: DayKey, action: 'reconcile' | 'adopt' | 'retry-create', postId?: string) =>
-    request<PublishOutcome>('POST', '/api/mod/daily/reconcile', { dayKey, action, ...(postId ? { postId } : {}) }),
-  voidDay: (dayKey: DayKey, reason: string) => request<VoidResult>('POST', '/api/mod/daily/void', { dayKey, reason }),
+    request<ModPublishResponse>('POST', '/api/mod/daily/reconcile', { dayKey, action, ...(postId ? { postId } : {}) }),
+  voidDay: (dayKey: DayKey, reason: string) => request<ModVoidResponse>('POST', '/api/mod/daily/void', { dayKey, reason }),
   moderate: (dayKey: DayKey, userId: string, reason: string, restore: boolean) =>
-    request<ModerateResult>('POST', '/api/mod/leaderboard/exclude', { dayKey, userId, reason, restore }),
-  settings: (change: ModSettingsRequest) => request<SettingsResult>('POST', '/api/mod/settings', change),
+    request<ModExcludeResponse>('POST', '/api/mod/leaderboard/exclude', { dayKey, userId, reason, restore }),
+  settings: (change: ModSettingsRequest) => request<ModSettingsResponse>('POST', '/api/mod/settings', change),
 };
 
 export type ModApi = typeof modApi;

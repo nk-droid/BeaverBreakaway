@@ -1,14 +1,23 @@
 import type {
   ContentState,
+  ContentSummary,
+  ContentView,
   ModApproveRequest,
+  ModApproveResponse,
+  ModBundledImport,
+  ModDayView,
+  ModExcludeResponse,
+  ModQueueDay,
+  ModRankingsResponse,
+  ModSettingsResponse,
+  ModStatus,
+  ModVoidResponse,
   ModExcludeRequest,
   ModImportResponse,
   ModSettingsRequest,
-  ModStatusResponse,
   ModVoidRequest,
   PublicationView,
   QueueEntry,
-  ValidationReport,
 } from '../../shared/contracts/api.ts';
 import { buildValidationReport } from '../../shared/challenges/index.ts';
 import { HASH_PATTERN, parseManifest, type DailyManifest, type FieldError } from '../../shared/contracts/manifest.ts';
@@ -29,7 +38,6 @@ import {
   dayWindow,
   isDayKey,
   isoOf,
-  type CompetitionState,
   type DayKey,
 } from '../../shared/contracts/time.ts';
 import { fail } from '../routes/http.ts';
@@ -200,21 +208,14 @@ export const importManifest = async (deps: Deps, input: unknown, actor: Moderato
   return result.value;
 };
 
-export type BundledImport = {
-  file: number;
-  dayKey: DayKey | null;
-  contentHash: string | null;
-  state: ContentState | null;
-  error: string | null;
-};
 
 /** Imports bundled reviewed drafts as content records. Never approves anything. */
 export const importBundledDrafts = async (
   deps: Deps,
   drafts: readonly unknown[],
   actor: ModeratorActor
-): Promise<BundledImport[]> => {
-  const results: BundledImport[] = [];
+): Promise<ModBundledImport[]> => {
+  const results: ModBundledImport[] = [];
   for (const [file, draft] of drafts.entries()) {
     const dayKey = typeof draft === 'object' && draft !== null && isDayKey((draft as { dayKey?: unknown }).dayKey)
       ? (draft as { dayKey: DayKey }).dayKey
@@ -232,15 +233,8 @@ export const importBundledDrafts = async (
 
 // ---------------------------------------------------------------- approval
 
-export type ApproveResult = {
-  dayKey: DayKey;
-  contentHash: string;
-  status: 'approved' | 'replaced' | 'already-approved';
-  /** The previously approved hash for the day, now back to VALIDATED. */
-  replaced: string | null;
-};
 
-type Refusal = { refusal: string; status?: never } | ApproveResult;
+type Refusal = { refusal: string; status?: never } | ModApproveResponse;
 
 const APPROVE_REFUSALS: Readonly<Record<string, ['CONFLICT' | 'NOT_FOUND' | 'INPUT_INVALID', string]>> = {
   FROZEN: ['CONFLICT', "That day's challenge is frozen for publication and can no longer be edited."],
@@ -259,7 +253,7 @@ const APPROVE_REFUSALS: Readonly<Record<string, ['CONFLICT' | 'NOT_FOUND' | 'INP
  * VALIDATED. A day that is frozen or has any publication in progress or done
  * is never edited.
  */
-export const approveContent = async (deps: Deps, request: ModApproveRequest, actor: ModeratorActor): Promise<ApproveResult> => {
+export const approveContent = async (deps: Deps, request: ModApproveRequest, actor: ModeratorActor): Promise<ModApproveResponse> => {
   const { dayKey, contentHash } = request;
   if (dayKey < today(deps)) return fail('CONFLICT', 'That day has closed; its content can no longer change.');
   const settings = await readSettings(deps);
@@ -298,7 +292,7 @@ export const approveContent = async (deps: Deps, request: ModApproveRequest, act
       reason: previous ? `replaced the approved challenge with ${parsed.value.challengeId}` : `approved ${parsed.value.challengeId}`,
       detail: `hash=${contentHash}${previous ? ` replaced=${previous}` : ''}`,
     });
-    const value: ApproveResult = { dayKey, contentHash, status: previous ? 'replaced' : 'approved', replaced: previous };
+    const value: ModApproveResponse = { dayKey, contentHash, status: previous ? 'replaced' : 'approved', replaced: previous };
     return commit(value, async (tx) => {
       await setWithExpiry(tx, Keys.content(contentHash), JSON.stringify(approved), contentExpiry(dayKey));
       if (old && old.state === 'APPROVED' && previous) {
@@ -321,19 +315,17 @@ export const approveContent = async (deps: Deps, request: ModApproveRequest, act
 
 // ---------------------------------------------------------------- void
 
-export type VoidResult = { dayKey: DayKey; challengeId: string; status: 'voided' | 'already-voided'; voidReason: string };
-
 /**
  * Voids a frozen day's competition (D09). The reason is shown to players
  * with the void state. Ranked starts and submissions stop because the
  * session and submission services read `voided`; existing receipts are kept.
  */
-export const voidDay = async (deps: Deps, request: ModVoidRequest, actor: ModeratorActor): Promise<VoidResult> => {
+export const voidDay = async (deps: Deps, request: ModVoidRequest, actor: ModeratorActor): Promise<ModVoidResponse> => {
   const { dayKey } = request;
   const reason = parseReason(request.reason);
   const challengeId = await deps.redis.hGet(Keys.dayChallenge(), dayKey);
   if (challengeId === undefined) return fail('NOT_FOUND', 'That day has no frozen challenge to void.');
-  const result = await withTransaction<VoidResult | { refusal: string }>(deps.redis, [Keys.challenge(challengeId)], async () => {
+  const result = await withTransaction<ModVoidResponse | { refusal: string }>(deps.redis, [Keys.challenge(challengeId)], async () => {
     const loaded = await loadChallenge(deps, challengeId);
     if (!loaded.ok) return abort({ refusal: loaded.reason });
     if (loaded.record.voided) {
@@ -354,8 +346,6 @@ export const voidDay = async (deps: Deps, request: ModVoidRequest, actor: Modera
 
 // ---------------------------------------------------------------- settings
 
-export type SettingsResult = { status: 'updated' | 'unchanged'; settings: { publishingEnabled: boolean; launchDay: DayKey | null } };
-
 /** Days on or after `from` whose queue entry is APPROVED (not yet frozen) content for that day. */
 export const approvedUpcomingDays = (deps: Deps, from: DayKey): Promise<DayKey[]> => approvedFutureDays(deps, addDays(from, -1));
 
@@ -366,10 +356,10 @@ export const approvedUpcomingDays = (deps: Deps, from: DayKey): Promise<DayKey[]
  * Enabling needs a launch day and at least one approved, unpublished day
  * from today on.
  */
-export const updateSettings = async (deps: Deps, request: ModSettingsRequest, actor: ModeratorActor): Promise<SettingsResult> => {
+export const updateSettings = async (deps: Deps, request: ModSettingsRequest, actor: ModeratorActor): Promise<ModSettingsResponse> => {
   const now = deps.clock.now();
   const day = today(deps);
-  const result = await withTransaction<SettingsResult | { refusal: string }>(
+  const result = await withTransaction<ModSettingsResponse | { refusal: string }>(
     deps.redis,
     [Keys.settings(), Keys.queue(), Keys.dayChallenge()],
     async () => {
@@ -433,15 +423,9 @@ export const updateSettings = async (deps: Deps, request: ModSettingsRequest, ac
 
 export const USER_ID_PATTERN = /^t2_[A-Za-z0-9]{1,40}$/;
 
-export type ModerateResult = {
-  dayKey: DayKey;
-  playerRef: string;
-  status: 'excluded' | 'already-excluded' | 'restored' | 'not-excluded';
-  score: number | null;
-};
 
 /** Exclude or restore one player's ranking for a day through A31 (L06); a reason is required for both. */
-export const moderatePlayer = async (deps: Deps, request: ModExcludeRequest, actor: ModeratorActor): Promise<ModerateResult> => {
+export const moderatePlayer = async (deps: Deps, request: ModExcludeRequest, actor: ModeratorActor): Promise<ModExcludeResponse> => {
   const reason = parseReason(request.reason);
   const { dayKey, userId } = request;
   const ref = playerRef(dayKey, userId);
@@ -471,24 +455,6 @@ export const moderatePlayer = async (deps: Deps, request: ModExcludeRequest, act
   return { dayKey, playerRef: ref, status: outcome.status, score: outcome.removedScore };
 };
 
-export type ModRankingRow = { rank: number; userId: string; displayName: string; score: number; playerRef: string };
-export type ModExcludedRow = {
-  userId: string;
-  displayName: string;
-  playerRef: string;
-  score: number | null;
-  reason: string;
-  excludedAt: string;
-  restoredAt: string | null;
-};
-export type ModRankingsResponse = {
-  dayKey: DayKey;
-  page: number;
-  pages: number;
-  participants: number;
-  rows: ModRankingRow[];
-  excluded: ModExcludedRow[];
-};
 
 /** Moderator-only: a day's ranked rows with user IDs, plus every exclusion, so a moderator can choose whom to exclude. */
 export const readModRankings = async (deps: Deps, dayKey: DayKey, page: number): Promise<ModRankingsResponse> => {
@@ -525,70 +491,10 @@ export const readModRankings = async (deps: Deps, dayKey: DayKey, page: number):
 
 // ---------------------------------------------------------------- status
 
-export type ContentSummary = {
-  contentHash: string;
-  dayKey: DayKey;
-  challengeId: string;
-  title: string;
-  state: ContentState;
-  ok: boolean;
-  errors: number;
-  warnings: number;
-  importedAt: string;
-};
 
-export type ModDayView = {
-  dayKey: DayKey;
-  publication: PublicationView | null;
-  /** RECONCILE_REQUIRED, or POSTING whose lease expired. */
-  uncertain: boolean;
-  /** Automatic reconciliation has stopped; a moderator must adopt or retry. */
-  needsModerator: boolean;
-  competition: {
-    state: CompetitionState;
-    challengeId: string | null;
-    title: string | null;
-    dailyNumber: number | null;
-    voidReason: string | null;
-  };
-  post: { postId: string; canonical: boolean; removed: boolean } | null;
-};
 
-export type ModQueueDay = {
-  dayKey: DayKey;
-  /** From the launch day, when set. */
-  dailyNumber: number | null;
-  entry: QueueEntry | null;
-  /** Frozen challenge for the day, if any (the day can no longer be edited). */
-  frozenChallengeId: string | null;
-  /** Imported content for this day other than the queued entry. */
-  candidates: ContentSummary[];
-};
 
-export type ModAuditView = { at: string; action: string; actor: string; dayKey: DayKey | null; reason: string; detail: string };
 
-export type ModStatus = ModStatusResponse & {
-  serverNow: string;
-  /** Yesterday and today. */
-  days: ModDayView[];
-  week: ModQueueDay[];
-  imports: ContentSummary[];
-  audit: ModAuditView[];
-  storage: { ok: boolean; failing: string[] };
-  cleanup: { backlog: number; backlogCapped: boolean; lastCompletedAt: string | null; inProgress: boolean };
-  /** Reviewed drafts bundled with this build, available to import. */
-  bundled: number;
-};
-
-export type ContentView = {
-  contentHash: string;
-  state: ContentState;
-  manifest: DailyManifest;
-  report: ValidationReport | null;
-  importedAt: string;
-  approvedBy: string | null;
-  approvedAt: string | null;
-};
 
 export const publicationView = (record: PublicationRecord | null): PublicationView | null =>
   record && {

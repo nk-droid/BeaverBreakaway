@@ -1,4 +1,4 @@
-import type { PublicationState } from '../../shared/contracts/api.ts';
+import type { PublicationState, PublishResult, PublishStatus } from '../../shared/contracts/api.ts';
 import { parseManifest, postDataFor, type DailyManifest } from '../../shared/contracts/manifest.ts';
 import type { AppPost, CreatePostOutcome, Deps, LogEvent } from '../../shared/contracts/platform.ts';
 import {
@@ -186,48 +186,8 @@ export type ModeratorActor = { kind: 'moderator'; userId: string };
 /** Who asked. Scheduled actors obey the publishing switch; a moderator's explicit action does not. */
 export type Actor = { kind: 'cron' } | { kind: 'watchdog' } | ModeratorActor;
 
-export type PublishStatus =
-  /** This call created the post and recorded it as canonical. */
-  | 'published'
-  /** A canonical post was already recorded; no Reddit write. */
-  | 'existing'
-  /** Reconciliation or a moderator recorded an existing post as canonical. */
-  | 'adopted'
-  /** Automatic posting is off (or not configured) for a scheduled actor. */
-  | 'disabled'
-  /** No approved content for the day; nothing is fabricated. */
-  | 'no-content'
-  /** Pre-publication validation failed; no external write happened. */
-  | 'invalid-content'
-  /** The day is not open now (before its 00:00 UTC or at/after its close). */
-  | 'not-today'
-  /** Another owner holds a live claim. */
-  | 'busy'
-  /** The create outcome is uncertain; only read-only reconciliation follows. */
-  | 'reconcile-required'
-  /** The canonical post was removed; automatic recreation is stopped. */
-  | 'removed'
-  /** Definitely not created and not automatically retried. */
-  | 'failed'
-  /** Definitely not created; the next ensure may try again. */
-  | 'retryable'
-  /** This call lost ownership before it could create. */
-  | 'superseded'
-  /** A moderator action that is not allowed in the current state. */
-  | 'refused';
-
-export type PublishResult = {
-  dayKey: DayKey;
-  status: PublishStatus;
-  state: PublicationState | null;
-  postId: string | null;
-  attemptId: string | null;
-  /** Categorized reason; never tokens, identities or bodies. */
-  detail: string | null;
-  /** True when this call invoked the Reddit create. */
-  created: boolean;
-  duplicates: string[];
-};
+/** The outcome types live in the shared contract (C4) so the moderator client shares them. */
+export type { PublishResult, PublishStatus };
 
 const resultOf = (
   dayKey: DayKey,
