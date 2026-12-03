@@ -1,0 +1,47 @@
+{
+  "name": "final-tick-deposit",
+  "description": "Collect two logs, wait west of the lodge and arrive so the deposit lands on tick 1799.",
+  "rulesVersion": "bb-rules-1",
+  "contentHash": "21302eca59e705b9d4b36b34baf5ce563d8e20fce59c92862f8154853a0a69b1",
+  "manifest": {
+    "path": "content/fixtures/m0-fixture.json"
+  },
+  "frames": [
+    [51, 0, 6],
+    [50, 0, 1],
+    [51, 0, 1],
+    [106, 0, 2],
+    [107, 0, 1],
+    [106, 0, 1],
+    [107, 0, 1],
+    [106, 0, 1],
+    [179, 0, 10],
+    [178, 0, 1],
+    [179, 0, 1],
+    [178, 0, 1],
+    [179, 0, 1],
+    [178, 0, 2],
+    [179, 0, 1],
+    [256, 0, 563],
+    [12, 0, 6]
+  ],
+  "expectedSummary": {
+    "rulesVersion": "bb-rules-1",
+    "contentHash": "21302eca59e705b9d4b36b34baf5ce563d8e20fce59c92862f8154853a0a69b1",
+    "ticks": 1800,
+    "score": 2,
+    "bestHaul": 2,
+    "bridgesBuilt": 0,
+    "spentLogs": 0,
+    "deposits": 1,
+    "pickups": 2,
+    "firstDepositTick": 1799,
+    "finalStateHash": "c44e2ae015891bff8ccd4255b4bcc19c5bf50bb71bdf697c99f767b937dff2be"
+  },
+  "expectedFinalStateHash": "c44e2ae015891bff8ccd4255b4bcc19c5bf50bb71bdf697c99f767b937dff2be",
+  "expectedEventsHash": "fcf9eb22fe6091afbc2b72e58cfd89babcc34d5a09c488af3bdda26e4d1b9049",
+  "keyEvents": [
+    {"type": "deposit", "tick": 1799, "count": 2, "score": 2},
+    {"type": "finished", "tick": 1799, "score": 2}
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "insufficient-resources",
+  "description": "Two logs: a build press far from the anchor, one at the anchor a log short, then bank both.",
+  "rulesVersion": "bb-rules-1",
+  "contentHash": "21302eca59e705b9d4b36b34baf5ce563d8e20fce59c92862f8154853a0a69b1",
+  "manifest": {
+    "path": "content/fixtures/m0-fixture.json"
+  },
+  "frames": [
+    [184, 0, 12],
+    [183, 0, 1],
+    [184, 0, 1],
+    [248, 0, 4],
+    [247, 0, 1],
+    [248, 0, 1],
+    [247, 0, 1],
+    [248, 0, 1],
+    [247, 0, 1],
+    [248, 0, 1],
+    [247, 0, 1],
+    [256, 1, 1],
+    [40, 0, 5],
+    [41, 0, 1],
+    [40, 0, 2],
+    [41, 0, 1],
+    [40, 0, 1],
+    [256, 1, 1],
+    [121, 0, 14],
+    [256, 0, 549]
+  ],
+  "expectedSummary": {
+    "rulesVersion": "bb-rules-1",
+    "contentHash": "21302eca59e705b9d4b36b34baf5ce563d8e20fce59c92862f8154853a0a69b1",
+    "ticks": 1800,
+    "score": 2,
+    "bestHaul": 2,
+    "bridgesBuilt": 0,
+    "spentLogs": 0,
+    "deposits": 1,
+    "pickups": 2,
+    "firstDepositTick": 143,
+    "finalStateHash": "add2dc15615b8e5d03a88a8ebe0d24524622791673f167c70a4e3115205fe8fb"
+  },
+  "expectedFinalStateHash": "add2dc15615b8e5d03a88a8ebe0d24524622791673f167c70a4e3115205fe8fb",
+  "expectedEventsHash": "8c412a339ee30bdaa61717b956e75907c22d1328157a44799f710df04d4ba8d1",
+  "keyEvents": [
+    {"type": "buildFail", "tick": 75, "reason": "MOVE_CLOSER", "bridgeId": null, "need": 0},
+    {"type": "buildFail", "tick": 108, "reason": "NEED_LOGS", "bridgeId": "bridge-mid", "need": 1},
+    {"type": "deposit", "tick": 143, "count": 2, "score": 2}
+  ]
+}
