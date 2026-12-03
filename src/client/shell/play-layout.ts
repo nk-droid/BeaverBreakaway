@@ -63,7 +63,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     { class: 'play-hud', label: 'Round status' },
     h('div', { class: 'hud-stats' }, time.el, banked.el, carried.el),
     homeChip,
-    h('div', { class: 'hud-tools' }, modeBadge(options.mode), sound.el, end)
+    h('div', { class: 'hud-tools' }, modeBadge(options.mode), sound.el)
   );
 
   const gameHost = h('div', { class: 'play-game' });
@@ -100,7 +100,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     hudEl,
     h('div', { class: 'play-field-cell' }, field),
     h('div', { class: 'play-side play-left' }, stickZone, keyHints),
-    h('div', { class: 'play-side play-right' }, buildButton),
+    h('div', { class: 'play-side play-right' }, end, buildButton),
     live
   );
 
