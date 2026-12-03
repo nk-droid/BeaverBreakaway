@@ -926,9 +926,9 @@
   flex-wrap: nowrap;
 }
 
-.board-count > span,
-.board-fresh > span,
-.board-me > span {
+.board-count > span:not(.icon),
+.board-fresh > span:not(.icon),
+.board-me > span:not(.icon) {
   flex: 1 1 auto;
   min-width: 0;
 }
