@@ -1,0 +1,27 @@
+# Performance and storage measurements
+
+Observed results for ACCEPTANCE "Performance and storage targets". Targets are listed beside results, never in place of them. Reproduce with `npm run build && node --experimental-strip-types scripts/measure-performance.ts`.
+
+Measured 2026-12-03 on the development MacBook (Apple Silicon, Node 25.8.1), commit range at the end of wave 3. **Not yet measured on real devices or the real Devvit runtime**; those rows say so.
+
+| Measure | Target | Observed | How |
+| --- | --- | --- | --- |
+| Server replay verification p95 | below 200 ms on the worst launch fixtures | **1.28 ms** worst p95 (0.36–0.60 ms medians) | `verifyTranscript` (replay all 1,800 ticks, per-tick invariants, bounds) on the busiest autopilot route of each of the seven launch dailies, 200 runs each |
+| Input transcript | 600 samples, at most 48 KB | **26.2 KB** JSON submission | the same routes |
+| Submit request (validate, replay, accept transaction) | p95 below 1 s, excluding platform cold start | **1.86 ms** p95 over 100 players | Hono app on the in-memory Redis fake. Real Devvit Redis round trips will dominate; pending platform test |
+| Storage per player-day | comfortably below the unpublished quota | **about 1.9 KB** (run record, best, profile, indexes; sorted sets excluded) | 100 accepted players on one day |
+| Production writes during gameplay | start and submit only | **start and submit only** (no writes per frame) | by design; the client holds the transcript |
+| Feed card (inline) load | under 3 s cold on the representative mobile connection | **about 2–3 KB gzip** of JS and CSS plus HTML, no Phaser | `dist/client` sizes below; real-device timing pending |
+| Game view load | under 3 s cold | **about 346 KB gzip Phaser** + about 40 KB gzip game and shell (lazy) | sizes below; real-device timing pending |
+| Rendering | 60 FPS target, stable 30 FPS on the low-end device | Simulation results proven identical at 30/60/120 FPS (G13 browser test); **frame rate on devices pending** | needs real phones |
+
+## Client bundle (gzip)
+
+| Chunk | Gzip | Loaded by |
+| --- | ---: | --- |
+| `default.js` + `default.css` | 1.5 KB + 0.9 KB | inline feed card |
+| `game.js`, `game2.js`, `storage.js`, CSS | about 40 KB + 5.5 KB CSS | expanded view |
+| `phaser.js` | 345.6 KB | expanded view (separate chunk, cacheable) |
+| `panel.js` + `panel.css` | 8.3 KB + 1.7 KB | moderators only (lazy) |
+
+Server bundle: 276 KB gzip (it includes the seven bundled draft manifests, about 44 KB raw).
