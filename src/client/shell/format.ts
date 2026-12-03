@@ -121,6 +121,31 @@ export const statusLine = (boot: BootstrapResponse, nowMs: number): StatusLine =
   }
 };
 
+/**
+ * Copy for a post with no playable daily (the probe post, any other app
+ * post, or a day that can't load). Never mentions ranked play; the way
+ * forward is always practice.
+ */
+export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: string; retry: boolean } => {
+  const reason = boot.unavailable?.reason ?? 'NO_CHALLENGE';
+  const message = boot.unavailable?.message ?? 'This post has no daily challenge.';
+  const practice = boot.practiceAlternative
+    ? ` You can practice “${boot.practiceAlternative.title}” from ${formatDay(boot.practiceAlternative.dayKey)}, or the training river.`
+    : ' Practice on the training river while you wait.';
+  switch (reason) {
+    case 'NO_CHALLENGE':
+      return { title: 'Today’s river isn’t out yet', detail: `This post has no daily challenge yet.${practice}`, retry: false };
+    case 'NOT_CANONICAL':
+      return { title: 'This isn’t today’s daily post', detail: `${message}${practice}`, retry: false };
+    case 'STORAGE_UNAVAILABLE':
+      return { title: 'Couldn’t load the river', detail: `${message}${practice}`, retry: true };
+    case 'MANIFEST_MISSING':
+      return { title: 'This river isn’t ready', detail: `${message}${practice}`, retry: true };
+    default:
+      return { title: 'This challenge can’t be played', detail: `${message}${practice}`, retry: false };
+  }
+};
+
 /** The launch button's main label. */
 export const playLabel = (boot: BootstrapResponse | null): string => {
   if (!boot?.challenge) return 'Play';

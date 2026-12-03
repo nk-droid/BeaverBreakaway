@@ -1,5 +1,7 @@
+import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
 import { h, icon, type Child } from '../dom.ts';
 import type { ErrorInfo } from '../errors.ts';
+import { drawMapPreview } from '../map-preview.ts';
 import { pageClass, type View } from './view.ts';
 
 /** Loading and recoverable-error screens. */
@@ -22,10 +24,12 @@ export type ErrorActions = {
   practice(): void;
   /** Practice bootstrap's practiceAlternative; resolves false when it can't be opened. */
   practiceAlternative(): Promise<boolean>;
+  /** Practice the bundled training river (on the device, never ranked). */
+  practiceTraining(): void;
 };
 
 /** One screen per error kind (data-kind), each with the actions that can actually help. */
-export const errorView = (info: ErrorInfo, actions: ErrorActions, canGoBack: boolean): View => {
+export const errorView = (info: ErrorInfo, actions: ErrorActions, canGoBack: boolean, extra: HTMLElement | null = null): View => {
   const buttons: Child[] = [];
   let primary: HTMLButtonElement | null = null;
   const add = (button: HTMLButtonElement): void => {
@@ -45,14 +49,32 @@ export const errorView = (info: ErrorInfo, actions: ErrorActions, canGoBack: boo
     });
     add(button);
   }
+  // The training river is always available, so a post without a daily is never a dead end.
+  if (info.training) {
+    add(
+      h(
+        'button',
+        { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`.trim(), onClick: () => actions.practiceTraining() },
+        icon('leaf'),
+        h('span', { text: 'Practice on the training river' })
+      )
+    );
+  }
   if (info.signIn) add(h('button', { class: 'btn btn-primary', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: 'Sign in' })));
   if (info.retry) add(h('button', { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`.trim(), onClick: () => actions.retry() }, icon('refresh'), h('span', { text: 'Try again' })));
   if (info.practice && canGoBack) add(h('button', { class: 'btn', onClick: () => actions.practice() }, icon('leaf'), h('span', { text: 'Practice instead' })));
   if (canGoBack) add(h('button', { class: 'btn', onClick: () => actions.back() }, icon('back'), h('span', { text: 'Back' })));
+  if (extra) buttons.push(extra);
+  let preview: HTMLElement | null = null;
+  if (info.training) {
+    const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'The training river map' });
+    drawMapPreview(canvas, TRAINING_RIVER, 132, { showStart: true });
+    preview = h('figure', { class: 'error-preview' }, canvas, h('figcaption', {}, icon('leaf'), h('span', { text: 'Training river · practice only' })));
+  }
   const el = h(
     'section',
-    { class: pageClass('error'), role: 'alert', data: { kind: info.kind }, attrs: { 'aria-labelledby': 'error-title' } },
-    h('div', { class: 'error-icon' }, icon(info.kind === 'auth' ? 'signIn' : info.kind === 'closed' ? 'clock' : 'alert')),
+    { class: pageClass('error'), role: info.training ? 'region' : 'alert', data: { kind: info.kind }, attrs: { 'aria-labelledby': 'error-title' } },
+    preview ?? h('div', { class: 'error-icon' }, icon(info.kind === 'auth' ? 'signIn' : info.kind === 'closed' ? 'clock' : 'alert')),
     h('h1', { id: 'error-title', text: info.title }),
     h('p', { class: 'error-message', text: info.message }),
     h('div', { class: 'error-actions' }, ...buttons)

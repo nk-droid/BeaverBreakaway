@@ -455,6 +455,67 @@
   color: var(--danger);
 }
 
+.error-preview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.error-preview figcaption {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--moss-800);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.error-preview figcaption .icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  .page-error:has(.error-preview) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'preview title'
+      'preview message'
+      'preview actions';
+    align-items: center;
+    column-gap: 18px;
+    row-gap: 6px;
+    width: min(760px, calc(100% - 24px));
+    text-align: left;
+  }
+
+  .page-error:has(.error-preview) .error-preview {
+    grid-area: preview;
+  }
+
+  .page-error:has(.error-preview) h1 {
+    grid-area: title;
+    font-size: 21px;
+  }
+
+  .page-error:has(.error-preview) .error-message {
+    grid-area: message;
+    font-size: 14px;
+  }
+
+  .page-error:has(.error-preview) .error-actions {
+    grid-area: actions;
+    justify-content: flex-start;
+  }
+}
+
+.launch-actions-stack {
+  flex-direction: column;
+  gap: 8px;
+}
+
 .page-error[data-kind='auth'] .error-icon .icon,
 .page-error[data-kind='closed'] .error-icon .icon {
   color: var(--river-800);
@@ -1957,4 +2018,35 @@ dialog.settings h2 {
 .pause-card p {
   font-size: 14px;
   font-weight: 600;
+}
+
+/* A label on the training river preview (posts without a daily). */
+.preview-holder {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.preview-tag {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 3px 7px;
+  border: 2px dashed var(--moss-800);
+  border-radius: 999px;
+  background: var(--moss-100);
+  color: var(--moss-800);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.preview-tag .icon {
+  width: 14px;
+  height: 14px;
 }

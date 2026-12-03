@@ -3,7 +3,8 @@ import { parseIso } from '../../../shared/contracts/time.ts';
 import type { ServerClock } from '../clock.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
-import { formatDay, formatDuration, plural, rankedAvailability, statusLine, type PlayMode } from '../format.ts';
+import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
+import { formatDay, formatDuration, noDailyCopy, plural, rankedAvailability, statusLine, type PlayMode } from '../format.ts';
 import { describeMap, drawMapPreview } from '../map-preview.ts';
 import { moderatorEntry } from '../../moderator/entry.ts';
 import { pageClass, type View } from './view.ts';
@@ -13,10 +14,106 @@ export type LaunchActions = {
   help(): void;
   leaderboard(): void;
   signIn(): void;
+  /** No playable daily: practice the bundled training river. */
+  practiceTraining(): void;
+  /** No playable daily: practice bootstrap.practiceAlternative; false when it can't be opened. */
+  practiceAlternative(): Promise<boolean>;
+};
+
+/** Redraws a square preview whenever its box changes size. */
+const livePreview = (wrap: HTMLElement, canvas: HTMLCanvasElement, draw: (size: number) => void): (() => void) => {
+  let drawn = 0;
+  let frame = 0;
+  const redraw = (): void => {
+    frame = 0;
+    const rect = wrap.getBoundingClientRect();
+    const size = Math.floor(Math.min(rect.width, rect.height, 560));
+    if (size < 48 || size === drawn) return;
+    drawn = size;
+    draw(size);
+  };
+  const observer = new ResizeObserver(() => {
+    if (frame === 0) frame = requestAnimationFrame(redraw);
+  });
+  observer.observe(wrap);
+  void canvas;
+  return () => {
+    observer.disconnect();
+    if (frame !== 0) cancelAnimationFrame(frame);
+  };
+};
+
+/**
+ * A post with no playable daily (the probe post, another app post, or a day
+ * that can't load): the training river preview, honest copy, and practice
+ * as the way in. Nothing here says ranked.
+ */
+const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions, notice?: HTMLElement): View => {
+  const copy = noDailyCopy(boot);
+  const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'The training river map' });
+  const mapWrap = h(
+    'div',
+    { class: 'launch-map' },
+    h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), h('span', { text: 'Training river' })))
+  );
+  const alternative = boot.practiceAlternative;
+  const training = h('button', { class: `btn ${alternative ? '' : 'btn-primary'} launch-play`.trim(), onClick: () => actions.practiceTraining() }, icon('leaf'), h('span', { text: 'Practice on the training river' }));
+  let primary: HTMLButtonElement = training;
+  const buttons: HTMLElement[] = [];
+  if (alternative) {
+    const label = h('span', { text: `Practice “${alternative.title}”` });
+    const past = h('button', { class: 'btn btn-primary launch-play' }, icon('leaf'), label);
+    past.addEventListener('click', () => {
+      label.textContent = 'Opening…';
+      void actions.practiceAlternative().then((ok) => {
+        if (!ok) label.textContent = 'That day couldn’t be opened';
+      });
+    });
+    buttons.push(past);
+    primary = past;
+  }
+  buttons.push(training);
+  const nextTime = h('time', { text: '—' });
+  const el = h(
+    'section',
+    { class: `${pageClass('launch')} is-no-daily`, attrs: { 'aria-labelledby': 'launch-title' } },
+    mapWrap,
+    h(
+      'div',
+      { class: 'launch-info' },
+      h('p', { class: 'day' }, icon('leaf'), h('span', { text: 'Practice while you wait' })),
+      h('h1', { id: 'launch-title', text: copy.title }),
+      notice ?? null,
+      h('p', { class: 'twist', text: copy.detail }),
+      h('div', { class: 'status', data: { tone: 'unavailable' } }, modeBadge('practice'), h('span', { class: 'status-text', role: 'status', text: 'Practice runs stay on this device and are never ranked.' })),
+      h('div', { class: 'launch-actions launch-actions-stack' }, ...buttons),
+      h(
+        'div',
+        { class: 'launch-more' },
+        h('button', { class: 'btn', onClick: () => actions.help() }, icon('help'), h('span', { text: 'How to play' })),
+        moderatorEntry(boot)
+      ),
+      h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime)
+    )
+  );
+  const stop = livePreview(mapWrap, canvas, (size) => drawMapPreview(canvas, TRAINING_RIVER, size, { showStart: true }));
+  const nextDay = parseIso(boot.nextDayAt);
+  const tick = (): void => setText(nextTime, nextDay === null ? '—' : formatDuration(nextDay - clock.now()));
+  tick();
+  const timer = window.setInterval(tick, 1000);
+  return {
+    el,
+    focus: primary,
+    destroy: () => {
+      stop();
+      window.clearInterval(timer);
+    },
+  };
 };
 
 /** The expanded launch screen: today's map, status, standing and the way in. */
 export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions, notice?: HTMLElement): View => {
+  if (!boot.challenge) return noDailyView(boot, clock, actions, notice);
   const challenge = boot.challenge;
   const manifest = challenge?.manifest ?? null;
   const ranked = rankedAvailability(boot).ranked;

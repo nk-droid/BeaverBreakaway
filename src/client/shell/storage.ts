@@ -35,7 +35,7 @@ export const writeJson = (key: string, value: unknown): void => {
 };
 
 /** Where the feed card asked the expanded view to open; only good briefly. */
-export type LaunchRoute = 'launch' | 'leaderboard' | 'help';
+export type LaunchRoute = 'launch' | 'leaderboard' | 'help' | 'practice';
 const ROUTE_TTL_MS = 30_000;
 
 export const writeRoute = (route: LaunchRoute, nowMs: number): void => writeJson('route', { route, at: nowMs });
@@ -46,5 +46,5 @@ export const takeRoute = (nowMs: number): LaunchRoute => {
   if (typeof value !== 'object' || value === null) return 'launch';
   const { route, at } = value as { route?: unknown; at?: unknown };
   if (typeof at !== 'number' || nowMs - at > ROUTE_TTL_MS || nowMs < at) return 'launch';
-  return route === 'leaderboard' || route === 'help' ? route : 'launch';
+  return route === 'leaderboard' || route === 'help' || route === 'practice' ? route : 'launch';
 };

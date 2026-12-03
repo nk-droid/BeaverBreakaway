@@ -1,3 +1,4 @@
+import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText, type Child } from '../dom.ts';
 import { formatDuration, plural } from '../format.ts';
@@ -174,7 +175,10 @@ export const mountResults: MountResults = (container, model, actions, context) =
       { class: 'results-head' },
       modeBadge(session.mode),
       h('h1', { id: 'results-title' }, improved ? icon('star') : null, h('span', { text: title })),
-      h('p', { class: 'results-day', text: `Daily #${manifest.dailyNumber} · ${manifest.title}` })
+      h('p', {
+        class: 'results-day',
+        text: manifest.challengeId === TRAINING_RIVER.challengeId ? 'The Training River · practice only' : `Daily #${manifest.dailyNumber} · ${manifest.title}`,
+      })
     ),
     h('p', { class: 'result-status', role: 'status', data: { tone: status.tone } }, icon(status.icon), h('b', { text: status.label }), h('span', { text: status.detail })),
     h('div', { class: 'results-body' }, thumbWrap, h('div', { class: 'results-numbers' }, scoreBlock, stats, verified ? standingRow : null)),

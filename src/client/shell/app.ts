@@ -2,6 +2,8 @@ import type { BootstrapResponse, RunStartResponse, VerifiedReceipt } from '../..
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { PROCESSING_DEADLINE_MS, RUN_MS, START_DELAY_MS, parseIso } from '../../shared/contracts/time.ts';
 import { unlockAudio } from '../game/audio.ts';
+import { TRAINING_RIVER } from '../game/trainingRiver.ts';
+import { moderatorEntry } from '../moderator/entry.ts';
 import { InputController } from '../input/controller.ts';
 import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
@@ -98,6 +100,8 @@ export class ShellApp {
   private timers: number[] = [];
   /** A practice round of another day's challenge (archive, practice alternative). */
   private practiceOf: { manifest: DailyManifest; label: string } | null = null;
+  /** The last practice river played, so "Practice again" replays the same map. */
+  private lastPractice: { manifest: DailyManifest; label: string } | null = null;
   /** Launch-screen notice about a ranked run recovered from this device. */
   private readonly notice = h('div', { class: 'launch-notice', role: 'status', hidden: true });
   private recovering = false;
@@ -163,6 +167,8 @@ export class ShellApp {
               help: () => this.openHelp(false),
               leaderboard: () => this.machine.go('Leaderboard', { from: 'launch' }),
               signIn: () => promptSignIn(),
+              practiceTraining: () => this.practiceTraining(),
+              practiceAlternative: () => this.practiceAlternative(),
             },
             this.notice
           )
@@ -213,19 +219,12 @@ export class ShellApp {
                 this.toLaunch();
                 this.later(() => this.play('practice'));
               },
-              practiceAlternative: async () => {
-                const alternative = this.boot?.practiceAlternative;
-                if (!alternative) return false;
-                try {
-                  const day = await this.api.archiveChallenge(alternative.dayKey, { attempts: 2 });
-                  this.practiceOther(day.manifest, `${day.manifest.title} (Daily #${day.manifest.dailyNumber})`);
-                  return true;
-                } catch {
-                  return false;
-                }
-              },
+              practiceAlternative: () => this.practiceAlternative(),
+              practiceTraining: () => this.practiceTraining(),
             },
-            this.boot?.challenge != null
+            this.boot?.challenge != null,
+            // Moderators reach their tools from here too (the server re-checks authority).
+            this.boot ? moderatorEntry(this.boot) : null
           )
         );
         return;
@@ -269,6 +268,12 @@ export class ShellApp {
     this.clock.sync(boot.serverNow, sentAt, performance.now());
     this.boot = boot;
     if (!boot.challenge) {
+      // The feed card's "Practice" goes straight to the best practice river; otherwise explain and offer it.
+      if (this.route === 'practice' && this.machine.tryGo('Launch', { boot })) {
+        this.route = 'launch';
+        this.later(() => void this.practiceBest());
+        return;
+      }
       this.machine.tryGo('RecoverableError', { ...describeUnavailable(boot), retryMode: null });
       return;
     }
@@ -288,10 +293,37 @@ export class ShellApp {
   private play(mode: PlayMode, other: { manifest: DailyManifest; label: string } | null = null): void {
     // Runs inside the Play click, the gesture browsers require before audio.
     if (this.settings.get().sound) unlockAudio();
-    const manifest = mode === 'practice' && other ? other.manifest : this.boot?.challenge?.manifest;
+    // A post without a playable daily still practices: on the bundled training river.
+    const fallback = mode === 'practice' && !other && !this.boot?.challenge ? { manifest: TRAINING_RIVER, label: 'the training river' } : null;
+    const chosen = other ?? fallback;
+    const manifest = mode === 'practice' && chosen ? chosen.manifest : this.boot?.challenge?.manifest;
     if (!manifest || !this.machine.tryGo('Starting', { mode })) return;
-    this.practiceOf = mode === 'practice' ? other : null;
+    this.practiceOf = mode === 'practice' ? chosen : null;
+    if (this.practiceOf) this.lastPractice = this.practiceOf;
     void this.prepare(mode, manifest, ++this.token);
+  }
+
+  /** The bundled training river: played on the device, never ranked or submitted. */
+  private practiceTraining(): void {
+    this.practiceOther(TRAINING_RIVER, 'the training river');
+  }
+
+  /** bootstrap.practiceAlternative (a real past day) via the archive route; false if it can't be opened. */
+  private async practiceAlternative(): Promise<boolean> {
+    const alternative = this.boot?.practiceAlternative;
+    if (!alternative) return false;
+    try {
+      const day = await this.api.archiveChallenge(alternative.dayKey, { attempts: 2 });
+      this.practiceOther(day.manifest, `${day.manifest.title} (Daily #${day.manifest.dailyNumber})`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A real past day when one is offered, otherwise (or if it fails) the training river. */
+  private async practiceBest(): Promise<void> {
+    if (!(await this.practiceAlternative())) this.practiceTraining();
   }
 
   /** Practice another day's own frozen challenge (D06): never ranked. */
@@ -479,8 +511,9 @@ export class ShellApp {
       },
       toLaunch: () => this.toLaunch(),
       playAgain: () => {
+        const again = model.result.session.manifest !== this.boot?.challenge?.manifest ? this.lastPractice : null;
         this.toLaunch();
-        this.later(() => this.play('practice'));
+        this.later(() => this.play('practice', again));
       },
       toLeaderboard: () => this.machine.tryGo('Leaderboard', { from: 'results' }),
     }, { boot: this.boot, reducedMotion: () => this.settings.reducedMotion() });

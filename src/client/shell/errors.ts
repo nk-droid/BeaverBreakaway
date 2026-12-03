@@ -1,4 +1,5 @@
 import type { BootstrapResponse } from '../../shared/contracts/api.ts';
+import { noDailyCopy } from './format.ts';
 import { isApiRequestError } from './api.ts';
 import type { UnrankedReason } from './session.ts';
 
@@ -23,6 +24,8 @@ export type ErrorInfo = {
   practice: boolean;
   /** Another day's challenge the player can practice instead (bootstrap.practiceAlternative). */
   alternative: { dayKey: string; title: string } | null;
+  /** Offer the bundled training river (always possible: it runs on the device). */
+  training: boolean;
 };
 
 const info = (kind: ErrorKind, title: string, message: string, extra: Partial<ErrorInfo> = {}): ErrorInfo => ({
@@ -33,6 +36,7 @@ const info = (kind: ErrorKind, title: string, message: string, extra: Partial<Er
   signIn: false,
   practice: false,
   alternative: null,
+  training: false,
   ...extra,
 });
 
@@ -50,10 +54,15 @@ export const describeBootError = (error: unknown): ErrorInfo => {
   );
 };
 
-export const describeUnavailable = (boot: BootstrapResponse): ErrorInfo =>
-  info('unavailable', 'This challenge can’t be played', boot.unavailable?.message ?? 'The map for this post is unavailable.', {
+/** No playable daily on this post: never a dead end, practice is always offered. */
+export const describeUnavailable = (boot: BootstrapResponse): ErrorInfo => {
+  const copy = noDailyCopy(boot);
+  return info('unavailable', copy.title, copy.detail, {
+    retry: copy.retry,
+    training: true,
     alternative: boot.practiceAlternative ? { dayKey: boot.practiceAlternative.dayKey, title: boot.practiceAlternative.title } : null,
   });
+};
 
 export const describeAssetError = (): ErrorInfo =>
   info('assets', 'The game didn’t load', 'Some game files failed to download. Try again; nothing was ranked.');
