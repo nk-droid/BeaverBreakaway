@@ -2,7 +2,7 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BuildHint } from '../input/controller.ts';
 import type { GameHooks, GameSession } from '../shell/session.ts';
 import { setSoundEnabled, sfx, unlockAudio } from './audio.ts';
-import { SHORTCUT_ROUTE, createAutopilot } from './autopilot.ts';
+import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot } from './autopilot.ts';
 import { RoundDriver, type ControlSource } from './driver.ts';
 import { announcementFor, buildHintOf, hudStateOf, sameHint } from './hud.ts';
 
@@ -51,10 +51,11 @@ export class GameRuntime {
   constructor(session: GameSession, hooks: GameHooks) {
     this.session = session;
     this.hooks = hooks;
-    this.autopilot = debugParam('autopilot') === '1';
+    const pilot = debugParam('autopilot');
+    this.autopilot = pilot === '1' || pilot === 'hoard';
     let driver: RoundDriver | null = null;
     const input: ControlSource = this.autopilot
-      ? createAutopilot(SHORTCUT_ROUTE, () => (driver as RoundDriver).game)
+      ? createAutopilot(pilot === 'hoard' ? HOARD_ROUTE : SHORTCUT_ROUTE, () => (driver as RoundDriver).game)
       : () => session.input.sample();
     driver = new RoundDriver({ manifest: session.manifest, mode: session.mode, startAtMs: session.startAtMs, input });
     this.driver = driver;

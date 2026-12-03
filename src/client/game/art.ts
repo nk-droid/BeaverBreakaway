@@ -203,8 +203,10 @@ export const paintTerrain = (manifest: DailyManifest): HTMLCanvasElement => {
   for (let y = 0; y < n; y += 1) {
     for (let x = 0; x < n; x += 1) {
       if (at(x, y) !== Tile.PATH) continue;
-      ctx.fillStyle = P.pathLight;
-      ctx.fillRect(x * T + 8, y * T + 8, T - 16, T - 16);
+      // Worn, lighter patches where feet pass most.
+      for (let k = 0; k < 3; k += 1) {
+        ellipse(ctx, x * T + 10 + rand() * (T - 20), y * T + 12 + rand() * (T - 24), 6 + rand() * 9, 3 + rand() * 4, 'rgba(240, 214, 165, 0.55)', rand() * Math.PI);
+      }
       ctx.fillStyle = P.pathEdge;
       const edge = 4;
       if (at(x, y - 1) !== Tile.PATH) ctx.fillRect(x * T, y * T, T, edge);

@@ -68,7 +68,6 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     'header',
     { class: 'play-hud', label: 'Round status' },
     h('div', { class: 'hud-stats' }, time.el, banked.el, carried.el),
-    homeChip,
     h('div', { class: 'hud-tools' }, modeBadge(options.mode), sound.el)
   );
 
@@ -79,7 +78,8 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     { class: 'play-field', role: 'application', label: 'Playfield', attrs: { tabindex: '-1' } },
     gameHost,
     overlay,
-    toast
+    toast,
+    homeChip
   );
 
   const knob = h('div', { class: 'stick-knob' });

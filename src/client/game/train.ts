@@ -8,8 +8,8 @@
 export type Pose = { x: number; y: number; angle: number };
 
 /** World units between the beaver and the first log, and between logs. */
-export const TRAIN_LEAD = 560;
-export const TRAIN_SPACING = 400;
+export const TRAIN_LEAD = 640;
+export const TRAIN_SPACING = 600;
 /** The path is sampled at this spacing. */
 const STEP = 48;
 

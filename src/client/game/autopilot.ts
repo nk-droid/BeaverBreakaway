@@ -108,3 +108,18 @@ export const SHORTCUT_ROUTE: readonly RouteStep[] = [
   { to: [7, 12] },
   { to: [5, 10] },
 ];
+
+/**
+ * A greedy round on the m0 fixture that fills the train and never banks:
+ * shows the full-train hint and the final-seconds return-home warning.
+ */
+export const HOARD_ROUTE: readonly RouteStep[] = [
+  ...SHORTCUT_ROUTE.slice(0, 16),
+  { to: [17, 9] },
+  { to: [16, 10] },
+  { to: [18, 10] },
+  { to: [19, 11] },
+  { to: [20, 8] },
+  { to: [21, 7] },
+  { to: [17, 12] },
+];

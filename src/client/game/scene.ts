@@ -67,7 +67,7 @@ type Label = { text: Phaser.GameObjects.Text; age: number; life: number; x: numb
  * actors and text are drawn larger than their tile footprint to stay
  * legible; collision is the engine's and is unaffected.
  */
-const S = { beaver: 1.6, log: 1.35, trainLog: 1.25, lodge: 1.3, stake: 1.5, badge: 1.15, badgeTarget: 1.5 } as const;
+const S = { beaver: 1.6, log: 1.35, trainLog: 1.05, lodge: 1.3, stake: 1.5, badge: 1.15, badgeTarget: 1.5 } as const;
 
 type BridgeView = {
   spec: BridgeSpec;
@@ -447,8 +447,8 @@ export class RiverScene extends Phaser.Scene {
       const dist = Math.hypot(dx, dy);
       const show = dist > ringRadius;
       const a = Math.atan2(dy, dx);
-      const r = 84 + (reduced ? 0 : Math.sin(time / 140) * 6);
-      this.arrow.setScale(1.6);
+      const r = 96 + (reduced ? 0 : Math.sin(time / 140) * 6);
+      this.arrow.setScale(2.4);
       this.arrow.setVisible(show).setPosition(px.x + Math.cos(a) * r, px.y + Math.sin(a) * r).setRotation(a);
     } else {
       this.arrow.setVisible(false);

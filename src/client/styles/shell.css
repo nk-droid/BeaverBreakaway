@@ -803,6 +803,16 @@ dialog.settings h2 {
   .sound-toggle.is-compact {
     padding: 6px 10px;
   }
+
+  /* Narrow HUD: a full train is shown by a heavier gold frame (the field also says "Full!"). */
+  .hud-stat[data-full='true']::after {
+    content: none;
+  }
+
+  .hud-stat[data-full='true'] {
+    border-width: 3px;
+    border-color: var(--gold);
+  }
 }
 
 .play-field-cell {
@@ -882,8 +892,12 @@ dialog.settings h2 {
 
 .hud-home {
   position: absolute;
-  top: 8px;
+  bottom: 8px;
   left: 50%;
+  z-index: 2;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: 15px;
   display: flex;
   align-items: center;
   gap: 6px;
