@@ -1,6 +1,7 @@
 import type {
   ApiError,
   ErrorCode,
+  LeaderboardQuery,
   LeaderboardResponse,
   LeaderboardRow,
   VerifiedReceipt,
@@ -344,19 +345,45 @@ const nameOf = async (deps: Deps, userId: string): Promise<string> => {
   }
 };
 
+const PAGE_PATTERN = /^[1-9][0-9]{0,5}$/;
+
 /**
- * GET /api/leaderboard for the trusted post's own day. Pages are 1-based,
- * 25 rows each. Ranks come from the histogram (1 + players strictly
- * higher), so tied players share a rank on every page (L04, L09). Names are
- * resolved at read time; an unresolvable account shows UNAVAILABLE_PLAYER
- * and never its ID (L07).
+ * Validates the leaderboard query (D-025): `page` is a 1-based integer
+ * (default 1), `day` a day key or absent. Whether `day` is allowed depends
+ * on the trusted post and is checked by readLeaderboard.
  */
-export const readLeaderboard = async (deps: Deps, page: number): Promise<LeaderboardResponse> => {
+export const parseLeaderboardQuery = (page: string | undefined, day: string | undefined): LeaderboardQuery => {
+  if (page !== undefined && !PAGE_PATTERN.test(page)) return fail('INPUT_INVALID', 'page must be a whole number from 1');
+  if (day !== undefined && !isDayKey(day)) return fail('INPUT_INVALID', 'day must be a date like 2026-12-05');
+  return { page: page === undefined ? 1 : Number(page), day: day ?? null };
+};
+
+/**
+ * GET /api/leaderboard?page=N&day=YYYY-MM-DD. The day defaults to the
+ * trusted post's own day; `day` may only name that day or an earlier day
+ * with a frozen challenge (read-only history, D-025), anything else is
+ * INPUT_INVALID. Pages are 1-based, 25 rows each. Ranks come from the
+ * histogram (1 + players strictly higher), so tied players share a rank on
+ * every page (L04, L09). Names are resolved at read time; an unresolvable
+ * account shows UNAVAILABLE_PLAYER and never its ID (L07).
+ */
+export const readLeaderboard = async (deps: Deps, query: LeaderboardQuery): Promise<LeaderboardResponse> => {
   const resolved = await resolvePostChallenge(deps);
   if (!resolved.challenge) {
     return fail('CHALLENGE_UNAVAILABLE', resolved.unavailable?.message ?? UNAVAILABLE_MESSAGES.NO_CHALLENGE);
   }
-  const { manifest, voided } = resolved.challenge;
+  let challenge = resolved.challenge;
+  if (query.day !== null && query.day !== challenge.manifest.dayKey) {
+    const challengeId = query.day < challenge.manifest.dayKey ? await readDayChallengeId(deps, query.day) : null;
+    if (!challengeId) return fail('INPUT_INVALID', 'That day has no leaderboard to show from this post.');
+    const loaded = await loadChallenge(deps, challengeId);
+    if (!loaded.ok || loaded.record.manifest.dayKey !== query.day) {
+      return fail('CHALLENGE_UNAVAILABLE', UNAVAILABLE_MESSAGES[loaded.ok ? 'MANIFEST_INVALID' : loaded.reason]);
+    }
+    challenge = loaded.record;
+  }
+  const page = query.page;
+  const { manifest, voided } = challenge;
   const day = manifest.dayKey;
   const now = deps.clock.now();
   const userId = deps.context().userId || undefined;
