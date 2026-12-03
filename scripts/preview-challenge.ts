@@ -26,6 +26,8 @@
  *   delay=<ms>    added latency for /api requests
  *   offset=<ms>   shifts the server clock
  *   map=m0|<daily name>                          reseed the post with another map
+ *   post=daily|probe                             the page's post: the seeded daily, or an M0 probe post (no daily)
+ *   dayIndex=0|1                                 0 empties the day index (so no practice alternative), 1 restores it
  *   players=<n>                                  seed n ranked players today (paired ties, one unnamed)
  *   archive=1                                    seed three past days: playable, voided, unsupported rules
  *   dropSubmitFor=<user>                         process that user's next submission but lose its response (502)
@@ -82,6 +84,7 @@ const ctl = {
   unavailable: false,
   participants: 14,
   map: mapArg,
+  post: 'daily' as 'daily' | 'probe',
   dropSubmitFor: null as string | null,
   failSubmitFor: null as string | null,
 };
@@ -167,6 +170,11 @@ const seedToday = async (): Promise<Seed> => {
   seed = { manifest, postData, map: ctl.map };
   return seed;
 };
+
+/** The post the page is on: the seeded daily, or a probe post like the M0 platform check's. */
+const PROBE_POST_ID = 't3_probe1';
+const currentPost = (s: Seed): { postId: string; postData: unknown } =>
+  ctl.post === 'probe' ? { postId: PROBE_POST_ID, postData: { kind: 'probe', probe: 'm0' } } : { postId: POST_ID, postData: s.postData };
 
 // ---------------------------------------------------------------- seeded rankings and archive
 
@@ -318,14 +326,15 @@ const effectRecorder = (follow: boolean): void => {
 };
 
 const injectDevvit = (html: string, origin: string, page: string, user: User, s: Seed, follow: boolean): string => {
+  const post = currentPost(s);
   const devvit = {
     context: {
-      postId: POST_ID,
+      postId: post.postId,
       subredditName: SUBREDDIT,
       subredditId: 't5_preview',
       userId: user?.id,
       username: user?.name,
-      postData: s.postData,
+      postData: post.postData,
       appName: 'beaver-breakaway',
       appVersion: 'preview',
     },
@@ -354,10 +363,16 @@ app.get('/__ctl', (c) => {
     loadMap(q.map);
     ctl.map = q.map;
   }
+  const seeds: Promise<void>[] = [];
   const userParam = (v: string | undefined): string | null => (v && /^[A-Za-z0-9_-]{1,20}$/.test(v) && v !== 'none' ? v : null);
   if (q.dropSubmitFor !== undefined) ctl.dropSubmitFor = userParam(q.dropSubmitFor);
+  if (q.post !== undefined) ctl.post = q.post === 'probe' ? 'probe' : 'daily';
+  if (q.dayIndex === '0') seeds.push(platform.redis.del(Keys.dayChallenge()));
+  if (q.dayIndex === '1') {
+    seed = null;
+    archiveSeeded = '';
+  }
   if (q.failSubmitFor !== undefined) ctl.failSubmitFor = userParam(q.failSubmitFor);
-  const seeds: Promise<void>[] = [];
   if (q.players !== undefined || q.archive === '1') {
     seeds.push(
       seedToday().then(async (s) => {
@@ -382,12 +397,13 @@ app.all('/api/*', async (c) => {
   if (MOCK_API) {
     if (c.req.method === 'GET' && path === '/api/bootstrap') return c.json(mockBootstrap(s, user));
   }
+  const post = currentPost(s);
   const ctx: RequestContext = {
     userId: user?.id,
     username: user?.name,
-    postId: POST_ID,
+    postId: post.postId,
     subredditName: SUBREDDIT,
-    postData: s.postData,
+    postData: post.postData,
   };
   const submitting = c.req.method === 'POST' && path === '/api/runs/submit';
   if (submitting && user && ctl.failSubmitFor === user.name) {
