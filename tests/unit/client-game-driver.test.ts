@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { SHORTCUT_ROUTE, createAutopilot } from '../../src/client/game/autopilot.ts';
+import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot } from '../../src/client/game/autopilot.ts';
 import { DURATION_TICKS, INPUT_SAMPLES, RoundDriver, STALL_MS, TICK_MS, ticksDueAt, type ControlSource } from '../../src/client/game/driver.ts';
 import { IDLE_DIRECTION } from '../../src/shared/contracts/api.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
@@ -225,3 +225,22 @@ describe('round driver pause and end', () => {
     assert.equal(pose.y, state.playerY);
   });
 });
+
+describe('scripted routes', () => {
+  it('fills the train without banking on the hoard route (warning previews)', () => {
+    let driver: RoundDriver | null = null;
+    const pilot = createAutopilot(HOARD_ROUTE, () => (driver as RoundDriver).game);
+    driver = new RoundDriver({ manifest, mode: 'practice', startAtMs: START, input: pilot });
+    let full = false;
+    for (let t = START; t <= FINISH + 50; t += 1000 / 30) {
+      for (const event of driver.advance(t).events) if (event.type === 'capacityReached') full = true;
+    }
+    driver.advance(FINISH + 50);
+    const summary = driver.summary();
+    assert.equal(full, true, 'the train fills up');
+    assert.equal(summary.score, 0, 'nothing is banked');
+    assert.equal(summary.bridgesBuilt, 1);
+    assert.equal(driver.game.state.carried.length, 12, 'still carrying at the end, so the return-home warning shows');
+  });
+});
+
