@@ -354,7 +354,14 @@ describe('POST /api/runs/start: the post must be canonical and the challenge ope
   it('refuses a voided competition as closed', async () => {
     const { p, app } = setup();
     visit(p, await seedDay(p, TODAY, { voided: { reason: 'defect', by: 't2_mod', at: NOON - 1 } }), 't2_alice');
-    await expectRefusal(app, 409, 'DAILY_CLOSED');
+    const res = await start(app);
+    assert.equal(res.status, 409);
+    assert.deepEqual(res.body, {
+      code: 'DAILY_CLOSED',
+      message: "Moderators voided this day's competition. Its results are not ranked.",
+      retryable: false,
+    });
+    assert.deepEqual(p.redis.controls.keys(Keys.run('')), []);
   });
 });
 

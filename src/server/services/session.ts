@@ -205,9 +205,7 @@ export const startRun = async (deps: Deps): Promise<RunStartResponse> => {
   if (!limit.allowed) fail('RATE_LIMITED', 'Too many ranked starts. Try again shortly.', limit.retryAfterMs);
 
   const resolved = await resolvePostChallenge(deps);
-  if (resolved.unavailable?.reason === 'VOIDED') {
-    fail('DAILY_CLOSED', `${resolved.unavailable.message} Practice is still available.`);
-  }
+  if (resolved.unavailable?.reason === 'VOIDED') fail('DAILY_CLOSED', resolved.unavailable.message);
   if (resolved.unavailable || !resolved.challenge || !resolved.post?.canonical) {
     return fail('CHALLENGE_UNAVAILABLE', resolved.unavailable?.message ?? UNAVAILABLE_MESSAGES.NO_CHALLENGE);
   }
