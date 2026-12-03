@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import fc from 'fast-check';
 import type { RedisPort, RedisTx } from '../../src/shared/contracts/platform.ts';
 import { createMemoryRedis } from '../../src/server/platform/memory.ts';
 import { abort, commit, withTransaction } from '../../src/server/storage/transaction.ts';
@@ -188,5 +189,35 @@ describe('withTransaction', () => {
   it('refuses to run without watched keys', async () => {
     const { port } = spiedRedis();
     await assert.rejects(withTransaction(port, [], async () => abort(null)), /at least one watched key/);
+  });
+
+  it('never loses or double-applies an update under concurrent read-modify-write (property)', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.integer({ min: 1, max: 8 }), fc.integer({ min: 0, max: 4 }), async (workers, maxRetries) => {
+        const redis = createMemoryRedis(() => 0);
+        const increment = () =>
+          withTransaction(
+            redis,
+            ['counter'],
+            async () => {
+              const current = Number((await redis.get('counter')) ?? '0');
+              return commit(current + 1, async (tx) => {
+                await tx.set('counter', String(current + 1));
+              });
+            },
+            { maxRetries }
+          );
+        const results = await Promise.all(Array.from({ length: workers }, increment));
+        const committed = results.filter((r) => r.status === 'committed').length;
+        assert.ok(results.every((r) => r.status === 'committed' || r.status === 'conflict'));
+        assert.ok(committed >= 1, 'some writer always wins');
+        assert.equal(Number((await redis.get('counter')) ?? '0'), committed);
+        // Every committed writer saw a distinct value: no two commits from the same read.
+        const values = results.flatMap((r) => (r.status === 'committed' ? [r.value] : []));
+        assert.equal(new Set(values).size, committed);
+        if (maxRetries + 1 >= workers) assert.equal(committed, workers, 'enough retries let everyone commit');
+      }),
+      { numRuns: 60 }
+    );
   });
 });
