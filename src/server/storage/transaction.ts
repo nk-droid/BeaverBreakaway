@@ -3,15 +3,16 @@ import type { RedisPort, RedisTx } from '../../shared/contracts/platform.ts';
 /**
  * Optimistic transactions (WATCH / MULTI / EXEC) with bounded retries.
  *
- * Usage:
+ * Usage (services/session.ts startRun and abandonRun are complete examples):
  *
- *   const result = await withTransaction(deps.redis, [Keys.active(userId)], async (attempt) => {
+ *   type Outcome = { kind: 'busy' } | { kind: 'done' };
+ *   const result = await withTransaction<Outcome>(deps.redis, [Keys.active(userId)], async (attempt) => {
  *     // 1. Read current state through the plain port (after WATCH).
  *     const current = await deps.redis.get(Keys.active(userId));
  *     // 2a. Decide not to write: the watch is released, nothing is applied.
- *     if (current) return abort({ kind: 'busy' as const });
+ *     if (current) return abort({ kind: 'busy' });
  *     // 2b. Or queue writes; they run inside MULTI and apply only on EXEC.
- *     return commit({ kind: 'done' as const }, async (tx) => {
+ *     return commit({ kind: 'done' }, async (tx) => {
  *       await tx.set(Keys.active(userId), runId);
  *     });
  *   }, { maxRetries: 3 });
