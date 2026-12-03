@@ -1,11 +1,12 @@
 import type { BootstrapResponse, RunStartResponse, VerifiedReceipt } from '../../shared/contracts/api.ts';
+import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { PROCESSING_DEADLINE_MS, RUN_MS, START_DELAY_MS, parseIso } from '../../shared/contracts/time.ts';
 import { unlockAudio } from '../game/audio.ts';
 import { InputController } from '../input/controller.ts';
 import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
 import { detectTouch } from './controls.ts';
-import { h } from './dom.ts';
+import { h, icon } from './dom.ts';
 import {
   describeAssetError,
   describeBootError,
@@ -14,10 +15,12 @@ import {
   submissionOutcome,
   type ErrorInfo,
 } from './errors.ts';
-import type { PlayMode } from './format.ts';
+import { formatDay, type PlayMode } from './format.ts';
 import { loadGameModule } from './game-loader.ts';
 import { ScreenMachine, type Screen, type ScreenChange } from './machine.ts';
+import { loadPending, pendingDeadline, pendingFrames, removePending, savePending, type PendingRun } from './pending.ts';
 import { createPlayStage, type PlayStage } from './play-layout.ts';
+import { openPrivacyDialog } from './privacy.ts';
 import { promptSignIn } from './platform.ts';
 import type {
   GameHandle,
@@ -93,6 +96,11 @@ export class ShellApp {
   private prepared: Prepared | null = null;
   private token = 0;
   private timers: number[] = [];
+  /** A practice round of another day's challenge (archive, practice alternative). */
+  private practiceOf: { manifest: DailyManifest; label: string } | null = null;
+  /** Launch-screen notice about a ranked run recovered from this device. */
+  private readonly notice = h('div', { class: 'launch-notice', role: 'status', hidden: true });
+  private recovering = false;
 
   constructor(root: HTMLElement, options: ShellOptions = {}) {
     this.root = root;
@@ -105,7 +113,19 @@ export class ShellApp {
     this.route = options.route ?? takeRoute(Date.now());
     applySettingsToDocument(this.settings);
     this.machine = new ScreenMachine<ShellPayloads>({ retryMode: null });
-    this.topbar = createTopBar(this.settings, { onHelp: () => this.openHelp(false), canHelp: () => this.machine.can('Help') });
+    this.topbar = createTopBar(this.settings, {
+      onHelp: () => this.openHelp(false),
+      canHelp: () => this.machine.can('Help'),
+      onPrivacy: () =>
+        openPrivacyDialog({
+          api: this.api,
+          signedIn: () => this.boot?.player.signedIn === true,
+          signIn: () => promptSignIn(),
+          onDeleted: () => {
+            for (const run of loadPending()) removePending(run.runId);
+          },
+        }),
+    });
     this.main = h('main', { class: 'stage', id: 'bb-main', attrs: { tabindex: '-1' } });
     root.classList.add('shell');
     root.replaceChildren(this.topbar.el, this.main);
@@ -135,12 +155,17 @@ export class ShellApp {
       case 'Launch':
         this.boot = change.payload.boot;
         this.show(
-          launchView(change.payload.boot, this.clock, {
-            play: (mode) => this.play(mode),
-            help: () => this.openHelp(false),
-            leaderboard: () => this.machine.go('Leaderboard', { from: 'launch' }),
-            signIn: () => promptSignIn(),
-          })
+          launchView(
+            change.payload.boot,
+            this.clock,
+            {
+              play: (mode) => this.play(mode),
+              help: () => this.openHelp(false),
+              leaderboard: () => this.machine.go('Leaderboard', { from: 'launch' }),
+              signIn: () => promptSignIn(),
+            },
+            this.notice
+          )
         );
         return;
       case 'Help':
@@ -168,7 +193,11 @@ export class ShellApp {
         this.view = this.mountLeaderboardImpl(
           this.main,
           { api: this.api, boot: this.boot, clock: this.clock },
-          { back: () => this.toLaunch(), practice: () => this.toLaunch(), signIn: () => promptSignIn() }
+          {
+            back: () => this.toLaunch(),
+            practice: (manifest, label) => this.practiceOther(manifest, label),
+            signIn: () => promptSignIn(),
+          }
         );
         return;
       case 'RecoverableError': {
@@ -183,6 +212,17 @@ export class ShellApp {
               practice: () => {
                 this.toLaunch();
                 this.later(() => this.play('practice'));
+              },
+              practiceAlternative: async () => {
+                const alternative = this.boot?.practiceAlternative;
+                if (!alternative) return false;
+                try {
+                  const day = await this.api.archiveChallenge(alternative.dayKey, { attempts: 2 });
+                  this.practiceOther(day.manifest, `${day.manifest.title} (Daily #${day.manifest.dailyNumber})`);
+                  return true;
+                } catch {
+                  return false;
+                }
               },
             },
             this.boot?.challenge != null
@@ -233,6 +273,7 @@ export class ShellApp {
       return;
     }
     if (!this.machine.tryGo('Launch', { boot })) return;
+    if (boot.player.signedIn) void this.recover(boot);
     const route = this.route;
     this.route = 'launch';
     this.later(() => {
@@ -244,16 +285,22 @@ export class ShellApp {
 
   // ---------------------------------------------------------------- starting a round
 
-  private play(mode: PlayMode): void {
+  private play(mode: PlayMode, other: { manifest: DailyManifest; label: string } | null = null): void {
     // Runs inside the Play click, the gesture browsers require before audio.
     if (this.settings.get().sound) unlockAudio();
-    if (!this.boot?.challenge || !this.machine.tryGo('Starting', { mode })) return;
-    void this.prepare(mode, ++this.token);
+    const manifest = mode === 'practice' && other ? other.manifest : this.boot?.challenge?.manifest;
+    if (!manifest || !this.machine.tryGo('Starting', { mode })) return;
+    this.practiceOf = mode === 'practice' ? other : null;
+    void this.prepare(mode, manifest, ++this.token);
   }
 
-  private async prepare(mode: PlayMode, token: number): Promise<void> {
-    const manifest = this.boot?.challenge?.manifest;
-    if (!manifest) return;
+  /** Practice another day's own frozen challenge (D06): never ranked. */
+  private practiceOther(manifest: DailyManifest, label: string): void {
+    this.toLaunch();
+    this.later(() => this.play('practice', { manifest, label }));
+  }
+
+  private async prepare(mode: PlayMode, manifest: DailyManifest, token: number): Promise<void> {
     const stillStarting = (): boolean => token === this.token && this.machine.screen === 'Starting';
     let module: GameModule;
     try {
@@ -302,7 +349,7 @@ export class ShellApp {
     throw new ApiRequestError('timeout', 'The ranked run could not start on time.');
   }
 
-  private makeSession(mode: PlayMode, manifest: NonNullable<BootstrapResponse['challenge']>['manifest'], run: RunStartResponse | null): GameSession {
+  private makeSession(mode: PlayMode, manifest: DailyManifest, run: RunStartResponse | null): GameSession {
     const now = this.clock.now();
     const startAtMs = (run && parseIso(run.startAt)) ?? now + START_DELAY_MS;
     const finishAtMs = (run && parseIso(run.finishAt)) ?? startAtMs + RUN_MS;
@@ -373,7 +420,11 @@ export class ShellApp {
     const note = h(
       'p',
       { class: 'countdown-note' },
-      session.mode === 'ranked' ? 'Ranked: the clock won’t pause.' : 'Practice: nothing is ranked.'
+      session.mode === 'ranked'
+        ? 'Ranked: the clock won’t pause.'
+        : this.practiceOf
+          ? `Practice: ${this.practiceOf.label}. Nothing is ranked.`
+          : 'Practice: nothing is ranked.'
     );
     const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
     stage.overlay.replaceChildren(box);
@@ -412,7 +463,20 @@ export class ShellApp {
         this.toLaunch();
         this.later(() => this.play('ranked'));
       },
-      standing: async () => null,
+      standing: async () => {
+        try {
+          const boot = await this.api.bootstrap({ attempts: 2 });
+          this.boot = boot;
+          return {
+            rank: boot.player.rank,
+            participants: boot.challenge?.competition.participants ?? 0,
+            best: boot.player.best,
+            streak: boot.player.streak,
+          };
+        } catch {
+          return null;
+        }
+      },
       toLaunch: () => this.toLaunch(),
       playAgain: () => {
         this.toLaunch();
@@ -423,6 +487,21 @@ export class ShellApp {
     if (model.screen === 'ResultsLocal') {
       const { session, frames, endedEarly } = model.result;
       if (session.mode === 'ranked' && session.run && !endedEarly && frames.length === session.run.inputSamples) {
+        // Kept on this device until the server settles it, so a reload can resubmit.
+        savePending(
+          {
+            runId: session.run.runId,
+            challengeId: session.run.challengeId,
+            dayKey: session.manifest.dayKey,
+            contentHash: session.run.contentHash,
+            rulesVersion: session.run.rulesVersion,
+            finishAt: session.run.finishAt,
+            submitBy: session.run.submitBy,
+            frames,
+            summary: model.result.summary,
+          },
+          Date.now()
+        );
         this.later(() => this.submit(model.result, 1), 400);
       }
     }
@@ -455,7 +534,8 @@ export class ShellApp {
             return;
           }
           if (status && (status.state === 'REJECTED' || status.state === 'EXPIRED' || status.state === 'ABANDONED')) {
-            this.unranked(result, status.state === 'EXPIRED' ? 'expired' : 'rejected', status.error?.message ?? 'The server did not accept this run.', attempt);
+            const reason: UnrankedReason = status.state === 'REJECTED' && status.error?.code !== 'RUN_EXPIRED' ? (status.error?.code === 'DAILY_CLOSED' ? 'void' : 'rejected') : 'expired';
+            this.unranked(result, reason, status.error?.message ?? 'The server did not accept this run.', attempt);
             return;
           }
         }
@@ -481,6 +561,7 @@ export class ShellApp {
   }
 
   private verified(result: LocalRunResult, receipt: VerifiedReceipt): void {
+    removePending(receipt.runId);
     if (this.boot) this.boot = { ...this.boot, player: { ...this.boot.player, best: receipt.personalBest } };
     this.machine.tryGo('ResultsVerified', { result, receipt });
   }
@@ -488,7 +569,76 @@ export class ShellApp {
   /** The machine reaches ResultsUnranked only through SubmissionRetry (spec diagram). */
   private unranked(result: LocalRunResult, reason: UnrankedReason, message: string, attempt: number, error?: ApiRequestError): void {
     const cause = error ?? new ApiRequestError('api', message);
+    if (result.session.run) removePending(result.session.run.runId);
     if (this.machine.screen === 'Submitting') this.machine.tryGo('SubmissionRetry', { result, error: cause, attempt, autoRetryAtMs: null });
     this.later(() => this.machine.tryGo('ResultsUnranked', { result, reason, message }));
+  }
+
+  // ---------------------------------------------------------------- recovery after a reload
+
+  private setNotice(tone: 'pending' | 'verified' | 'unranked' | 'retry', text: string, action?: { label: string; run(): void }): void {
+    this.notice.hidden = false;
+    this.notice.dataset.tone = tone;
+    const iconName = tone === 'verified' ? 'check' : tone === 'unranked' ? 'alert' : tone === 'retry' ? 'refresh' : 'clock';
+    this.notice.replaceChildren(
+      icon(iconName),
+      h('span', { class: 'launch-notice-text', text }),
+      ...(action ? [h('button', { class: 'btn btn-quiet', onClick: () => action.run() }, h('span', { text: action.label }))] : [])
+    );
+  }
+
+  /**
+   * Resubmits ranked transcripts saved on this device (BACKEND "Ranked
+   * session lifecycle" 8). The server answers an already accepted run with
+   * its stored receipt and a settled one with its stored error, so the
+   * same exact samples are always safe to send again.
+   */
+  private async recover(boot: BootstrapResponse): Promise<void> {
+    if (this.recovering) return;
+    const pending = loadPending();
+    const active = boot.player.activeRun;
+    if (pending.length === 0) {
+      if (active && active.state === 'ISSUED' && (parseIso(active.finishAt) ?? 0) > this.clock.now()) {
+        this.setNotice('pending', 'A ranked round you started elsewhere is still running. You can start another once it closes.');
+      }
+      return;
+    }
+    this.recovering = true;
+    try {
+      for (const run of pending) await this.recoverOne(run);
+    } finally {
+      this.recovering = false;
+    }
+  }
+
+  private async recoverOne(run: PendingRun, attempt = 1): Promise<void> {
+    const deadline = pendingDeadline(run);
+    this.setNotice('pending', `Sending your saved ranked run from ${formatDay(run.dayKey)}…`);
+    try {
+      const receipt = await this.api.submitRun(
+        { runId: run.runId, contentHash: run.contentHash, rulesVersion: run.rulesVersion, frames: pendingFrames(run) },
+        { attempts: 4, deadline: this.clock.localAt(deadline) }
+      );
+      removePending(run.runId);
+      if (this.boot && run.dayKey === this.boot.challenge?.manifest.dayKey) {
+        this.boot = { ...this.boot, player: { ...this.boot.player, best: receipt.personalBest } };
+      }
+      this.setNotice('verified', `Your saved ranked run was verified: ${receipt.score} ${receipt.score === 1 ? 'log' : 'logs'} banked.`, {
+        label: 'See rankings',
+        run: () => this.machine.tryGo('Leaderboard', { from: 'launch' }),
+      });
+    } catch (error) {
+      const outcome = submissionOutcome(error, this.clock.now(), deadline);
+      if (outcome.kind === 'unranked') {
+        removePending(run.runId);
+        this.setNotice('unranked', `Your saved ranked run wasn’t ranked: ${outcome.message}`);
+        return;
+      }
+      this.setNotice('retry', 'Your saved ranked run couldn’t be sent yet. It stays on this device and will be tried again.');
+      if (attempt < 4) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3_000 * attempt));
+        await this.recoverOne(run, attempt + 1);
+      }
+    }
   }
 }

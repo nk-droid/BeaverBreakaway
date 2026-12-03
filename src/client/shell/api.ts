@@ -5,7 +5,7 @@ import {
   type ApiError,
   type ArchiveResponse,
   type BootstrapResponse,
-  type CompetitionStatus,
+  type ArchiveChallengeResponse,
   type ErrorCode,
   type LeaderboardResponse,
   type ProfileDeleteRequest,
@@ -15,21 +15,7 @@ import {
   type RunSubmission,
   type VerifiedReceipt,
 } from '../../shared/contracts/api.ts';
-import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import type { DayKey } from '../../shared/contracts/time.ts';
-
-/**
- * GET /api/archive/:dayKey, approved as contract C5 and landing on main
- * from the server lane. Mirrors that shape until the contract import is
- * available here; callers treat a missing route like an unavailable day.
- */
-export type ArchiveChallenge = {
-  dayKey: DayKey;
-  challengeId: string;
-  postId: string | null;
-  manifest: DailyManifest;
-  competition: CompetitionStatus;
-};
 
 /**
  * Typed client for every player endpoint (BACKEND "Endpoint inventory"),
@@ -318,9 +304,9 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
       );
     },
 
-    /** GET /api/archive/:dayKey: one archived day's own frozen challenge, for practice only (C5). */
+    /** GET /api/archive/:dayKey: one archived day's own frozen challenge, for practice only (C5, D-032). */
     archiveChallenge: (dayKey: DayKey, call?: CallOptions) =>
-      request<ArchiveChallenge>(
+      request<ArchiveChallengeResponse>(
         { method: 'GET', path: `/archive/${encodeURIComponent(dayKey)}`, idempotent: true, expect: ['manifest', 'competition'] },
         call
       ),

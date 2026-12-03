@@ -21,6 +21,8 @@ export type ErrorInfo = {
   signIn: boolean;
   /** Offer practice instead (a playable challenge is loaded). */
   practice: boolean;
+  /** Another day's challenge the player can practice instead (bootstrap.practiceAlternative). */
+  alternative: { dayKey: string; title: string } | null;
 };
 
 const info = (kind: ErrorKind, title: string, message: string, extra: Partial<ErrorInfo> = {}): ErrorInfo => ({
@@ -30,6 +32,7 @@ const info = (kind: ErrorKind, title: string, message: string, extra: Partial<Er
   retry: true,
   signIn: false,
   practice: false,
+  alternative: null,
   ...extra,
 });
 
@@ -48,13 +51,9 @@ export const describeBootError = (error: unknown): ErrorInfo => {
 };
 
 export const describeUnavailable = (boot: BootstrapResponse): ErrorInfo =>
-  info(
-    'unavailable',
-    'This challenge can’t be played',
-    `${boot.unavailable?.message ?? 'The map for this post is unavailable.'}${
-      boot.practiceAlternative ? ` Today’s river, “${boot.practiceAlternative.title}”, is open on its own post.` : ''
-    }`
-  );
+  info('unavailable', 'This challenge can’t be played', boot.unavailable?.message ?? 'The map for this post is unavailable.', {
+    alternative: boot.practiceAlternative ? { dayKey: boot.practiceAlternative.dayKey, title: boot.practiceAlternative.title } : null,
+  });
 
 export const describeAssetError = (): ErrorInfo =>
   info('assets', 'The game didn’t load', 'Some game files failed to download. Try again; nothing was ranked.');

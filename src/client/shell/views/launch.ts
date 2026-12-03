@@ -16,7 +16,7 @@ export type LaunchActions = {
 };
 
 /** The expanded launch screen: today's map, status, standing and the way in. */
-export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions): View => {
+export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions, notice?: HTMLElement): View => {
   const challenge = boot.challenge;
   const manifest = challenge?.manifest ?? null;
   const ranked = rankedAvailability(boot).ranked;
@@ -54,6 +54,7 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
         h('span', { text: challenge ? `Daily #${challenge.competition.dailyNumber} · ${formatDay(challenge.manifest.dayKey)}` : 'Daily challenge' })
       ),
       h('h1', { id: 'launch-title', text: manifest?.title ?? 'No river today' }),
+      notice ?? null,
       h('p', { class: 'twist', text: manifest?.description ?? '' }),
       h('div', { class: 'status', data: { tone: line.tone } }, modeBadge(line.mode), h('span', { class: 'status-text', role: 'status', text: line.detail })),
       standingBits.length > 0 ? h('p', { class: 'standing' }, icon('trophy'), h('span', { text: standingBits.join(' · ') })) : null,

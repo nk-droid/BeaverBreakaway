@@ -9,7 +9,9 @@ import type { SettingsStore } from './settings.ts';
  */
 export type TopBar = { el: HTMLElement; destroy(): void };
 
-export const createTopBar = (settings: SettingsStore, options: { onHelp: () => void; canHelp: () => boolean }): TopBar => {
+export type TopBarOptions = { onHelp: () => void; canHelp: () => boolean; onPrivacy: () => void };
+
+export const createTopBar = (settings: SettingsStore, options: TopBarOptions): TopBar => {
   const sound = soundToggle(settings);
   const dialog = settingsDialog(settings, options);
   const open = h(
@@ -34,10 +36,7 @@ export const createTopBar = (settings: SettingsStore, options: { onHelp: () => v
   };
 };
 
-const settingsDialog = (
-  settings: SettingsStore,
-  options: { onHelp: () => void; canHelp: () => boolean }
-): { el: HTMLDialogElement; open(): void; destroy(): void } => {
+const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: HTMLDialogElement; open(): void; destroy(): void } => {
   const sound = soundToggle(settings);
   const motionChoices: [string, boolean | null, string][] = [
     ['system', null, 'Match my device'],
@@ -63,6 +62,18 @@ const settingsDialog = (
     icon('help'),
     h('span', { text: 'How to play' })
   );
+  const privacy = h(
+    'button',
+    {
+      class: 'btn',
+      onClick: () => {
+        el.close();
+        options.onPrivacy();
+      },
+    },
+    icon('lock'),
+    h('span', { text: 'Privacy and your data' })
+  );
   const done = h('button', { class: 'btn btn-primary', onClick: () => el.close() }, icon('check'), h('span', { text: 'Done' }));
   const el = h(
     'dialog',
@@ -76,7 +87,7 @@ const settingsDialog = (
       ...radios.map((r) => r.label)
     ),
     h('p', { class: 'setting-note', text: 'Sound starts only after you press a button, and the game never needs it.' }),
-    h('div', { class: 'settings-actions' }, help, done)
+    h('div', { class: 'settings-actions' }, privacy, help, done)
   );
   const sync = (): void => {
     const current = settings.get().reducedMotion;

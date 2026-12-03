@@ -1,4 +1,4 @@
-import { context, getWebViewMode, requestExpandedMode, showLoginPrompt } from '@devvit/web/client';
+import { context, getWebViewMode, navigateToPost, requestExpandedMode, showLoginPrompt, showShareSheet } from '@devvit/web/client';
 import { parsePostData, type DailyPostData } from '../../shared/contracts/manifest.ts';
 
 /**
@@ -29,6 +29,45 @@ export const openExpanded = (event: MouseEvent, entry: 'game' = 'game'): void =>
     requestExpandedMode(event, entry);
   } catch {
     window.location.href = 'game.html';
+  }
+};
+
+/** The current post's ID (for share links), display only. */
+export const currentPostId = (): string | null => attempt(() => context?.postId ?? null, null);
+
+/** Opens a post (an archived day's own daily post). */
+export const openPost = (postId: string): boolean =>
+  attempt(() => {
+    navigateToPost(postId as `t3_${string}`);
+    return true;
+  }, false);
+
+/** Reddit's native share sheet; call only from a click handler. */
+export const shareSheet = async (title: string, text: string): Promise<boolean> => {
+  try {
+    await showShareSheet({ title, text });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Copies text, falling back to a hidden textarea when the clipboard API is blocked in the frame. */
+export const copyText = async (text: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.append(area);
+    area.select();
+    const copied = attempt(() => document.execCommand('copy'), false);
+    area.remove();
+    return copied;
   }
 };
 

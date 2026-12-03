@@ -65,3 +65,8 @@ export const iconButton = (
 export const setText = (el: Element | null | undefined, text: string): void => {
   if (el && el.textContent !== text) el.textContent = text;
 };
+
+/** replaceChildren that skips empty slots (null, undefined, false). */
+export const fill = (el: Element, ...children: Child[]): void => {
+  el.replaceChildren(...children.filter((c): c is Node | string => c !== null && c !== undefined && c !== false));
+};
