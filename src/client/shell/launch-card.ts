@@ -1,5 +1,5 @@
 import type { BootstrapResponse } from '../../shared/contracts/api.ts';
-import { parseIso } from '../../shared/contracts/time.ts';
+import { DAY_MS, dayKeyOf, dayStartMs, parseIso } from '../../shared/contracts/time.ts';
 import { createApiClient, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
 import { h, icon, setText } from './dom.ts';
@@ -27,7 +27,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
 
   const dayText = h('span', { text: reference ? formatDay(reference.dayKey) : 'Daily challenge' });
   const title = h('h1', { id: 'bb-title', class: 'card-title', text: 'Today’s river' });
-  const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'Map preview loading' });
+  const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'Map preview loading', hidden: true });
   const previewWrap = h('div', { class: 'preview-wrap' }, canvas);
   const twist = h('p', { class: 'twist', text: 'Haul logs home before the minute runs out.' });
   const badge = h('span', { class: 'mode-badge', data: { mode: 'practice' } }, icon('leaf'), h('span', { text: 'Practice' }));
@@ -94,6 +94,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     if (size < 48 || size === drawnSize) return;
     drawnSize = size;
     drawMapPreview(canvas, manifest, size, { showCosts: size >= 120 });
+    canvas.hidden = false;
   };
   const observer = new ResizeObserver(() => {
     if (frame === 0) frame = requestAnimationFrame(redraw);
@@ -124,7 +125,8 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     setText(playText, playLabel(boot));
   };
 
-  let nextDayMs: number | null = null;
+  // Until the server answers, count down to the next UTC midnight on the device clock.
+  let nextDayMs: number | null = dayStartMs(dayKeyOf(clock.now())) + DAY_MS;
   let refetched = false;
   const tick = (): void => {
     if (nextDayMs === null) return;
@@ -136,6 +138,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     }
   };
   const timer = window.setInterval(tick, 1000);
+  tick();
 
   const load = async (): Promise<void> => {
     const sentAt = performance.now();
@@ -146,6 +149,9 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
       badge.replaceChildren(icon('alert'), h('span', { text: 'Offline' }));
       badge.dataset.mode = 'practice';
       setText(statusText, 'Couldn’t reach the river. Tap Play to try again.');
+      if (canvas.hidden) {
+        previewWrap.replaceChildren(h('img', { class: 'preview-fallback', attrs: { src: '/assets/help/bank.svg', alt: '' } }));
+      }
       return;
     }
     clock.sync(boot.serverNow, sentAt, performance.now());
