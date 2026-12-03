@@ -6,7 +6,19 @@ import { DAY_MS, addDays, dayWindow } from '../../src/shared/contracts/time.ts';
 import { ARCHIVE_DAYS } from '../../src/server/services/archive.ts';
 import { excludePlayer } from '../../src/server/services/ranking.ts';
 import { UNAVAILABLE_MESSAGES } from '../../src/server/services/session.ts';
-import { TODAY, YESTERDAY, call, manifestFor, playRun, seedDay, visit, world, type Seeded, type World } from './ranking-support.ts';
+import {
+  TODAY,
+  YESTERDAY,
+  call,
+  framesOf,
+  manifestFor,
+  playRun,
+  seedDay,
+  visit,
+  world,
+  type Seeded,
+  type World,
+} from './ranking-support.ts';
 
 const archive = async (w: World): Promise<ArchiveResponse> => {
   const res = await call<ArchiveResponse>(w.app, 'GET', '/api/archive');
@@ -152,6 +164,25 @@ describe('GET /api/archive', () => {
     await excludePlayer(w.p, TODAY, 't2_bob', 'review', 't2_mod');
     visit(w.p, w.today, 't2_bob');
     assert.equal(byDay(await archive(w)).get(TODAY)?.myBest, null);
+  });
+
+  it('never promotes an unverified score into ranked results (R14, server side)', async () => {
+    const w = await world();
+    visit(w.p, w.today, 't2_guest');
+    // A practice transcript played before signing in has no server-issued run.
+    const practice = await call<{ code: string }>(
+      w.app,
+      'POST',
+      '/api/runs/submit',
+      JSON.stringify({ runId: 'local-practice-0001', contentHash: w.today.manifest.contentHash, rulesVersion: 'bb-rules-1', frames: framesOf('bridge') })
+    );
+    assert.deepEqual([practice.status, practice.body.code], [404, 'RUN_NOT_FOUND']);
+    const claimed = await call<{ code: string }>(w.app, 'POST', '/api/runs/submit', JSON.stringify({ score: 15, dayKey: TODAY }));
+    assert.equal(claimed.body.code, 'INPUT_INVALID');
+    assert.equal(byDay(await archive(w)).get(TODAY)?.myBest, null);
+    const boot = await call<BootstrapResponse>(w.app, 'GET', '/api/bootstrap');
+    assert.deepEqual([boot.body.player.best, boot.body.player.streak], [null, { current: 0, longest: 0 }]);
+    assert.equal(await w.p.redis.zCard(Keys.leaderboard(TODAY)), 0);
   });
 
   it('gives a post only when the publication is published and the post is canonical and live', async () => {
