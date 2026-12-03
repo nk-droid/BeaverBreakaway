@@ -14,6 +14,8 @@
     "test:browser": "npm run build && node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"tests/browser/**/*.test.ts\"",
     "validate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/validate-challenge.ts",
     "simulate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/simulate-routes.ts",
+    "prepare:dailies": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/prepare-daily-batch.ts",
+    "estimate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/content-estimate.ts",
     "preview": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/preview-challenge.ts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:property && npm run validate:content && npm run build",
     "upload": "npm run check && devvit upload",
