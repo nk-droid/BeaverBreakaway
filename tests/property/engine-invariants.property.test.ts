@@ -2,7 +2,7 @@
  * G15: random valid control sequences, on the m0 fixture and on random maps
  * (obstacles, log stacks, bridges, starts on anchors), keep every GAMEPLAY
  * invariant after every tick, and replaying the same input twice gives the
- * same final state hash. Also: buildTarget predicts what a press does, and
+ * same final state hash. Also: buildTarget names the bridge a press targets, and
  * replayRun answers junk transcripts with INPUT_INVALID instead of throwing.
  */
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import {
   replayRun,
   stepGame,
 } from '../../src/shared/game/index.ts';
-import { IDLE, SAMPLES, SIDE, TICKS, TILE, cell, center, loadM0, makeManifest } from '../fixtures/replays/support.ts';
+import { IDLE, SAMPLES, SIDE, TICKS, TILE, cell, center, loadM0, makeManifest, ofType } from '../fixtures/replays/support.ts';
 
 const SPAN = SIDE * TILE;
 
@@ -214,7 +214,7 @@ describe('G15 random valid control sequences', () => {
 });
 
 describe('buildTarget predicts a build press', () => {
-  it('names the bridge a press would start or fail on, and its affordability, at every sample', () => {
+  it('names the bridge a press without moving would target, at every sample', () => {
     const seen = tally();
     fc.assert(
       fc.property(mapArb, framesArb, (manifest, frames) => {
@@ -227,12 +227,18 @@ describe('buildTarget predicts a build press', () => {
             const target = buildTarget(game);
             const events = stepGame(cloneGame(game), { sample: tick / 3, direction: IDLE, build: true });
             const outcome = events.find((event) => event.type === 'buildStart' || event.type === 'buildFail');
+            // Step 4 runs before the press: logs still in reach (say, left over
+            // after a full train was banked last tick) join the train first.
+            const picked = ofType(events, 'pickup').length;
+            const carried = game.state.carried.length + picked;
+            if (picked > 0) count(seen, 'pickedBeforePress');
             if (target === null) {
               count(seen, 'moveCloser');
               assert.deepEqual(outcome, { type: 'buildFail', tick, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 });
-            } else if (target.affordable) {
+            } else if (carried >= target.cost) {
               count(seen, 'start');
               assert.deepEqual(outcome, { type: 'buildStart', tick, bridgeId: target.bridgeId, cost: target.cost });
+              if (picked === 0) assert.equal(target.affordable, true);
             } else {
               count(seen, 'needLogs');
               assert.deepEqual(outcome, {
@@ -240,8 +246,9 @@ describe('buildTarget predicts a build press', () => {
                 tick,
                 reason: 'NEED_LOGS',
                 bridgeId: target.bridgeId,
-                need: target.cost - game.state.carried.length,
+                need: target.cost - carried,
               });
+              assert.equal(target.affordable, false);
             }
           }
           stepGame(game, tick % 3 === 0 ? frames[tick / 3]! : null);

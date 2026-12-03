@@ -228,8 +228,9 @@ export const stepGame = (game: Game, sample: InputSample | null): GameEvent[] =>
     if (!isDirection(sample.direction, rules) || typeof sample.build !== 'boolean') {
       throw new Error(`stepGame: input sample ${index} is invalid`);
     }
-    state.direction = sample.direction;
-    if (sample.direction !== rules.idleDirection) state.facing = sample.direction;
+    const direction = sample.direction | 0; // validated 0..256; folds -0 into 0
+    state.direction = direction;
+    if (direction !== rules.idleDirection) state.facing = direction;
     buildPressed = sample.build;
   }
 
@@ -238,7 +239,9 @@ export const stepGame = (game: Game, sample: InputSample | null): GameEvent[] =>
   else move(game);
 
   collect(game, tick, events); // step 4
-  if (buildPressed && state.construction === null) build(game, tick, events); // step 5
+  // Step 5 sees construction as step 2 left it: a press on the tick a bridge
+  // completes is a new request; presses earlier in the lock are ignored.
+  if (buildPressed && state.construction === null) build(game, tick, events);
   deposit(game, tick, events); // step 6
 
   // Step 7.
@@ -337,6 +340,9 @@ export const cloneGame = (game: Game): Game => {
  * The bridge a build press would target right now, for the HUD's cost and
  * placement preview. Same selection rule as step 5; null when there is no
  * eligible bridge or a press would be ignored (constructing or finished).
+ * It reads the current state: a press is resolved on the next sample tick
+ * after that tick's movement and collection (steps 3-4), so `affordable`
+ * can change if logs still in reach join the train on that tick first.
  */
 export const buildTarget = (game: Game): BuildTarget | null => {
   if (game.state.finished || game.state.construction !== null) return null;

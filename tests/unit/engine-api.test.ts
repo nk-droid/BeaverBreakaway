@@ -113,6 +113,13 @@ describe('stepGame sample contract', () => {
     }
   });
 
+  it('stores a -0 direction as plain 0', () => {
+    const g = game();
+    stepGame(g, { sample: 0, direction: -0, build: false });
+    assert.ok(Object.is(g.state.direction, 0) && Object.is(g.state.facing, 0));
+    assert.equal(g.state.playerX, 5632 + 128);
+  });
+
   it('ignores a sample passed on a tick that is not a sample tick', () => {
     const g = game();
     stepGame(g, { sample: 0, direction: Compass.E, build: false });
