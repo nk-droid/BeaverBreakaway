@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
+import { ApiRequestError } from '../../src/client/shell/api.ts';
 import { ServerClock } from '../../src/client/shell/clock.ts';
+import {
+  describeAssetError,
+  describeBootError,
+  describeStartError,
+  describeUnavailable,
+  submissionOutcome,
+} from '../../src/client/shell/errors.ts';
 import { formatDay, formatDuration, playLabel, rankedAvailability, statusLine } from '../../src/client/shell/format.ts';
 import { parseSettings } from '../../src/client/shell/settings.ts';
 import { takeRoute, writeRoute } from '../../src/client/shell/storage.ts';
-import type { BootstrapResponse } from '../../src/shared/contracts/api.ts';
+import { ERROR_STATUS, type BootstrapResponse, type ErrorCode } from '../../src/shared/contracts/api.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import type { CompetitionState } from '../../src/shared/contracts/time.ts';
 
@@ -171,5 +179,42 @@ describe('device settings and routes', () => {
       if (original) Object.defineProperty(globalThis, 'localStorage', original);
       else delete (globalThis as { localStorage?: unknown }).localStorage;
     }
+  });
+});
+
+describe('error states', () => {
+  const apiError = (code: ErrorCode, retryable: boolean): ApiRequestError =>
+    new ApiRequestError('api', `${code}!`, ERROR_STATUS[code], { code, message: `${code}!`, retryable });
+
+  it('gives boot, unavailable, asset and start failures distinct kinds', () => {
+    assert.equal(describeBootError(new ApiRequestError('network', 'x')).kind, 'bootstrap');
+    assert.equal(describeBootError(apiError('CHALLENGE_UNAVAILABLE', false)).kind, 'unavailable');
+    assert.equal(describeUnavailable(boot({ challenge: false })).kind, 'unavailable');
+    assert.equal(describeAssetError().kind, 'assets');
+    const auth = describeStartError(apiError('AUTH_REQUIRED', false));
+    assert.deepEqual([auth.kind, auth.signIn, auth.practice, auth.retry], ['auth', true, true, false]);
+    assert.equal(describeStartError(apiError('DAILY_CLOSED', false)).kind, 'closed');
+    assert.equal(describeStartError(apiError('RATE_LIMITED', true)).kind, 'busy');
+    assert.equal(describeStartError(apiError('RUN_ACTIVE', false)).kind, 'session');
+    assert.equal(describeStartError(new ApiRequestError('timeout', 'slow')).practice, true);
+    const kinds = new Set(
+      [describeBootError(new Error('x')), describeUnavailable(boot({ challenge: false })), describeAssetError(), describeStartError(apiError('AUTH_REQUIRED', false))].map(
+        (e) => e.kind
+      )
+    );
+    assert.equal(kinds.size, 4);
+  });
+
+  it('keeps retrying a submission only while it can still be ranked', () => {
+    const deadline = 10_000;
+    assert.deepEqual(submissionOutcome(new ApiRequestError('network', 'x'), 5_000, deadline), { kind: 'retry' });
+    assert.deepEqual(submissionOutcome(apiError('VERIFICATION_BUSY', true), 5_000, deadline), { kind: 'retry' });
+    assert.equal(submissionOutcome(new ApiRequestError('network', 'x'), 10_001, deadline).kind, 'unranked');
+    const expired = submissionOutcome(apiError('RUN_EXPIRED', false), 5_000, deadline);
+    assert.deepEqual(expired, { kind: 'unranked', reason: 'expired', message: 'RUN_EXPIRED!' });
+    const rejected = submissionOutcome(apiError('INPUT_INVALID', false), 5_000, deadline);
+    assert.equal(rejected.kind === 'unranked' && rejected.reason, 'rejected');
+    const conflict = submissionOutcome(apiError('SUBMISSION_CONFLICT', false), 5_000, deadline);
+    assert.equal(conflict.kind === 'unranked' && conflict.reason, 'rejected');
   });
 });
