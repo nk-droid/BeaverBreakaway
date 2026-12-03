@@ -1,5 +1,5 @@
-/** Frozen shared contracts, contract version C4. See docs/DECISIONS.md before changing. */
-export const CONTRACT_VERSION = 'C4' as const;
+/** Frozen shared contracts, contract version C5. See docs/DECISIONS.md before changing. */
+export const CONTRACT_VERSION = 'C5' as const;
 
 export * from './api.ts';
 export * from './canonical.ts';

@@ -292,6 +292,19 @@ export type ArchiveEntry = {
 
 export type ArchiveResponse = { entries: ArchiveEntry[]; generatedAt: string };
 
+/**
+ * GET /api/archive/:dayKey (D-032): one archived day's frozen challenge for
+ * in-app preview and practice. Read-only; it never issues a ranked run.
+ */
+export type ArchiveChallengeResponse = {
+  dayKey: DayKey;
+  challengeId: string;
+  /** The day's canonical published post, if any. */
+  postId: string | null;
+  manifest: DailyManifest;
+  competition: CompetitionStatus;
+};
+
 export type ProfileDeleteRequest = { confirm: 'DELETE' };
 export type ProfileDeleteResponse = { deleted: true; pendingCleanup: boolean };
 
