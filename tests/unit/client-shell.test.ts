@@ -96,6 +96,9 @@ describe('shell formatting', () => {
     assert.equal(open.mode, 'ranked');
     assert.match(open.detail, /^1 player today/);
     assert.match(statusLine(boot({ participants: 0 }), NOW).detail, /No one has banked yet/);
+    const withBest = boot({ best: 18, participants: 9 });
+    withBest.player.rank = 2;
+    assert.equal(statusLine(withBest, NOW).detail, 'Your best: 18 logs · rank 2 of 9.', 'shared rank and count, never a percentile');
     const guest = statusLine(boot({ signedIn: false }), NOW);
     assert.equal(guest.mode, 'practice');
     assert.equal(statusLine(boot({ state: 'GRACE' }), NOW).tone, 'closing');

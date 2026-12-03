@@ -81,7 +81,12 @@ export const statusLine = (boot: BootstrapResponse, nowMs: number): StatusLine =
     case 'OPEN': {
       const late = competition.lateStart ? ' Started late today.' : '';
       if (availability.ranked) {
-        return { mode: 'ranked', headline: 'Ranked · Open', detail: `${participantsText(competition)}.${late}`, tone: 'open' };
+        const { best, rank } = boot.player;
+        const standing =
+          best !== null
+            ? `Your best: ${plural(best, 'log')}${rank !== null && competition.participants > 0 ? ` · rank ${rank} of ${competition.participants}` : ''}.`
+            : `${participantsText(competition)}.`;
+        return { mode: 'ranked', headline: 'Ranked · Open', detail: `${standing}${late}`, tone: 'open' };
       }
       // Signed-out players get the participant count; the card offers sign-in as a button.
       const why =
