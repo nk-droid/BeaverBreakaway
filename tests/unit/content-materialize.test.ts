@@ -6,6 +6,7 @@ import {
   GENERATOR_VERSION,
   LOG_JITTER,
   challengeIdFor,
+  formatManifest,
   materialize,
   parseTemplate,
   type ChallengeTemplate,
@@ -155,5 +156,18 @@ describe('D01 one challenge, identical everywhere', () => {
       assert.deepEqual(second.value[key], first.value[key], key);
     }
     assert.equal(computeContentHash(second.value), first.value.contentHash);
+  });
+});
+
+describe('manifest formatting', () => {
+  it('is cosmetic: the formatted text parses back to the same manifest and hash', () => {
+    for (const id of ['mill-creek', 'stepping-stones']) {
+      const manifest = materialize(template(id), { dayKey: '2026-12-11', dailyNumber: 7 });
+      const text = formatManifest(manifest);
+      const back = JSON.parse(text) as DailyManifest;
+      assert.deepEqual(back, manifest);
+      assert.equal(computeContentHash(back), manifest.contentHash);
+      assert.ok(text.includes(`\n      ${manifest.world.tiles.slice(0, 24).join(', ')},\n`), 'one map row per line');
+    }
   });
 });
