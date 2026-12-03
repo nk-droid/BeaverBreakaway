@@ -28,26 +28,22 @@ Record of what the real platform was observed to do. Targets and assumptions are
 
 ## Live platform results
 
-**Status: blocked on app registration.** `npx devvit playtest` built the app and stopped with:
+**Playtest run by the operator on 2026-12-03** with `npx devvit playtest` in `r/beaver_breakaway_dev` (app `beaver-breakaway`, versions 0.0.1 to 0.0.1.4). Results are from `devvit logs beaver_breakaway_dev`, probe lines `[bb-probe]`, all 12/12 checks passing.
 
-```
-Error: Your app doesn't exist yet - you'll need to run 'npx devvit init' before you can playtest your app.
-```
+| # | Smoke test | Observed result |
+| --- | --- | --- |
+| 1 | App upload and a real custom post | **Pass.** `submitCustomPost` created `t3_1yc1bnj` in 763 ms; `getPostById` + `getPostData()` returned the exact post data. |
+| 2 | Inline launch and expanded view on desktop | **Pass (desktop web).** The operator opened the probe post inline and expanded (screenshots, 2026-12-04 IST). Mobile client: **pending**. |
+| 3 | Authenticated bootstrap | **Pass.** The trusted context gave the user ID, username and subreddit; bootstrap answered and correctly refused the probe post as "no daily challenge". Logged-out: **pending**. |
+| 4 | Redis | **Pass.** `set` NX on an existing key replies `""` (adapter maps it to false); `mGet` gives `null` for missing; `incrBy 0` gives `0`; `hIncrBy` and sorted sets behave as Redis, including `zScore` 0 and `by: 'score'` ranges. Transaction commit replies `[5, 1]`. **Transaction conflict:** `exec()` **throws** `2 UNKNOWN: redis: transaction failed` and nothing is applied. D-014 is now confirmed, and the adapter matches exactly this message (`isConflictError`). `expireTime` returns **remaining seconds** (3599), not an absolute time; the app never relies on it. |
+| 5 | Scheduler | **Pass.** One-off `runJob` fired within 60 ms of `runAt`. A runtime cron `25 18 * * *` fired at **18:25:34 UTC**, so cron is interpreted in **UTC**. The declared `*/5` watchdog fires every 5 minutes. (Two cron probes fired because two installs each scheduled one; the probe now cancels the previous one.) |
+| 6 | Moderator authorization | **Pass (permitted user).** `getModerators` listed 3 moderators and `isModerator(installer)` was true. Non-moderator: **pending**. |
+| 7 | Full start, finish, verify, rank, share, retry flow | **Pending**: needs a daily post (see below). |
+| 8 | Daily rollover through the actual services | **Pending**. |
 
-In CLI 0.15.6, `devvit init` registers a new app through the developer website and returns a one-time code (`devvit init <code>`). That needs the operator's browser session; the coordinator did not perform it.
+**Finding:** `getNewPosts` filtered to the app author did **not** list the post created a moment earlier (`listedByAppAuthor: false`). Reconciliation therefore cannot rely on immediate listing visibility. It already treats "not listed" as uncertain (P08) and never recreates the post blindly. Moderators can adopt a post by ID, which uses `getPostById`.
 
-When the app is registered and `npm run dev` (playtest) runs, the install trigger runs the probe automatically in `r/beaver_breakaway_dev` and logs every result with the prefix `[bb-probe]`. The probe creates one test post, records Redis and transaction behaviour, and schedules a one-off job (+60 s) and a runtime cron aimed at a specific UTC minute (+3 min). The moderator menu item **Beaver Breakaway: Platform check** re-runs it and shows the report.
-
-| # | Smoke test (ACCEPTANCE "Real platform smoke tests") | How it is checked | Result |
-| --- | --- | --- | --- |
-| 1 | App upload and a real playable custom post | probe `reddit.submitCustomPost`, post opens | pending |
-| 2 | Inline launch and expanded view on desktop and a mobile client | operator opens the probe post (inline card → "Open the expanded view") | pending |
-| 3 | Authenticated and logged-out bootstrap | `/api/spike/whoami` shown on both views, signed in and in a logged-out browser | pending |
-| 4 | Redis reads, writes, transactions (commit and conflict), TTLs, sorted sets | probe `redis.*` checks | pending |
-| 5 | Accelerated schedule, then production schedule | probe one-off and UTC-minute cron firings; declared `watchdog` every 5 min | pending |
-| 6 | Moderator authorization, permitted and non-permitted user | menu item as moderator; `whoami.isModerator` for a non-moderator | pending |
-| 7 | Full start, finish, verify, rank, share, retry flow | after M2 | pending |
-| 8 | Daily rollover through the actual services | after M3 | pending |
+**Finding:** the playtest CLI rewrites `devvit.json` and `package.json` when it starts, from the copy it read. An edit landing in that window was lost, and the moderator tools menu item was restored by hand.
 
 ## Live checks raised during implementation
 

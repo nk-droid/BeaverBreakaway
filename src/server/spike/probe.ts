@@ -181,6 +181,9 @@ export const runPlatformProbe = async (deps: Deps, reason: string, createPost: b
     const once = await scheduler.runJob({ name: 'platform-probe-tick', runAt: at, data: { kind: 'once', expectedAt: at.toISOString() } });
     // Aim a cron at a specific UTC minute ~3 minutes ahead. If the platform
     // reads cron in UTC it fires at that UTC minute; any other zone misses it.
+    // Cancel the previous run's cron so repeated installs never stack probes.
+    const previous = await redis.get(Keys.probe() + ':cronJob');
+    if (previous) await scheduler.cancelJob(previous).catch(() => undefined);
     const target = new Date(Date.now() + 180_000);
     const cron = `${target.getUTCMinutes()} ${target.getUTCHours()} * * *`;
     const cronJob = await scheduler.runJob({ name: 'platform-probe-tick', cron, data: { kind: 'cron', cron, expectedUtc: target.toISOString().slice(11, 16) } });

@@ -36,7 +36,13 @@ export const classifyExec = (
   if (Array.isArray(result) && queued > 0 && result.length === 0) return 'conflict';
   return 'committed';
 };
-const CONFLICT_ERROR = /watch|transaction|aborted|exec|nil/i;
+/**
+ * Observed on Reddit (2026-12-03 playtest): a WATCH conflict makes exec()
+ * throw "2 UNKNOWN: redis: transaction failed". Only that is a conflict;
+ * any other error propagates so callers never mistake an outage for a race.
+ */
+export const isConflictError = (error: unknown): boolean =>
+  error instanceof Error && /redis: transaction failed/i.test(error.message);
 
 export const devvitRedis: RedisPort = {
   get: async (key) => orUndefined(await redis.get(key)),
@@ -113,7 +119,7 @@ export const devvitRedis: RedisPort = {
         try {
           return classifyExec(await tx.exec(), queued);
         } catch (error) {
-          if (error instanceof Error && CONFLICT_ERROR.test(error.message)) return 'conflict';
+          if (isConflictError(error)) return 'conflict';
           throw error;
         }
       },
