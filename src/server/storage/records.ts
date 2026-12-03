@@ -1,7 +1,15 @@
 import { RUN_ID_PATTERN, isApiError, type RunState, type VerifiedReceipt } from '../../shared/contracts/api.ts';
 import { HASH_PATTERN, ID_PATTERN } from '../../shared/contracts/manifest.ts';
 import { isRulesVersion } from '../../shared/contracts/rules.ts';
-import type { ChallengeRecord, PostRecord, RunRecord, Settings } from '../../shared/contracts/storage.ts';
+import type {
+  BestRecord,
+  ChallengeRecord,
+  ExclusionRecord,
+  PostRecord,
+  ProfileRecord,
+  RunRecord,
+  Settings,
+} from '../../shared/contracts/storage.ts';
 import { isDayKey, parseIso } from '../../shared/contracts/time.ts';
 
 /**
@@ -95,3 +103,35 @@ export const isRunRecord = (value: unknown): value is RunRecord =>
   isIntOrNull(value.leaseExpiresAt) &&
   (value.receipt === null || isVerifiedReceipt(value.receipt)) &&
   (value.error === null || isApiError(value.error));
+
+export const isBestRecord = (value: unknown): value is BestRecord =>
+  isObj(value) &&
+  isText(value.userId) &&
+  isDayKey(value.dayKey) &&
+  isInt(value.score) &&
+  value.score >= 0 &&
+  typeof value.runId === 'string' &&
+  RUN_ID_PATTERN.test(value.runId) &&
+  isInt(value.acceptedAt) &&
+  isInt(value.bestHaul) &&
+  isInt(value.bridgesBuilt) &&
+  typeof value.excluded === 'boolean';
+
+export const isExclusionRecord = (value: unknown): value is ExclusionRecord =>
+  isObj(value) &&
+  typeof value.reason === 'string' &&
+  typeof value.by === 'string' &&
+  isInt(value.at) &&
+  isIntOrNull(value.restoredAt);
+
+export const isProfileRecord = (value: unknown): value is ProfileRecord =>
+  isObj(value) &&
+  isText(value.userId) &&
+  Array.isArray(value.days) &&
+  value.days.every((day) => isDayKey(day)) &&
+  isInt(value.longestStreak) &&
+  value.longestStreak >= 0 &&
+  isObj(value.preferences) &&
+  typeof value.preferences.sound === 'boolean' &&
+  (value.preferences.reducedMotion === null || typeof value.preferences.reducedMotion === 'boolean') &&
+  isInt(value.lastActiveAt);
