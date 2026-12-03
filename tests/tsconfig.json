@@ -2,16 +2,33 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "exactOptionalPropertyTypes": false,
-    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ES2023"
+    ],
     "outDir": "../dist/types/tests",
     "rootDir": "..",
     "tsBuildInfoFile": "../dist/types/tests/tsconfig.tsbuildinfo",
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
-  "include": ["./**/*.ts"],
+  "include": [
+    "./**/*.ts"
+  ],
   "references": [
-    { "path": "../src/shared/tsconfig.json" },
-    { "path": "../src/server/tsconfig.json" },
-    { "path": "../scripts/tsconfig.json" }
+    {
+      "path": "../src/shared/tsconfig.json"
+    },
+    {
+      "path": "../src/server/tsconfig.json"
+    },
+    {
+      "path": "../scripts/tsconfig.json"
+    },
+    {
+      "path": "../src/client/tsconfig.json"
+    }
   ]
 }
