@@ -132,6 +132,14 @@
   white-space: nowrap;
 }
 
+/* Longer practice labels wrap rather than overflow on narrow cards. */
+.actions .play.is-long {
+  font-size: 16px;
+  line-height: 1.15;
+  white-space: normal;
+  text-wrap: balance;
+}
+
 .card-foot {
   display: flex;
   align-items: center;
@@ -179,8 +187,9 @@
   .card {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: auto auto auto 1fr auto auto auto auto;
+    align-content: center;
     column-gap: 16px;
+    row-gap: 8px;
     max-width: 760px;
     padding: 14px 16px;
   }
@@ -191,7 +200,8 @@
 
   .card > .preview-wrap {
     grid-column: 1;
-    grid-row: 1 / -1;
+    grid-row: 1 / span 7;
+    min-height: min(300px, calc(100vh - 60px));
   }
 
   .card-title {
@@ -202,4 +212,35 @@
     align-self: start;
     font-size: 15px;
   }
+}
+
+/* A label on the training river preview (posts without a daily). */
+.preview-holder {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.preview-tag {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 3px 7px;
+  border: 2px dashed var(--moss-800);
+  border-radius: 999px;
+  background: var(--moss-100);
+  color: var(--moss-800);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.preview-tag .icon {
+  width: 14px;
+  height: 14px;
 }

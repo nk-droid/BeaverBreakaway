@@ -3,7 +3,8 @@ import { DAY_MS, dayKeyOf, dayStartMs, parseIso } from '../../shared/contracts/t
 import { createApiClient, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
 import { h, icon, setText } from './dom.ts';
-import { formatDay, formatDuration, playLabel, statusLine } from './format.ts';
+import { TRAINING_RIVER } from '../game/trainingRiver.ts';
+import { formatDay, formatDuration, noDailyCopy, playLabel, statusLine } from './format.ts';
 import { describeMap, drawMapPreview } from './map-preview.ts';
 import { openExpanded, postReference, promptSignIn } from './platform.ts';
 import { writeRoute } from './storage.ts';
@@ -45,7 +46,8 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     {
       class: 'btn btn-primary play',
       onClick: (event) => {
-        writeRoute('launch', Date.now());
+        // No playable daily on this post: Play goes straight into practice.
+        writeRoute(boot && !boot.challenge ? 'practice' : 'launch', Date.now());
         openExpanded(event);
       },
     },
@@ -87,7 +89,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
   let frame = 0;
   const redraw = (): void => {
     frame = 0;
-    const manifest = boot?.challenge?.manifest;
+    const manifest = boot?.challenge?.manifest ?? (boot ? TRAINING_RIVER : null);
     if (!manifest) return;
     const rect = previewWrap.getBoundingClientRect();
     const size = Math.floor(Math.min(rect.width, rect.height, 420));
@@ -113,8 +115,17 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
       drawnSize = 0;
       redraw();
     } else {
-      previewWrap.hidden = true;
-      setText(title, 'No river today');
+      // Never an empty box: the training river is what this post offers.
+      const copy = noDailyCopy(boot);
+      setText(dayText, 'Practice while you wait');
+      setText(title, copy.title);
+      setText(twist, copy.detail);
+      canvas.setAttribute('aria-label', 'The training river map');
+      if (!previewWrap.querySelector('.preview-tag')) {
+        previewWrap.replaceChildren(h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), h('span', { text: 'Training river' }))));
+      }
+      drawnSize = 0;
+      redraw();
     }
     const line = statusLine(boot, clock.now());
     badge.dataset.mode = line.mode;
@@ -123,6 +134,16 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     setText(statusText, line.detail);
     signIn.hidden = boot.player.signedIn || !challenge || challenge.competition.state !== 'OPEN';
     setText(playText, playLabel(boot));
+    if (!challenge) {
+      // No ranked wording anywhere for a post without a daily.
+      badge.replaceChildren(icon('leaf'), h('span', { text: 'Practice' }));
+      badge.dataset.mode = 'practice';
+      status.dataset.tone = 'practice-only';
+      setText(statusText, boot.practiceAlternative ? 'A past day, practice only' : 'Never ranked');
+      setText(playText, boot.practiceAlternative ? `Practice “${boot.practiceAlternative.title}”` : 'Practice on the training river');
+      play.classList.add('is-long');
+      ranks.hidden = true;
+    }
   };
 
   // Until the server answers, count down to the next UTC midnight on the device clock.
