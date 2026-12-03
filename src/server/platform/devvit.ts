@@ -154,10 +154,13 @@ const toAppPost = async (post: {
   };
 };
 
-let appUserId: string | undefined;
-const appUser = async (): Promise<string | undefined> => {
-  if (!appUserId) appUserId = (await reddit.getAppUser())?.id;
-  return appUserId;
+let appAccount: { id: string; username: string } | undefined;
+const appUser = async (): Promise<{ id: string; username: string } | undefined> => {
+  if (!appAccount) {
+    const user = await reddit.getAppUser();
+    if (user) appAccount = { id: user.id, username: user.username };
+  }
+  return appAccount;
 };
 
 export const devvitReddit: RedditPort = {
@@ -179,7 +182,11 @@ export const devvitReddit: RedditPort = {
   listRecentAppPosts: async (limit) => {
     const author = await appUser();
     const posts = await reddit.getNewPosts({ subredditName: context.subredditName, limit, pageSize: limit }).all();
-    const mine = posts.filter((post) => !author || post.authorId === author);
+    // Match by account ID or name: the live playtest did not list a fresh app
+    // post when filtering by ID alone (lag or ID mismatch), and names are stable.
+    const mine = posts.filter(
+      (post) => !author || post.authorId === author.id || post.authorName === author.username
+    );
     return Promise.all(mine.slice(0, limit).map(toAppPost));
   },
   getPost: async (postId) => {

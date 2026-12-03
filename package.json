@@ -17,8 +17,9 @@
     "prepare:dailies": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/prepare-daily-batch.ts",
     "estimate:content": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/content-estimate.ts",
     "bundle:dailies": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/bundle-dailies.ts",
+    "bundle:templates": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/bundle-templates.ts",
     "preview": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/preview-challenge.ts",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run test:property && npm run validate:content && npm run bundle:dailies -- --check && npm run build",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run test:property && npm run validate:content && npm run bundle:dailies -- --check && npm run bundle:templates -- --check && npm run build",
     "upload": "npm run check && devvit upload",
     "login": "devvit login",
     "prettier": "prettier --write ."
