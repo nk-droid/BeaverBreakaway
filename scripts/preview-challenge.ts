@@ -4,7 +4,8 @@
  *
  *   npm run build
  *   npm run preview                   # real Hono app (createApp) on fake platform
- *   npm run preview -- --mock-api     # plus contract fakes for /api/bootstrap, /api/runs/start, /api/runs/abandon
+ *   npm run preview -- --mock-api     # bootstrap from a contract fake so /__ctl can force states
+ *   npm run preview -- --map mill-creek   # seed a content/dailies map instead of the m0 fixture
  *   PORT=4900 npm run preview -- --mock-api
  *
  * Pages (served from dist/client with a fake `globalThis.devvit`):
@@ -14,14 +15,17 @@
  *
  * Identity: cookie `u=<name>` (default `ann`; `u=none` is logged out;
  * `u=mod` is a moderator). Add `?u=<name>` to a page URL to set the cookie.
- * The post is a seeded copy of content/fixtures/m0-fixture.json
- * re-materialized for the current UTC day (dayKey, opensAt, closesAt,
- * content hash), stored with the contract's Keys and record types.
+ * The post is a seeded copy of content/fixtures/m0-fixture.json (or the
+ * chosen daily) re-materialized for the current UTC day (dayKey, opensAt,
+ * closesAt, content hash), stored with the contract's Keys and record
+ * types. Bootstrap, run start and abandon are the real A30 routes; other
+ * unimplemented routes answer NOT_FOUND.
  *
  * Test controls (local only): GET /__ctl?fail=1&delay=300&offset=-5000
  *   fail=1|0      every /api request answers 503 STORAGE_UNAVAILABLE
  *   delay=<ms>    added latency for /api requests
  *   offset=<ms>   shifts the server clock
+ *   map=m0|<daily name>                          reseed the post with another map
  *   state=OPEN|GRACE|FINAL|VOID|SCHEDULED|auto   (mock mode) competition state
  *   unavailable=1|0                              (mock mode) bootstrap without a challenge
  *   participants=<n>                             (mock mode) participant count
@@ -29,11 +33,13 @@
  *
  * Splash buttons emit Devvit effects; the page records them in
  * `globalThis.__fx` and follows expanded-mode requests to the game page
- * (add `?nav=0` to stay on the card).
+ * (add `?nav=0` to stay on the card). Pages also get `__bbDebug = true`,
+ * which enables harness-only switches on game.html: `?autopilot=1` plays
+ * the m0 route by itself, `?fps=30|60|120` fixes Phaser's frame rate, and
+ * the finished transcript is left in `globalThis.__bbLastRun`.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, normalize } from 'node:path';
 import { serve } from '@hono/node-server';
@@ -41,7 +47,7 @@ import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { createApp } from '../src/server/app.ts';
 import { createTestPlatform } from '../src/server/platform/fakes.ts';
-import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode, type RunStartResponse } from '../src/shared/contracts/api.ts';
+import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } from '../src/shared/contracts/api.ts';
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
 import { Keys, type ChallengeRecord, type PostRecord, type Settings } from '../src/shared/contracts/storage.ts';
@@ -52,12 +58,13 @@ import {
   dayStartMs,
   dayWindow,
   isoOf,
-  runWindow,
   type CompetitionState,
 } from '../src/shared/contracts/time.ts';
 
-const args = new Set(process.argv.slice(2));
+const argv = process.argv.slice(2);
+const args = new Set(argv);
 const MOCK_API = args.has('--mock-api');
+const mapArg = argv.includes('--map') ? (argv[argv.indexOf('--map') + 1] ?? 'm0') : 'm0';
 const PORT = Number(process.env.PORT ?? 4801);
 const SUBREDDIT = 'beaver_breakaway_dev';
 const POST_ID = 't3_preview1';
@@ -70,6 +77,7 @@ const ctl = {
   state: null as CompetitionState | null,
   unavailable: false,
   participants: 14,
+  map: mapArg,
 };
 const now = (): number => Date.now() + ctl.offset;
 
@@ -97,17 +105,25 @@ const userFrom = (cookie: string | undefined): User => {
 
 // ---------------------------------------------------------------- seed
 
-type Seed = { manifest: DailyManifest; postData: DailyPostData };
+type Seed = { manifest: DailyManifest; postData: DailyPostData; map: string };
 let seed: Seed | null = null;
 
-const fixture = JSON.parse(readFileSync(new URL('../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
+const DAILIES = new URL('../content/dailies/', import.meta.url);
 
-/** The m0 fixture as today's open challenge, written exactly as the server stores one. */
+/** The m0 fixture, or a content daily whose file name ends with `-<name>.json`. */
+const loadMap = (name: string): DailyManifest => {
+  if (name === 'm0') return JSON.parse(readFileSync(new URL('../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
+  const file = readdirSync(DAILIES).find((f) => f.endsWith(`-${name}.json`) || f === `${name}.json`);
+  if (!file) throw new Error(`No content daily named ${name} in content/dailies`);
+  return JSON.parse(readFileSync(new URL(file, DAILIES), 'utf8')) as DailyManifest;
+};
+
+/** The chosen map as today's open challenge, written exactly as the server stores one. */
 const seedToday = async (): Promise<Seed> => {
   const day = dayKeyOf(now());
-  if (seed?.manifest.dayKey === day) return seed;
+  if (seed?.manifest.dayKey === day && seed.map === ctl.map) return seed;
   const window = dayWindow(day);
-  const { contentHash: _old, ...body } = fixture;
+  const { contentHash: _old, ...body } = loadMap(ctl.map);
   const manifest = withContentHash({ ...body, dayKey: day, opensAt: isoOf(window.opensAt), closesAt: isoOf(window.closesAt) });
   const parsed = parseManifest(JSON.parse(JSON.stringify(manifest)) as unknown);
   if (!parsed.ok) throw new Error(`Seed manifest invalid: ${JSON.stringify(parsed.errors)}`);
@@ -141,7 +157,7 @@ const seedToday = async (): Promise<Seed> => {
   });
   for (const name of ['ann', 'bob', 'mod']) platform.reddit.names.set(`t2_${name}`, name);
   platform.reddit.moderators.add('t2_mod');
-  seed = { manifest, postData };
+  seed = { manifest, postData, map: ctl.map };
   return seed;
 };
 
@@ -194,26 +210,6 @@ const mockBootstrap = (s: Seed, user: User): BootstrapResponse => {
   };
 };
 
-const mockStart = (c: Context, s: Seed, user: User): Response => {
-  if (!user) return apiError(c, 'AUTH_REQUIRED', 'Sign in to Reddit to play ranked');
-  if (ctl.unavailable) return apiError(c, 'CHALLENGE_UNAVAILABLE', 'This challenge cannot be played right now.');
-  if (mockState(s) !== 'OPEN') return apiError(c, 'DAILY_CLOSED', 'Ranked play for this day has closed.');
-  const at = now();
-  const run = runWindow(at);
-  const body: RunStartResponse = {
-    runId: randomBytes(16).toString('base64url'),
-    challengeId: s.manifest.challengeId,
-    contentHash: s.manifest.contentHash,
-    rulesVersion: s.manifest.rulesVersion,
-    serverNow: isoOf(at),
-    startAt: isoOf(run.startAt),
-    finishAt: isoOf(run.finishAt),
-    submitBy: isoOf(run.submitBy),
-    inputSamples: 600,
-  };
-  return c.json(body);
-};
-
 // ---------------------------------------------------------------- pages
 
 const TYPES: Record<string, string> = {
@@ -260,7 +256,7 @@ const injectDevvit = (html: string, origin: string, page: string, user: User, s:
     token: 'preview',
   };
   const json = JSON.stringify(devvit).replace(/</g, '\\u003c');
-  const script = `<script>globalThis.devvit=${json};(${effectRecorder.toString()})(${follow});</script>`;
+  const script = `<script>globalThis.devvit=${json};globalThis.__bbDebug=true;(${effectRecorder.toString()})(${follow});</script>`;
   return html.replace('<head>', `<head>${script}`);
 };
 
@@ -276,6 +272,10 @@ app.get('/__ctl', (c) => {
   if (q.state !== undefined) ctl.state = ['OPEN', 'GRACE', 'FINAL', 'VOID', 'SCHEDULED'].includes(q.state) ? (q.state as CompetitionState) : null;
   if (q.unavailable !== undefined) ctl.unavailable = q.unavailable === '1';
   if (q.participants !== undefined) ctl.participants = Math.max(0, Number(q.participants) || 0);
+  if (q.map !== undefined && /^[a-z0-9-]{1,40}$/.test(q.map)) {
+    loadMap(q.map);
+    ctl.map = q.map;
+  }
   return c.json({ ...ctl, mockApi: MOCK_API, redditCreateCalls: platform.reddit.createCalls, posts: platform.reddit.posts.length });
 });
 
@@ -288,11 +288,6 @@ app.all('/api/*', async (c) => {
   const path = new URL(c.req.url).pathname;
   if (MOCK_API) {
     if (c.req.method === 'GET' && path === '/api/bootstrap') return c.json(mockBootstrap(s, user));
-    if (c.req.method === 'POST' && path === '/api/runs/start') return mockStart(c, s, user);
-    if (c.req.method === 'POST' && path === '/api/runs/abandon') {
-      const body = (await c.req.json().catch(() => ({}))) as { runId?: unknown };
-      return c.json({ runId: typeof body.runId === 'string' ? body.runId : '', state: 'ABANDONED' });
-    }
   }
   const ctx: RequestContext = {
     userId: user?.id,

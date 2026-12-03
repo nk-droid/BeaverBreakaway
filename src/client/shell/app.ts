@@ -1,5 +1,6 @@
 import type { BootstrapResponse, RunStartResponse, VerifiedReceipt } from '../../shared/contracts/api.ts';
 import { PROCESSING_DEADLINE_MS, RUN_MS, START_DELAY_MS, parseIso } from '../../shared/contracts/time.ts';
+import { unlockAudio } from '../game/audio.ts';
 import { InputController } from '../input/controller.ts';
 import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
@@ -240,6 +241,8 @@ export class ShellApp {
   // ---------------------------------------------------------------- starting a round
 
   private play(mode: PlayMode): void {
+    // Runs inside the Play click, the gesture browsers require before audio.
+    if (this.settings.get().sound) unlockAudio();
     if (!this.boot?.challenge || !this.machine.tryGo('Starting', { mode })) return;
     void this.prepare(mode, ++this.token);
   }
@@ -319,7 +322,9 @@ export class ShellApp {
       mode: session.mode,
       input: session.input,
       settings: this.settings,
-      ...(session.mode === 'practice' ? { onEnd: () => handle?.end?.() } : {}),
+      ...(session.mode === 'practice'
+        ? { onEnd: () => handle?.end?.(), onPause: (paused: boolean) => handle?.setPaused?.(paused) ?? false }
+        : {}),
       onResize: (size) => handle?.resize?.(size),
     });
     stage.hud.update({ timeLeftMs: session.finishAtMs - session.startAtMs });

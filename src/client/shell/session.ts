@@ -82,6 +82,8 @@ export type GameHandle = {
   start(): void;
   /** Practice only: end the round now (the shell offers an End button). */
   end?(): void;
+  /** Practice only: pause or resume; returns whether the round is now paused. */
+  setPaused?(paused: boolean): boolean;
   /** The square playfield changed size (CSS px). Never restarts anything. */
   resize?(size: number): void;
   destroy(): void;

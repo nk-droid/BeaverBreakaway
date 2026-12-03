@@ -111,6 +111,26 @@ const assertTapTargets = async (page: Page, label: string): Promise<void> => {
 
 const screen = (page: Page): Promise<string | null> => page.evaluate(() => document.getElementById('app')?.dataset.screen ?? null);
 
+type Frame = { sample: number; direction: number; build: boolean };
+type RuntimeView = { driver: { frames: Frame[] } };
+/** Waits until the live round's newest input sample satisfies `want` (direction, or a build count). */
+const waitForSample = async (page: Page, want: { direction?: number; buildsAtLeast?: number }): Promise<void> => {
+  await page.waitForFunction(
+    (w) => {
+      const frames = (globalThis as unknown as { __bbRuntime?: RuntimeView }).__bbRuntime?.driver.frames ?? [];
+      const last = frames[frames.length - 1];
+      if (!last) return false;
+      if (w.direction !== undefined && last.direction !== w.direction) return false;
+      if (w.buildsAtLeast !== undefined && frames.filter((f) => f.build).length < w.buildsAtLeast) return false;
+      return true;
+    },
+    want,
+    { timeout: 5_000 }
+  );
+};
+const sampleCount = (page: Page): Promise<number> =>
+  page.evaluate(() => (globalThis as unknown as { __bbRuntime?: RuntimeView }).__bbRuntime?.driver.frames.length ?? 0);
+
 const waitForScreen = async (page: Page, name: string, timeout = 8_000): Promise<void> => {
   await page.waitForFunction((want) => document.getElementById('app')?.dataset.screen === want, name, { timeout });
 };
@@ -222,16 +242,16 @@ describe('client shell in the browser', { skip }, () => {
       await waitForScreen(page, 'Playing');
       await assertNoPageScroll(page, 'desktop play');
       await page.keyboard.down('ArrowRight');
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '0');
+      await waitForSample(page, { direction: 0 });
       await page.keyboard.down('ArrowDown');
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '32');
+      await waitForSample(page, { direction: 32 });
       await page.keyboard.up('ArrowRight');
       await page.keyboard.up('ArrowDown');
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '256');
+      await waitForSample(page, { direction: 256 });
       await page.keyboard.press('Space');
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-builds') === '1');
+      await waitForSample(page, { buildsAtLeast: 1 });
       await page.keyboard.press('KeyE');
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-builds') === '2');
+      await waitForSample(page, { buildsAtLeast: 2 });
       await page.click('.end-btn');
       await waitForScreen(page, 'ResultsLocal');
       assert.equal(await page.getAttribute('.result-status', 'data-tone'), 'practice');
@@ -267,17 +287,17 @@ describe('client shell in the browser', { skip }, () => {
       await page.mouse.move(cx, cy);
       await page.mouse.down();
       await page.mouse.move(cx, cy + 60, { steps: 4 });
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '64');
+      await waitForSample(page, { direction: 64 });
       await page.mouse.move(cx - 60, cy, { steps: 4 });
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '128');
+      await waitForSample(page, { direction: 128 });
       await page.mouse.up();
-      await page.waitForFunction(() => document.querySelector('.placeholder-readout')?.getAttribute('data-direction') === '256');
+      await waitForSample(page, { direction: 256 });
 
-      const before = Number(await page.getAttribute('.placeholder-readout', 'data-samples'));
+      const before = await sampleCount(page);
       await page.setViewportSize(SIZES.landscape);
       await page.waitForTimeout(400);
       assert.equal(await screen(page), 'Playing', 'rotation keeps the round');
-      const afterRotate = Number(await page.getAttribute('.placeholder-readout', 'data-samples'));
+      const afterRotate = await sampleCount(page);
       assert.ok(afterRotate > before, `samples continue (${before} -> ${afterRotate})`);
       const rotated = await page.evaluate(() => {
         const rect = (sel: string): DOMRect => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
@@ -288,7 +308,7 @@ describe('client shell in the browser', { skip }, () => {
       assert.ok(rotated.build.left >= rotated.field.right - 1, 'build button moves beside the playfield');
       await assertNoPageScroll(page, 'landscape play');
       await page.mouse.click(rotated.build.left + rotated.build.width / 2, rotated.build.top + rotated.build.height / 2);
-      await page.waitForFunction(() => Number(document.querySelector('.placeholder-readout')?.getAttribute('data-builds')) >= 1);
+      await waitForSample(page, { buildsAtLeast: 1 });
       assert.equal(await page.locator('.end-btn').count(), 0, 'ranked rounds cannot be ended early');
       assert.deepEqual(errors, []);
     } finally {

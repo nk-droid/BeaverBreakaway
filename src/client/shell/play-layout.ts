@@ -31,6 +31,8 @@ export type PlayStageOptions = {
   settings: SettingsStore;
   /** Practice only: shows an End button. */
   onEnd?: () => void;
+  /** Practice only: shows a Pause button (and Escape); returns whether now paused. */
+  onPause?: (paused: boolean) => boolean;
   onResize?: (size: number) => void;
 };
 
@@ -56,6 +58,10 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const sound = soundToggle(settings, true);
   const end = options.onEnd
     ? h('button', { class: 'btn btn-chip end-btn', onClick: () => options.onEnd?.() }, icon('flag'), h('span', { class: 'btn-text', text: 'End' }))
+    : null;
+  const pauseText = h('span', { class: 'btn-text', text: 'Pause' });
+  const pause = options.onPause
+    ? h('button', { class: 'btn btn-chip pause-btn', attrs: { 'aria-pressed': 'false' } }, icon('pause'), pauseText)
     : null;
 
   const hudEl = h(
@@ -100,7 +106,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     hudEl,
     h('div', { class: 'play-field-cell' }, field),
     h('div', { class: 'play-side play-left' }, stickZone, keyHints),
-    h('div', { class: 'play-side play-right' }, end, buildButton),
+    h('div', { class: 'play-side play-right' }, pause || end ? h('div', { class: 'play-tools' }, pause, end) : null, buildButton),
     live
   );
 
@@ -114,6 +120,39 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   renderHint(input.buildHint);
   const offHint = input.onBuildHint(renderHint);
   input.attach({ window, stickZone, buildButton });
+
+  // Practice pause: the button, or Escape when focus is not in a field.
+  let paused = false;
+  const pauseCard = h(
+    'div',
+    { class: 'pause-card', role: 'dialog', label: 'Paused' },
+    h('b', { text: 'Paused' }),
+    h('p', { text: 'Practice is waiting for you.' }),
+    h('button', { class: 'btn btn-primary', onClick: () => togglePause(false) }, icon('play'), h('span', { text: 'Resume' }))
+  );
+  const togglePause = (want: boolean): void => {
+    if (!options.onPause) return;
+    paused = options.onPause(want);
+    pause?.setAttribute('aria-pressed', String(paused));
+    pause?.replaceChildren(icon(paused ? 'play' : 'pause'), pauseText);
+    pauseText.textContent = paused ? 'Resume' : 'Pause';
+    if (paused) {
+      overlay.replaceChildren(pauseCard);
+      pauseCard.querySelector('button')?.focus({ preventScroll: true });
+    } else {
+      if (pauseCard.isConnected) pauseCard.remove();
+      field.focus({ preventScroll: true });
+    }
+  };
+  pause?.addEventListener('click', () => togglePause(!paused));
+  const onEscape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || !options.onPause) return;
+    const target = event.target as HTMLElement | null;
+    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    event.preventDefault();
+    togglePause(!paused);
+  };
+  window.addEventListener('keydown', onEscape);
 
   const onFirstTouch = (event: PointerEvent): void => {
     if (event.pointerType === 'touch' && root.dataset.touch !== 'true') root.dataset.touch = 'true';
@@ -163,6 +202,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     destroy: () => {
       observer.disconnect();
       window.removeEventListener('pointerdown', onFirstTouch);
+      window.removeEventListener('keydown', onEscape);
       window.clearTimeout(toastTimer);
       offHint();
       sound.destroy();

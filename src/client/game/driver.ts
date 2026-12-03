@@ -33,6 +33,8 @@ export const TICKS_PER_SAMPLE = RULES_1.ticksPerSample;
 export const DURATION_TICKS = RULES_1.durationTicks;
 export const INPUT_SAMPLES = RULES_1.inputSamples;
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
+/** Exactly 60,000 ms (computed without accumulating the inexact tick length). */
+export const DURATION_MS = (DURATION_TICKS * 1000) / TICKS_PER_SECOND;
 /** A sample processed this late without a hidden interval is treated as missed. */
 export const STALL_MS = 1_000;
 
@@ -91,7 +93,7 @@ export class RoundDriver {
   }
 
   get finishAtMs(): number {
-    return this.startAt + DURATION_TICKS * TICK_MS;
+    return this.startAt + DURATION_MS;
   }
 
   get finished(): boolean {
@@ -104,14 +106,14 @@ export class RoundDriver {
 
   /** The clock instant at which tick `tick` completes. */
   tickTime(tick: number): number {
-    return this.startAt + (tick + 1) * TICK_MS;
+    return this.startAt + ((tick + 1) * 1000) / TICKS_PER_SECOND;
   }
 
   /** Remaining round time at `now`, frozen while paused. */
   timeLeftMs(now: number): number {
     const at = this.pausedAt ?? now;
     if (this.finished) return 0;
-    return Math.max(0, this.finishAtMs - at);
+    return Math.min(DURATION_MS, Math.max(0, this.finishAtMs - at));
   }
 
   /** Practice only. Returns false (and changes nothing) for ranked or a finished round. */

@@ -898,14 +898,18 @@ dialog.settings h2 {
 
 .play-toast {
   position: absolute;
-  bottom: 6%;
+  top: 6px;
   left: 50%;
-  max-width: 90%;
-  padding: 6px 14px;
+  max-width: 92%;
+  padding: 3px 12px;
   border-radius: 999px;
-  background: rgb(43 26 14 / 82%);
+  background: rgb(43 26 14 / 78%);
   color: var(--cream);
+  font-size: 13px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   opacity: 0;
   transform: translate(-50%, 6px);
@@ -938,9 +942,6 @@ dialog.settings h2 {
   gap: 10px;
 }
 
-.play-right .end-btn {
-  align-self: flex-end;
-}
 
 /* Floating joystick: the base appears where the thumb lands. */
 .stick-zone {
@@ -1103,7 +1104,7 @@ dialog.settings h2 {
       'left field right';
   }
 
-  .play-right .end-btn {
+  .play-right .play-tools {
     position: absolute;
     top: 8px;
     right: 8px;
@@ -1120,44 +1121,39 @@ dialog.settings h2 {
   }
 }
 
-/* ------------------------------------------------------------ placeholder game (until A21) */
+/* ------------------------------------------------------------ game canvas and pause */
 
-.placeholder-map {
-  position: absolute;
-  inset: 0;
+.play-game canvas {
+  display: block;
   width: 100% !important;
   height: 100% !important;
+  touch-action: none;
 }
 
-.placeholder-arrow {
-  position: absolute;
-  left: 50%;
-  top: 50%;
+.play-tools {
+  display: flex;
+  gap: 8px;
+  align-self: flex-end;
+}
+
+.pause-card {
   display: grid;
-  width: 64px;
-  height: 64px;
-  margin: -32px 0 0 -32px;
-  place-items: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px 22px;
   border: 3px solid var(--cream);
-  border-radius: 50%;
-  background: rgb(43 26 14 / 60%);
+  border-radius: var(--radius-l);
+  background: rgb(43 26 14 / 84%);
   color: var(--cream);
-  transform: rotate(var(--turn, 0deg));
+  text-align: center;
+  pointer-events: auto;
 }
 
-.placeholder-arrow .icon {
-  width: 36px;
-  height: 36px;
+.pause-card b {
+  font: 800 32px/1 var(--font-display);
 }
 
-.placeholder-readout {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgb(43 26 14 / 72%);
-  color: var(--cream);
-  font-size: 12px;
-  font-weight: 700;
+.pause-card p {
+  font-size: 14px;
+  font-weight: 600;
 }
