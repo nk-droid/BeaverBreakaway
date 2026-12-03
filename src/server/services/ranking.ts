@@ -244,7 +244,7 @@ export const excludePlayer = async (
     }
   );
   const outcome = settleModeration(result, deps, 'ranking.exclude', day);
-  deps.log.event({ action: 'ranking.exclude', status: 'ok', dayKey: day, error: outcome.status });
+  deps.log.event({ action: outcome.status === 'excluded' ? 'ranking.exclude' : 'ranking.exclude.noop', status: 'ok', dayKey: day });
   return outcome;
 };
 
@@ -274,7 +274,7 @@ export const restorePlayer = async (deps: Deps, day: DayKey, userId: string, _ac
     }
   );
   const outcome = settleModeration(result, deps, 'ranking.restore', day);
-  deps.log.event({ action: 'ranking.restore', status: 'ok', dayKey: day, error: outcome.status });
+  deps.log.event({ action: outcome.status === 'restored' ? 'ranking.restore' : 'ranking.restore.noop', status: 'ok', dayKey: day });
   return outcome;
 };
 

@@ -9,6 +9,7 @@ import {
 } from '../../src/shared/contracts/api.ts';
 import { Keys, RATE_LIMITS, REPLAY_SAMPLES_PER_DAY } from '../../src/shared/contracts/storage.ts';
 import { PROCESSING_DEADLINE_MS, VERIFY_LEASE_MS, parseIso } from '../../src/shared/contracts/time.ts';
+import { withContentHash } from '../../src/shared/contracts/manifest.ts';
 import { replayRun } from '../../src/shared/game/index.ts';
 import { checkRankingInvariants } from '../../src/server/services/ranking.ts';
 import {
@@ -192,6 +193,31 @@ describe('POST /api/runs/submit: forged and malformed payloads (R05, R06, R15)',
     const share = await call<ApiError>(w.app, 'POST', '/api/runs/submit?score=96', '{"score":96}');
     assert.equal(share.body.code, 'INPUT_INVALID');
     assert.equal(await w.p.redis.zScore(Keys.leaderboard(TODAY), 't2_alice'), 9);
+  });
+});
+
+describe('POST /api/runs/submit: verification failures', () => {
+  it('rejects a run whose frozen challenge changed under it, and remembers the rejection', async () => {
+    const w = await world();
+    visit(w.p, w.today, 't2_alice');
+    const run = await startRun(w.app);
+    // The challenge record is rewritten with different (valid) content under the same ID.
+    const record = JSON.parse((await w.p.redis.get(Keys.challenge(w.today.manifest.challengeId))) ?? '{}') as {
+      manifest: { title: string };
+    };
+    const { contentHash: _old, ...body } = { ...w.today.manifest, title: 'Rewritten after freeze' };
+    const rewritten = withContentHash(body);
+    await w.p.redis.set(Keys.challenge(rewritten.challengeId), JSON.stringify({ ...record, manifest: rewritten }));
+    w.p.clock.set(ms(run.finishAt));
+    const submission = submissionBody(run, framesOf('bridge'));
+    const res = await submit(w.app, submission);
+    assert.deepEqual([res.status, res.body.code], [409, 'VERSION_MISMATCH']);
+    const stored = await storedRun(w.p, run.runId);
+    assert.deepEqual([stored.state, stored.error?.code, stored.leaseOwner], ['REJECTED', 'VERSION_MISMATCH', null]);
+    assert.equal(await w.p.redis.get(Keys.active('t2_alice')), undefined);
+    assert.equal(await w.p.redis.zCard(Keys.leaderboard(TODAY)), 0);
+    const again = await submit(w.app, submission);
+    assert.deepEqual([again.status, again.body.code], [409, 'VERSION_MISMATCH'], 'the stored rejection is returned');
   });
 });
 
