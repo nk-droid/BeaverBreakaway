@@ -72,6 +72,8 @@ describe('run liveness (one active run per user)', () => {
     const run = runAt(closesAt - 10 * 60_000);
     assert.deepEqual(runStatusOf(run), {
       runId: run.runId,
+      challengeId: run.challengeId,
+      dayKey: run.dayKey,
       state: 'ISSUED',
       startAt: isoOf(run.startAt),
       finishAt: isoOf(run.finishAt),

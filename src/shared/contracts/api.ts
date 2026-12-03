@@ -110,6 +110,9 @@ export type RunState = 'ISSUED' | 'VERIFYING' | 'ACCEPTED' | 'REJECTED' | 'ABAND
 /** GET /api/runs/:runId (caller only). */
 export type RunStatusResponse = {
   runId: string;
+  /** The run's own challenge and day (an active run may belong to an older post). */
+  challengeId: string;
+  dayKey: DayKey;
   state: RunState;
   startAt: string;
   finishAt: string;

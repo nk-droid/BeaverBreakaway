@@ -192,6 +192,8 @@ describe('GET /api/bootstrap: the open daily post', () => {
     const withRun = await bootstrap(app);
     assert.deepEqual(withRun.player.activeRun, {
       runId: started.body.runId,
+      challengeId: today.manifest.challengeId,
+      dayKey: today.manifest.dayKey,
       state: 'ISSUED',
       startAt: started.body.startAt,
       finishAt: started.body.finishAt,

@@ -72,7 +72,11 @@ export type GameState = {
   };
 };
 
-/** Immutable data derived once from a manifest, shared by every step. */
+/**
+ * Data derived from a manifest when a game is created. Everything here is
+ * fixed for the game's lifetime except `blocked`, which belongs to this game
+ * alone (cloneGame copies it) and flips to walkable as bridges open.
+ */
 export type GameContext = {
   manifest: DailyManifest;
   rules: Rules;

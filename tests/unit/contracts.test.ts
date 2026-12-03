@@ -36,7 +36,7 @@ const fixture = (): DailyManifest =>
   JSON.parse(readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
 
 describe('contract version', () => {
-  it('is C1', () => assert.equal(CONTRACT_VERSION, 'C1'));
+  it('is C2', () => assert.equal(CONTRACT_VERSION, 'C2'));
 });
 
 describe('canonical JSON and hashing', () => {

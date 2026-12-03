@@ -158,6 +158,8 @@ export const isRunLive = (run: RunRecord, now: number): boolean => {
 /** The caller-facing view of a stored run (GET /api/runs/:runId, bootstrap's activeRun). */
 export const runStatusOf = (run: RunRecord): RunStatusResponse => ({
   runId: run.runId,
+  challengeId: run.challengeId,
+  dayKey: run.dayKey,
   state: run.state,
   startAt: isoOf(run.startAt),
   finishAt: isoOf(run.finishAt),
