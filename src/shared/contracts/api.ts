@@ -563,3 +563,39 @@ export type PublishResult = {
 
 /** POST /api/mod/daily/ensure and /api/mod/daily/reconcile. */
 export type ModPublishResponse = { result: PublishResult; publication: PublicationView | null };
+
+// ---------------------------------------------------------------- prepare from templates (C6, D-034)
+
+/** POST /api/mod/challenges/prepare. Defaults: today, 7 days (at most 14). */
+export type ModPrepareRequest = { startDay?: DayKey; days?: number };
+
+export type ModPrepareStatus =
+  /** Materialized, validated and stored by its exact hash (VALIDATED, or DRAFT if a check failed). */
+  | 'imported'
+  /** That exact hash was already stored; nothing changed. */
+  | 'existing'
+  /** The day is frozen, publishing, or before the launch day; nothing was prepared. */
+  | 'skipped'
+  /** The template or the import failed; see detail. */
+  | 'failed';
+
+export type ModPrepareResult = {
+  dayKey: DayKey;
+  dailyNumber: number;
+  templateId: string;
+  status: ModPrepareStatus;
+  contentHash: string | null;
+  state: ContentState | null;
+  /** The day's approved (or frozen) hash; preparing never changes it. */
+  approvedHash: string | null;
+  detail: string | null;
+};
+
+export type ModPrepareResponse = {
+  startDay: DayKey;
+  days: number;
+  /** Daily #1 for numbering and the template rotation: the launch day, or the start day when none is set. */
+  anchorDay: DayKey;
+  launchDay: DayKey | null;
+  results: ModPrepareResult[];
+};

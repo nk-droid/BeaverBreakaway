@@ -18,6 +18,7 @@ const ROUTES: ['GET' | 'POST', string, unknown?][] = [
   ['GET', `/api/mod/leaderboard?day=${TODAY}`],
   ['POST', '/api/mod/challenges/import', { manifest }],
   ['POST', '/api/mod/challenges/import-bundled', {}],
+  ['POST', '/api/mod/challenges/prepare', { days: 7 }],
   ['POST', '/api/mod/challenges/approve', { dayKey: manifest.dayKey, contentHash: manifest.contentHash }],
   ['POST', '/api/mod/daily/ensure', { dayKey: TODAY }],
   ['POST', '/api/mod/daily/reconcile', { dayKey: TODAY, action: 'retry-create' }],

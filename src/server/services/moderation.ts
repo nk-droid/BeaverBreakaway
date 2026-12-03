@@ -7,6 +7,8 @@ import type {
   ModBundledImport,
   ModDayView,
   ModExcludeResponse,
+  ModPrepareResponse,
+  ModPrepareResult,
   ModQueueDay,
   ModRankingsResponse,
   ModSettingsResponse,
@@ -19,7 +21,7 @@ import type {
   PublicationView,
   QueueEntry,
 } from '../../shared/contracts/api.ts';
-import { buildValidationReport } from '../../shared/challenges/index.ts';
+import { buildValidationReport, materialize, parseTemplate, planBatch, type ChallengeTemplate } from '../../shared/challenges/index.ts';
 import { HASH_PATTERN, parseManifest, type DailyManifest, type FieldError } from '../../shared/contracts/manifest.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import {
@@ -232,6 +234,87 @@ export const importBundledDrafts = async (
     }
   }
   return results;
+};
+
+// ---------------------------------------------------------------- prepare from templates
+
+export const PREPARE_DEFAULT_DAYS = 7;
+export const PREPARE_MAX_DAYS = 14;
+
+/**
+ * Materializes the bundled templates for `days` days from `startDay` (C6,
+ * D-034), so a moderator can get content for any dates. Daily #1 and the
+ * template rotation are anchored at the launch day, or at the start day when
+ * none is set, so preparing again gives the same hashes (idempotent). Each
+ * new manifest goes through importManifest (validation, route simulation,
+ * VALIDATED or DRAFT, audited). Nothing is approved; frozen, publishing and
+ * pre-launch days are skipped.
+ */
+export const prepareDays = async (
+  deps: Deps,
+  request: { startDay: DayKey; days: number },
+  actor: ModeratorActor,
+  templates: readonly unknown[]
+): Promise<ModPrepareResponse> => {
+  const { startDay, days } = request;
+  const launchDay = (await readSettings(deps))?.launchDay ?? null;
+  const anchorDay = launchDay ?? startDay;
+  const byId = new Map<string, ChallengeTemplate>();
+  for (const input of templates) {
+    const parsed = parseTemplate(input);
+    if (parsed.ok) byId.set(parsed.value.templateId, parsed.value);
+  }
+  const queue = await deps.redis.hGetAll(Keys.queue());
+  const results: ModPrepareResult[] = [];
+  for (const slot of planBatch({ startDay, days, anchorDay })) {
+    const base = { ...slot, contentHash: null, state: null, approvedHash: queue[slot.dayKey] ?? null, detail: null };
+    const skip = (detail: string): void => void results.push({ ...base, status: 'skipped', detail });
+    if (slot.dailyNumber < 1) {
+      skip(`before the launch day ${anchorDay}`);
+      continue;
+    }
+    if ((await deps.redis.hGet(Keys.dayChallenge(), slot.dayKey)) !== undefined) {
+      skip('already frozen for publication');
+      continue;
+    }
+    const publication = (await loadPublication(deps, slot.dayKey)).record;
+    if (publication && publication.state !== 'READY' && publication.state !== 'FAILED') {
+      skip(`publication in progress (${publication.state})`);
+      continue;
+    }
+    const template = byId.get(slot.templateId);
+    if (!template) {
+      results.push({ ...base, status: 'failed', detail: `template ${slot.templateId} is not bundled` });
+      continue;
+    }
+    let manifest: DailyManifest;
+    try {
+      manifest = materialize(template, { dayKey: slot.dayKey, dailyNumber: slot.dailyNumber });
+    } catch (error) {
+      results.push({ ...base, status: 'failed', detail: `materialize failed: ${error instanceof Error ? error.message : 'error'}`.slice(0, 200) });
+      continue;
+    }
+    const existing = await readContent(deps, manifest.contentHash);
+    if (existing) {
+      results.push({ ...base, status: 'existing', contentHash: manifest.contentHash, state: existing.state });
+      continue;
+    }
+    try {
+      const imported = await importManifest(deps, manifest, actor);
+      results.push({ ...base, status: 'imported', contentHash: imported.contentHash, state: imported.state });
+    } catch (error) {
+      results.push({ ...base, status: 'failed', detail: (error instanceof Error ? error.message : 'import failed').slice(0, 200) });
+    }
+  }
+  const count = (status: ModPrepareResult['status']): number => results.filter((r) => r.status === status).length;
+  await recordAudit(deps, {
+    actor: actor.userId,
+    action: 'content.prepare',
+    dayKey: startDay,
+    reason: `prepared ${days} day(s) from ${startDay} using the bundled templates`,
+    detail: `imported=${count('imported')} existing=${count('existing')} skipped=${count('skipped')} failed=${count('failed')} anchor=${anchorDay}`,
+  });
+  return { startDay, days, anchorDay, launchDay, results };
 };
 
 // ---------------------------------------------------------------- approval

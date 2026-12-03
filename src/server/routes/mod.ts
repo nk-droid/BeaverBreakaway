@@ -11,14 +11,18 @@ import { HASH_PATTERN, MAX_MANIFEST_BYTES } from '../../shared/contracts/manifes
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { addDays, dayKeyOf, isDayKey, type DayKey } from '../../shared/contracts/time.ts';
 import { BUNDLED_DAILIES } from '../content/bundledDailies.ts';
+import { BUNDLED_TEMPLATES } from '../content/bundledTemplates.ts';
 import { recordAudit } from '../services/audit.ts';
 import { normalizePostId } from '../services/lifecycle.ts';
 import {
   USER_ID_PATTERN,
+  PREPARE_DEFAULT_DAYS,
+  PREPARE_MAX_DAYS,
   approveContent,
   importBundledDrafts,
   importManifest,
   moderatePlayer,
+  prepareDays,
   publicationView,
   readContentView,
   readModRankings,
@@ -48,6 +52,8 @@ import { ApiFailure, fail, handle, parseJson, readBody, requireModerator } from 
 export type ModRouteOptions = {
   /** Reviewed drafts offered for import; defaults to the generated bundle of content/dailies. */
   bundledDrafts?: () => Promise<readonly unknown[]>;
+  /** Templates materialized by the prepare action; defaults to the generated bundle of content/templates. */
+  bundledTemplates?: () => Promise<readonly unknown[]>;
 };
 
 /** Body caps. An import carries one manifest; everything else is tiny. */
@@ -97,6 +103,7 @@ const outcome = async (deps: Deps, result: PublishResult): Promise<{ result: Pub
 export const createModRoutes = (deps: Deps, options: ModRouteOptions = {}): Hono => {
   const app = new Hono();
   const bundled = options.bundledDrafts ?? (async () => BUNDLED_DAILIES);
+  const templates = options.bundledTemplates ?? (async () => BUNDLED_TEMPLATES);
   const today = (): DayKey => dayKeyOf(deps.clock.now());
 
   app.get(
@@ -146,6 +153,21 @@ export const createModRoutes = (deps: Deps, options: ModRouteOptions = {}): Hono
       const drafts = await bundled();
       if (drafts.length === 0) return fail('NOT_FOUND', 'No reviewed drafts are bundled with this build. Paste them instead.');
       return c.json({ results: await importBundledDrafts(deps, drafts, actor) });
+    })
+  );
+
+  app.post(
+    '/api/mod/challenges/prepare',
+    handle(async (c) => {
+      const actor = await requireMod(deps);
+      const body = await readObject(c, MOD_BODY_MAX_BYTES, ['startDay', 'days']);
+      const day = today();
+      const startDay = body.startDay === undefined ? day : dayIn(body.startDay, day, addDays(day, 60), 'startDay');
+      const days = body.days === undefined ? PREPARE_DEFAULT_DAYS : body.days;
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > PREPARE_MAX_DAYS) {
+        return fail('INPUT_INVALID', `days must be a whole number from 1 to ${PREPARE_MAX_DAYS}`);
+      }
+      return c.json(await prepareDays(deps, { startDay, days }, actor, await templates()));
     })
   );
 
