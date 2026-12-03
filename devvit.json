@@ -59,6 +59,13 @@
         "endpoint": "/internal/menu/post-daily"
       },
       {
+        "label": "Beaver Breakaway: Moderator tools",
+        "description": "Open the content queue, publishing recovery and audit",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/mod-tools"
+      },
+      {
         "label": "Beaver Breakaway: Platform check",
         "description": "Run the M0 platform probe (test subreddit only) and show its report",
         "location": "subreddit",
