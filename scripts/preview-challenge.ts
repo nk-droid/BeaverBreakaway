@@ -134,7 +134,8 @@ const seedToday = async (): Promise<Seed> => {
   const parsed = parseManifest(JSON.parse(JSON.stringify(manifest)) as unknown);
   if (!parsed.ok) throw new Error(`Seed manifest invalid: ${JSON.stringify(parsed.errors)}`);
   const at = now();
-  const challenge: ChallengeRecord = { manifest, frozenAt: at, voided: null };
+  // Frozen when the day opened, as the 00:00 publisher would (so it is not a late start).
+  const challenge: ChallengeRecord = { manifest, frozenAt: window.opensAt, voided: null };
   const post: PostRecord = {
     postId: POST_ID,
     dayKey: day,

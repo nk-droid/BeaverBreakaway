@@ -180,14 +180,32 @@ export const paintTerrain = (manifest: DailyManifest): HTMLCanvasElement => {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  // Grass tufts: small fans of darker blades, kept faint so paths and logs stay the clearest marks.
+  for (let i = 0; i < 90; i += 1) {
+    const tx = Math.floor(rand() * n);
+    const ty = Math.floor(rand() * n);
+    if (at(tx, ty) !== Tile.GRASS) continue;
+    const x = tx * T + 8 + rand() * (T - 16);
+    const y = ty * T + 12 + rand() * (T - 18);
+    ctx.strokeStyle = rand() < 0.5 ? 'rgba(62, 110, 52, 0.75)' : 'rgba(84, 132, 62, 0.75)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (let k = -2; k <= 2; k += 1) {
+      ctx.beginPath();
+      ctx.moveTo(x + k * 1.6, y);
+      ctx.quadraticCurveTo(x + k * 2.6, y - 5, x + k * 3.6, y - 8 - rand() * 3);
+      ctx.stroke();
+    }
+  }
   // A few flowers in open grass.
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 46; i += 1) {
     const tx = Math.floor(rand() * n);
     const ty = Math.floor(rand() * n);
     if (at(tx, ty) !== Tile.GRASS) continue;
     const x = tx * T + 10 + rand() * (T - 20);
     const y = ty * T + 10 + rand() * (T - 20);
-    const petal = rand() < 0.5 ? '#fff6e3' : '#f6d36b';
+    const pick = rand();
+    const petal = pick < 0.4 ? '#fff6e3' : pick < 0.75 ? '#f6d36b' : '#f2a58a';
     for (let k = 0; k < 4; k += 1) ellipse(ctx, x + Math.cos(k * 1.57) * 2.4, y + Math.sin(k * 1.57) * 2.4, 2, 2, petal);
     ellipse(ctx, x, y, 1.6, 1.6, '#d6862a');
   }
@@ -228,6 +246,27 @@ export const paintTerrain = (manifest: DailyManifest): HTMLCanvasElement => {
       if (!isWater(x, y + 1)) ctx.fillRect(x * T - 3, (y + 1) * T - 2, T + 6, bank + 2);
       if (!isWater(x - 1, y)) ctx.fillRect(x * T - bank, y * T - 3, bank + 2, T + 6);
       if (!isWater(x + 1, y)) ctx.fillRect((x + 1) * T - 2, y * T - 3, bank + 2, T + 6);
+    }
+  }
+  // Shoreline pebbles on the sandy banks.
+  for (let y = 0; y < n; y += 1) {
+    for (let x = 0; x < n; x += 1) {
+      if (!isWater(x, y)) continue;
+      const edges: [boolean, number, number, number, number][] = [
+        [!isWater(x, y - 1), x * T, y * T - 4, T, 0],
+        [!isWater(x, y + 1), x * T, (y + 1) * T + 3, T, 0],
+        [!isWater(x - 1, y), x * T - 4, y * T, 0, T],
+        [!isWater(x + 1, y), (x + 1) * T + 3, y * T, 0, T],
+      ];
+      for (const [land, x0, y0, dx, dy] of edges) {
+        if (!land || rand() < 0.35) continue;
+        for (let k = 0; k < 2; k += 1) {
+          const t = 0.15 + rand() * 0.7;
+          const r = 1.8 + rand() * 1.6;
+          ellipse(ctx, x0 + dx * t + 0.6, y0 + dy * t + 0.8, r, r * 0.8, 'rgba(70, 60, 45, 0.35)');
+          ellipse(ctx, x0 + dx * t, y0 + dy * t, r, r * 0.8, rand() < 0.5 ? '#a7a294' : '#c2bcac');
+        }
+      }
     }
   }
   for (let y = 0; y < n; y += 1) {
