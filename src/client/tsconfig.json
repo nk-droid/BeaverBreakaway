@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "customConditions": ["browser"],
+    "outDir": "../../dist/types/client",
+    "rootDir": ".",
+    "strictPropertyInitialization": false,
+    "tsBuildInfoFile": "../../dist/types/client/tsconfig.tsbuildinfo"
+  },
+  "include": ["./**/*.ts", "./**/*.json"],
+  "references": [{ "path": "../shared/tsconfig.json" }]
+}
