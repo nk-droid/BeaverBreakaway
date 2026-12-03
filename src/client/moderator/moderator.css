@@ -1,0 +1,473 @@
+/*
+ * Moderator tools (A70). Loaded with the moderator chunk only. Uses the
+ * shell's tokens; an operator tool, so plain panels and clear states.
+ */
+
+dialog.mod-panel {
+  width: min(100vw, 1040px);
+  height: min(100dvh, 920px);
+  max-width: 100vw;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0;
+  border: 3px solid var(--wood-700);
+  border-radius: var(--radius-l);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+dialog.mod-panel[open] {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+dialog.mod-panel::backdrop {
+  background: rgb(43 26 14 / 60%);
+}
+
+dialog.mod-panel[data-busy] {
+  cursor: progress;
+}
+
+.mod-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 3px solid var(--wood-900);
+  background: linear-gradient(180deg, var(--wood-500), var(--wood-700));
+  color: var(--cream);
+}
+
+.mod-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+}
+
+.mod-head-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.mod-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 8px 10px 0;
+  border-bottom: 2px solid var(--cream-3);
+  background: var(--cream-2);
+}
+
+.mod-tab {
+  flex: none;
+  min-height: var(--tap);
+  padding: 8px 14px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mod-tab[aria-selected='true'] {
+  border-color: var(--wood-700);
+  background: var(--cream);
+  color: var(--wood-900);
+}
+
+.mod-live {
+  min-height: 0;
+  margin: 0;
+  padding: 0 14px;
+  font-weight: 700;
+}
+
+.mod-live:not(:empty) {
+  padding: 8px 14px;
+  border-bottom: 2px solid var(--cream-3);
+  background: var(--river-100);
+  color: var(--river-800);
+}
+
+.mod-live[data-tone='ok']:not(:empty) {
+  background: var(--moss-100);
+  color: var(--moss-800);
+}
+
+.mod-live[data-tone='warn']:not(:empty) {
+  background: #fff1c9;
+  color: #6b3d08;
+}
+
+.mod-live[data-tone='bad']:not(:empty) {
+  background: var(--danger-100);
+  color: var(--danger);
+}
+
+.mod-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  overflow: auto;
+  padding: 14px;
+  overscroll-behavior: contain;
+}
+
+.mod-body:focus {
+  outline: none;
+}
+
+.mod-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 2px solid var(--cream-3);
+  border-radius: var(--radius);
+  background: #fffaf0;
+}
+
+.mod-section h3 {
+  color: var(--wood-900);
+  font-size: 18px;
+}
+
+.mod-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--wood-300);
+  border-radius: var(--radius);
+  background: var(--cream);
+}
+
+.mod-card[data-uncertain='true'] {
+  border-color: var(--gold-deep);
+  box-shadow: 0 0 0 3px #fff1c9;
+}
+
+.mod-card h3,
+.mod-card h4 {
+  font-size: 17px;
+}
+
+.mod-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.mod-facts dt {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.mod-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mod-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.mod-chip[data-tone='ok'] {
+  background: var(--moss-100);
+  color: var(--moss-800);
+}
+
+.mod-chip[data-tone='warn'] {
+  border-style: dashed;
+  background: #fff1c9;
+  color: #6b3d08;
+}
+
+.mod-chip[data-tone='bad'] {
+  border-style: double;
+  border-width: 3px;
+  background: var(--danger-100);
+  color: var(--danger);
+}
+
+.mod-chip[data-tone='info'] {
+  background: var(--river-100);
+  color: var(--river-800);
+}
+
+.mod-hash {
+  display: inline-block;
+  max-width: 100%;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--cream-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.mod-hint {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.mod-alert {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 3px solid var(--gold-deep);
+  border-radius: var(--radius);
+  background: #fff1c9;
+  color: #4d2b05;
+}
+
+p.mod-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mod-alert-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mod-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mod-form,
+.mod-inline-form {
+  display: grid;
+  gap: 10px;
+}
+
+.mod-inline-form {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.mod-field {
+  display: grid;
+  gap: 4px;
+}
+
+.mod-field label {
+  font-weight: 800;
+}
+
+.mod-field input,
+.mod-field select,
+.mod-field textarea {
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border: 2px solid var(--wood-500);
+  border-radius: var(--radius-s);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.mod-json {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.mod-confirm {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border: 2px dashed var(--danger);
+  border-radius: var(--radius-s);
+}
+
+.mod-confirm legend {
+  padding: 0 4px;
+  font-weight: 800;
+}
+
+.btn.mod-danger {
+  border-color: var(--danger);
+  box-shadow: 0 3px 0 var(--danger);
+  color: var(--danger);
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  transform: none;
+}
+
+.btn-chip-active {
+  border-color: var(--wood-900);
+  background: var(--gold);
+}
+
+.mod-queue {
+  display: grid;
+  gap: 8px;
+}
+
+.mod-queue-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 2px solid var(--cream-3);
+  border-radius: var(--radius-s);
+  background: var(--cream);
+}
+
+.mod-queue-entry {
+  display: grid;
+  gap: 4px;
+}
+
+.mod-review-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.mod-figure {
+  margin: 0;
+}
+
+.mod-figure figcaption {
+  margin-top: 4px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.mod-preview {
+  width: 264px;
+  height: 264px;
+}
+
+.mod-report {
+  display: grid;
+  gap: 8px;
+}
+
+.mod-issues {
+  display: grid;
+  gap: 4px;
+}
+
+.mod-issues li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-left: 4px solid var(--gold-deep);
+  background: #fff7e2;
+}
+
+.mod-issues li[data-severity='error'] {
+  border-left-color: var(--danger);
+  background: var(--danger-100);
+}
+
+.mod-table-wrap {
+  overflow-x: auto;
+}
+
+.mod-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.mod-table caption {
+  padding-bottom: 6px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.mod-table th,
+.mod-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--cream-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.mod-table thead th {
+  color: var(--ink-soft);
+}
+
+.mod-detail {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.mod-list {
+  display: grid;
+  gap: 6px;
+}
+
+.mod-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px;
+  border: 2px solid var(--cream-3);
+  border-radius: var(--radius-s);
+}
+
+.mod-list li .mod-hint {
+  grid-column: 1;
+}
+
+.mod-list li .btn {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+
+.mod-moderate:empty {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  dialog.mod-panel {
+    border-radius: 0;
+  }
+
+  .mod-queue-row,
+  .mod-review-grid,
+  .mod-inline-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mod-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mod-facts dt {
+    margin-top: 4px;
+  }
+}
