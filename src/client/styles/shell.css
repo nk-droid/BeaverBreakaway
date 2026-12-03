@@ -445,7 +445,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  max-width: 480px;
+  width: min(480px, calc(100% - 24px));
   max-height: calc(100% - 16px);
   padding: 18px 16px;
   text-align: center;

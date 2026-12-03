@@ -17,8 +17,9 @@ const statusFor = (model: ResultsModel): StatusSpec => {
   const practice = model.result.session.mode === 'practice';
   switch (model.screen) {
     case 'ResultsLocal':
-      return practice
-        ? { label: 'Practice', detail: 'Practice runs are never ranked.', icon: 'leaf', tone: 'practice' }
+      if (practice) return { label: 'Local result', detail: 'Practice runs are never ranked.', icon: 'leaf', tone: 'practice' };
+      return model.result.endedEarly
+        ? { label: 'Local only', detail: 'The round stopped early, so it can’t be ranked.', icon: 'alert', tone: 'unranked' }
         : { label: 'Pending', detail: 'Sending your run to be verified…', icon: 'clock', tone: 'pending' };
     case 'Submitting':
       return { label: 'Verifying', detail: 'The river server is replaying your run…', icon: 'clock', tone: 'pending' };
@@ -73,7 +74,8 @@ export const mountResults: MountResults = (container, model, actions) => {
   if (model.screen === 'ResultsLocal' && practice) {
     buttons.push(h('button', { class: 'btn btn-primary', onClick: () => actions.playAgain() }, icon('refresh'), h('span', { text: 'Practice again' })));
   }
-  if (model.screen === 'ResultsLocal' ? practice : model.screen !== 'Submitting' && model.screen !== 'SubmissionRetry') {
+  const local = model.screen === 'ResultsLocal';
+  if (local ? practice || model.result.endedEarly : model.screen !== 'Submitting' && model.screen !== 'SubmissionRetry') {
     buttons.push(h('button', { class: 'btn', onClick: () => actions.toLaunch() }, icon('back'), h('span', { text: 'Back to the lodge' })));
   }
 

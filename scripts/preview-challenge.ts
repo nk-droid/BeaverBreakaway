@@ -303,7 +303,7 @@ app.all('/api/*', async (c) => {
   };
   const response = await contextStore.run(ctx, () => game.fetch(c.req.raw));
   if (response.status === 404 && !response.headers.get('content-type')?.includes('json')) {
-    return apiError(c, 'NOT_FOUND', `${c.req.method} ${path} is not implemented yet (try --mock-api)`);
+    return apiError(c, 'NOT_FOUND', `${c.req.method} ${path} is not implemented on this branch yet`);
   }
   return response;
 });

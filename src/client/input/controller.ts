@@ -58,6 +58,20 @@ export class InputController {
     if (surface.buildButton) {
       this.bindings.push(bindBuildButton(surface.buildButton, { isActive, press: () => this.pressBuild() }));
     }
+    // Losing focus or hiding the page releases everything: no stuck keys or stick.
+    const target = surface.window ?? window;
+    const release = (): void => this.reset();
+    const onVisibility = (): void => {
+      if (target.document.hidden) this.reset();
+    };
+    target.addEventListener('blur', release);
+    target.document.addEventListener('visibilitychange', onVisibility);
+    this.bindings.push({
+      destroy: () => {
+        target.removeEventListener('blur', release);
+        target.document.removeEventListener('visibilitychange', onVisibility);
+      },
+    });
   }
 
   get isEnabled(): boolean {

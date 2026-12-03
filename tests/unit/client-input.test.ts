@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import fc from 'fast-check';
 import { InputController, buildHintLabel } from '../../src/client/input/controller.ts';
-import { KeyboardState, normalizeKey } from '../../src/client/input/keyboard.ts';
+import { KeyboardState, isTypingTarget, normalizeKey } from '../../src/client/input/keyboard.ts';
 import {
   IDLE,
   JOYSTICK_DEAD_ZONE,
@@ -245,5 +245,37 @@ describe('input controller', () => {
     assert.equal(buildHintLabel({ kind: 'ready', cost: 3 }).detail, 'Bridge · 3 logs');
     assert.equal(buildHintLabel({ kind: 'short', cost: 3, need: 1 }).detail, 'Need 1 more log');
     assert.equal(buildHintLabel({ kind: 'none' }).label, 'Build');
+  });
+});
+
+describe('keyboard focus rules', () => {
+  type Fake = { tagName: string; attrs?: Record<string, string>; editable?: boolean; parent?: Fake | null };
+  const el = (fake: Fake): Element =>
+    ({
+      tagName: fake.tagName,
+      getAttribute: (name: string) => fake.attrs?.[name] ?? null,
+      hasAttribute: (name: string) => fake.attrs !== undefined && name in fake.attrs,
+      isContentEditable: fake.editable ?? false,
+      get parentElement() {
+        return fake.parent ? el(fake.parent) : null;
+      },
+    }) as unknown as Element;
+
+  it('treats form fields, editable regions, menus and open dialogs as typing targets', () => {
+    assert.equal(isTypingTarget(el({ tagName: 'INPUT' })), true, 'default text input');
+    assert.equal(isTypingTarget(el({ tagName: 'INPUT', attrs: { type: 'search' } })), true);
+    assert.equal(isTypingTarget(el({ tagName: 'TEXTAREA' })), true);
+    assert.equal(isTypingTarget(el({ tagName: 'SELECT' })), true);
+    assert.equal(isTypingTarget(el({ tagName: 'DIV', editable: true })), true);
+    assert.equal(isTypingTarget(el({ tagName: 'BUTTON', parent: { tagName: 'UL', attrs: { role: 'menu' } } })), true);
+    assert.equal(isTypingTarget(el({ tagName: 'LABEL', parent: { tagName: 'DIALOG', attrs: { open: '' } } })), true);
+  });
+
+  it('lets play keys through elsewhere', () => {
+    assert.equal(isTypingTarget(null), false);
+    assert.equal(isTypingTarget(el({ tagName: 'DIV', parent: { tagName: 'MAIN' } })), false);
+    assert.equal(isTypingTarget(el({ tagName: 'BUTTON' })), false);
+    assert.equal(isTypingTarget(el({ tagName: 'INPUT', attrs: { type: 'checkbox' } })), false);
+    assert.equal(isTypingTarget(el({ tagName: 'DIALOG' })), false, 'a closed dialog');
   });
 });
