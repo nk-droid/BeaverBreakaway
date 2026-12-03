@@ -1,0 +1,166 @@
+import type { BootstrapResponse } from '../../shared/contracts/api.ts';
+import { parseIso } from '../../shared/contracts/time.ts';
+import { createApiClient, type ApiClient } from './api.ts';
+import { ServerClock } from './clock.ts';
+import { h, icon, setText } from './dom.ts';
+import { formatDay, formatDuration, playLabel, statusLine } from './format.ts';
+import { describeMap, drawMapPreview } from './map-preview.ts';
+import { openExpanded, postReference, promptSignIn } from './platform.ts';
+import { writeRoute } from './storage.ts';
+
+/**
+ * The inline feed card (GAMEPLAY "Screen requirements: Inline launch"):
+ * title, day, map preview, one-line twist, play button, competition status
+ * and time to the next day. It never loads Phaser; the button opens the
+ * expanded game view from the click itself.
+ */
+
+export type LaunchCardOptions = {
+  api?: ApiClient;
+  clock?: ServerClock;
+};
+
+export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = {}): { destroy(): void } => {
+  const api = options.api ?? createApiClient();
+  const clock = options.clock ?? new ServerClock();
+  const reference = postReference();
+
+  const dayText = h('span', { text: reference ? formatDay(reference.dayKey) : 'Daily challenge' });
+  const title = h('h1', { id: 'bb-title', class: 'card-title', text: 'Today’s river' });
+  const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'Map preview loading' });
+  const previewWrap = h('div', { class: 'preview-wrap' }, canvas);
+  const twist = h('p', { class: 'twist', text: 'Haul logs home before the minute runs out.' });
+  const badge = h('span', { class: 'mode-badge', data: { mode: 'practice' } }, icon('leaf'), h('span', { text: 'Practice' }));
+  const statusText = h('span', { class: 'status-text', role: 'status', text: 'Checking today’s river…' });
+  const signIn = h(
+    'button',
+    { class: 'btn btn-quiet sign-in', hidden: true, onClick: () => promptSignIn() },
+    icon('signIn'),
+    h('span', { text: 'Sign in to rank' })
+  );
+  const status = h('div', { class: 'status' }, badge, statusText, signIn);
+  const playText = h('span', { text: 'Play' });
+  const play = h(
+    'button',
+    {
+      class: 'btn btn-primary play',
+      onClick: (event) => {
+        writeRoute('launch', Date.now());
+        openExpanded(event);
+      },
+    },
+    icon('play'),
+    playText
+  );
+  const ranks = h(
+    'button',
+    {
+      class: 'btn btn-quiet ranks',
+      onClick: (event) => {
+        writeRoute('leaderboard', Date.now());
+        openExpanded(event);
+      },
+    },
+    icon('podium'),
+    h('span', { text: 'Ranks' })
+  );
+  const nextTime = h('time', { text: '—' });
+  const next = h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime);
+
+  const card = h(
+    'article',
+    { class: 'card', attrs: { 'aria-labelledby': 'bb-title' } },
+    h('header', { class: 'brand' }, icon('beaver'), h('span', { class: 'brand-name', text: 'Beaver Breakaway' })),
+    h('p', { class: 'day' }, icon('calendar'), dayText),
+    title,
+    previewWrap,
+    twist,
+    status,
+    h('div', { class: 'actions' }, play),
+    h('div', { class: 'card-foot' }, next, ranks)
+  );
+  root.replaceChildren(card);
+  root.removeAttribute('aria-busy');
+
+  let boot: BootstrapResponse | null = null;
+  let drawnSize = 0;
+  let frame = 0;
+  const redraw = (): void => {
+    frame = 0;
+    const manifest = boot?.challenge?.manifest;
+    if (!manifest) return;
+    const rect = previewWrap.getBoundingClientRect();
+    const size = Math.floor(Math.min(rect.width, rect.height, 420));
+    if (size < 48 || size === drawnSize) return;
+    drawnSize = size;
+    drawMapPreview(canvas, manifest, size, { showCosts: size >= 120 });
+  };
+  const observer = new ResizeObserver(() => {
+    if (frame === 0) frame = requestAnimationFrame(redraw);
+  });
+  observer.observe(previewWrap);
+
+  const render = (): void => {
+    if (!boot) return;
+    const challenge = boot.challenge;
+    if (challenge) {
+      const { manifest, competition } = challenge;
+      setText(dayText, `Daily #${competition.dailyNumber} · ${formatDay(manifest.dayKey)}`);
+      setText(title, manifest.title);
+      setText(twist, manifest.description);
+      canvas.setAttribute('aria-label', describeMap(manifest));
+      drawnSize = 0;
+      redraw();
+    } else {
+      previewWrap.hidden = true;
+      setText(title, 'No river today');
+    }
+    const line = statusLine(boot, clock.now());
+    badge.dataset.mode = line.mode;
+    badge.replaceChildren(icon(line.mode === 'ranked' ? 'trophy' : 'leaf'), h('span', { text: line.mode === 'ranked' ? 'Ranked' : 'Practice' }));
+    status.dataset.tone = line.tone;
+    setText(statusText, line.detail);
+    signIn.hidden = boot.player.signedIn || !challenge || challenge.competition.state !== 'OPEN';
+    setText(playText, playLabel(boot));
+  };
+
+  let nextDayMs: number | null = null;
+  let refetched = false;
+  const tick = (): void => {
+    if (nextDayMs === null) return;
+    const left = nextDayMs - clock.now();
+    setText(nextTime, formatDuration(left));
+    if (left <= 0 && !refetched) {
+      refetched = true;
+      void load();
+    }
+  };
+  const timer = window.setInterval(tick, 1000);
+
+  const load = async (): Promise<void> => {
+    const sentAt = performance.now();
+    try {
+      boot = await api.bootstrap();
+    } catch {
+      status.dataset.tone = 'unavailable';
+      badge.replaceChildren(icon('alert'), h('span', { text: 'Offline' }));
+      badge.dataset.mode = 'practice';
+      setText(statusText, 'Couldn’t reach the river. Tap Play to try again.');
+      return;
+    }
+    clock.sync(boot.serverNow, sentAt, performance.now());
+    nextDayMs = parseIso(boot.nextDayAt);
+    refetched = false;
+    render();
+    tick();
+  };
+  void load();
+
+  return {
+    destroy: () => {
+      observer.disconnect();
+      window.clearInterval(timer);
+      if (frame !== 0) cancelAnimationFrame(frame);
+    },
+  };
+};

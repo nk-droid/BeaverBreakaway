@@ -4,9 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Beaver Breakaway</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/ui/favicon.svg" />
   </head>
   <body>
-    <main id="app" class="splash"><p role="status">Loading…</p></main>
+    <main id="app" class="splash" aria-busy="true">
+      <p role="status" class="splash-boot">Loading today’s river…</p>
+    </main>
     <script type="module" src="splash.ts"></script>
   </body>
 </html>

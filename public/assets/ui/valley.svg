@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice">
+  <!-- Beaver Breakaway backdrop: a river valley at golden hour. Hand-authored. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f9cf8a"/>
+      <stop offset=".5" stop-color="#f4b072"/>
+      <stop offset="1" stop-color="#e8946a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".7" cy=".44" r=".42">
+      <stop offset="0" stop-color="#fff4cc" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#ffe1a0" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#ffe1a0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bfe3ea"/>
+      <stop offset=".35" stop-color="#6db4cf"/>
+      <stop offset="1" stop-color="#2a7a9b"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#sky)"/>
+  <rect width="400" height="300" fill="url(#glow)"/>
+  <circle cx="282" cy="140" r="20" fill="#fff2c2"/>
+  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146V300H0Z" fill="#c98868" opacity=".6"/>
+  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180V300H0Z" fill="#8f9a5c"/>
+  <path d="M0 214C64 198 130 202 196 212S318 196 400 206V300H0Z" fill="#5e8a45"/>
+  <path d="M0 246C80 232 150 238 220 244S340 234 400 240V300H0Z" fill="#4a7a3c"/>
+  <path d="M168 300C178 276 226 266 236 248S222 222 246 212L258 212C238 224 258 240 250 254S206 280 206 300Z" fill="url(#river)"/>
+  <path d="M214 270C220 266 228 266 234 262M226 250C230 248 236 248 240 246" stroke="#e6f5f8" stroke-width="2" stroke-linecap="round" fill="none" opacity=".7"/>
+  <g fill="#2f5233">
+    <path d="M26 232l11-32 11 32z"/><path d="M44 236l9-26 9 26z"/><path d="M8 238l8-22 8 22z"/>
+    <path d="M330 226l11-34 11 34z"/><path d="M350 230l9-27 9 27z"/><path d="M372 228l10-30 10 30z"/>
+    <path d="M110 222l7-20 7 20z"/><path d="M298 214l6-18 6 18z"/>
+  </g>
+  <g fill="#3a2313">
+    <path d="M36 232h2v6h-2zM52 236h2v5h-2zM340 226h2v6h-2zM381 228h2v6h-2z"/>
+  </g>
+</svg>

@@ -1,0 +1,274 @@
+/*
+ * Beaver Breakaway design tokens and base elements, shared by the feed card
+ * and the expanded shell. Direction: a cozy river-valley lodge at golden
+ * hour (warm wood, moss green, river blue), readable system UI type.
+ */
+
+:root {
+  --ink: #2b1a0e;
+  --ink-soft: #5c4634;
+  --cream: #fff6e3;
+  --cream-2: #f8e9c9;
+  --cream-3: #ecd3a4;
+  --wood-900: #3a2313;
+  --wood-700: #5e3a1f;
+  --wood-500: #8a5a32;
+  --wood-300: #c99159;
+  --moss-800: #234428;
+  --moss-600: #3d6e3e;
+  --moss-400: #6f9f55;
+  --moss-100: #e3efd2;
+  --river-800: #154a63;
+  --river-600: #23718f;
+  --river-400: #4ea3c4;
+  --river-100: #dcf0f6;
+  --gold: #f6b94f;
+  --gold-deep: #d6862a;
+  --sunset: #ef8a55;
+  --danger: #a3352b;
+  --danger-100: #f9e0da;
+  --focus: #0f4c6e;
+  --focus-halo: #fff6e3;
+  --radius-s: 10px;
+  --radius: 16px;
+  --radius-l: 22px;
+  --shadow: 0 2px 0 rgb(58 35 19 / 35%), 0 10px 24px rgb(58 35 19 / 18%);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-display: ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --tap: 44px;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  color: var(--ink);
+  font: 16px/1.4 var(--font);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: #e9a368 url('/assets/ui/valley.svg') center bottom / cover no-repeat;
+}
+
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--focus-halo);
+}
+
+.icon {
+  display: inline-grid;
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  place-items: center;
+}
+
+.icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Buttons: 44 px minimum targets, icon + text, a pressed "plank" feel. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 8px 16px;
+  border: 2px solid var(--wood-700);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.15;
+  cursor: pointer;
+  box-shadow: 0 3px 0 var(--wood-700);
+  touch-action: manipulation;
+  user-select: none;
+  transition: transform 80ms ease, box-shadow 80ms ease, background-color 120ms ease;
+}
+
+.btn:hover {
+  background: #fffaf0;
+}
+
+.btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--wood-700);
+}
+
+.btn-primary {
+  min-height: 52px;
+  padding: 10px 22px;
+  border-color: var(--wood-900);
+  background: linear-gradient(180deg, #ffd37d 0%, var(--gold) 55%, #eea83f 100%);
+  color: var(--wood-900);
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: 0 4px 0 var(--wood-900), inset 0 1px 0 rgb(255 255 255 / 55%);
+}
+
+.btn-primary:hover {
+  background: linear-gradient(180deg, #ffdb92 0%, #f8c262 55%, #f0ad48 100%);
+}
+
+.btn-primary:active {
+  box-shadow: 0 2px 0 var(--wood-900), inset 0 1px 0 rgb(255 255 255 / 55%);
+}
+
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--wood-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.btn-quiet:hover {
+  background: rgb(255 246 227 / 55%);
+}
+
+.btn-quiet:active {
+  transform: none;
+  box-shadow: none;
+}
+
+/* Ranked and practice labels: icon + word + shape, never colour alone. */
+.mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 3px 10px 3px 7px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.mode-badge[data-mode='ranked'] {
+  background: #fff1c9;
+  color: #6b3d08;
+}
+
+.mode-badge[data-mode='practice'] {
+  border-style: dashed;
+  background: var(--moss-100);
+  color: var(--moss-800);
+}
+
+.map-preview {
+  display: block;
+  border: 3px solid var(--wood-700);
+  border-radius: 12px;
+  background: var(--moss-400);
+  box-shadow: 0 3px 0 rgb(58 35 19 / 35%);
+}
+
+.spinner {
+  width: 44px;
+  height: 44px;
+  border: 5px solid rgb(255 246 227 / 50%);
+  border-top-color: var(--wood-700);
+  border-radius: 50%;
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: the system setting, or the in-game setting via data-motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) *,
+  :root:not([data-motion='full']) *::before,
+  :root:not([data-motion='full']) *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-motion='reduce'] *,
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-motion='reduce'] .spinner {
+  animation: none;
+  border-top-color: rgb(255 246 227 / 50%);
+  border-color: var(--wood-700);
+  border-style: dotted;
+}

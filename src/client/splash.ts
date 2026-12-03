@@ -1,5 +1,7 @@
-import { mountSplash } from './spike/splash.ts';
+import './styles/base.css';
+import './styles/splash.css';
+import { mountLaunchCard } from './shell/launch-card.ts';
 
-/** Coordinator-owned entry: the inline feed view. A20 provides the real launch card. */
+/** The inline feed view: the launch card only. No Phaser is loaded here. */
 const root = document.getElementById('app');
-if (root) mountSplash(root);
+if (root) mountLaunchCard(root);
