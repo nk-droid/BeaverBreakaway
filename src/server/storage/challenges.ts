@@ -1,7 +1,13 @@
 import type { UnavailableReason } from '../../shared/contracts/api.ts';
 import { ID_PATTERN, parseManifest } from '../../shared/contracts/manifest.ts';
 import { isRulesVersion } from '../../shared/contracts/rules.ts';
-import { Keys, type ChallengeRecord, type PostRecord, type Settings } from '../../shared/contracts/storage.ts';
+import {
+  Keys,
+  type ChallengeRecord,
+  type PostRecord,
+  type PublicationRecord,
+  type Settings,
+} from '../../shared/contracts/storage.ts';
 import { isDayKey, type DayKey } from '../../shared/contracts/time.ts';
 import { decodeJson, readJson, reportCorrupt, type StoreDeps } from './json.ts';
 import { isPostRecord, isSettings, isStoredChallenge } from './records.ts';
@@ -92,4 +98,64 @@ export const readDayChallengeId = async (deps: StoreDeps, dayKey: DayKey): Promi
     return null;
   }
   return challengeId;
+};
+
+/**
+ * The day's canonical post ID, from the publication record (written by
+ * A50), confirmed against the post's own record: published, canonical, not
+ * removed and bound to `challengeId`. Null otherwise.
+ */
+export const readPublishedPostId = async (deps: StoreDeps, dayKey: DayKey, challengeId: string): Promise<string | null> => {
+  const raw = await deps.redis.get(Keys.publish(dayKey));
+  if (raw === undefined) return null;
+  let record: unknown;
+  try {
+    record = JSON.parse(raw);
+  } catch {
+    reportCorrupt(deps, 'publication', 'not JSON', { dayKey });
+    return null;
+  }
+  const { state, postId } = (typeof record === 'object' && record !== null ? record : {}) as Partial<PublicationRecord>;
+  if (state !== 'PUBLISHED' || typeof postId !== 'string' || postId.length === 0) return null;
+  const post = await readPost(deps, postId);
+  return post && post.canonical && post.removedAt === null && post.dayKey === dayKey && post.challengeId === challengeId
+    ? postId
+    : null;
+};
+
+/** Display fields of a stored challenge, read even when its manifest no longer validates (D08). */
+export type ChallengeMetadata = {
+  title: string | null;
+  description: string | null;
+  dailyNumber: number | null;
+  voided: boolean;
+};
+
+/**
+ * Best-effort display metadata for an archive entry whose manifest cannot
+ * be loaded (missing, invalid or on retired rules). Every field is checked
+ * against the manifest schema's limits; anything else is null. Never used
+ * for gameplay.
+ */
+export const readChallengeMetadata = async (deps: StoreDeps, challengeId: string): Promise<ChallengeMetadata> => {
+  const none: ChallengeMetadata = { title: null, description: null, dailyNumber: null, voided: false };
+  const raw = await deps.redis.get(Keys.challenge(challengeId));
+  if (raw === undefined) return none;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return none;
+  }
+  if (typeof value !== 'object' || value === null) return none;
+  const { manifest, voided } = value as { manifest?: unknown; voided?: unknown };
+  const m = (typeof manifest === 'object' && manifest !== null ? manifest : {}) as Record<string, unknown>;
+  const text = (field: unknown, max: number): string | null =>
+    typeof field === 'string' && field.length > 0 && field.length <= max ? field : null;
+  return {
+    title: text(m.title, 60),
+    description: text(m.description, 160),
+    dailyNumber: Number.isSafeInteger(m.dailyNumber) && (m.dailyNumber as number) >= 1 ? (m.dailyNumber as number) : null,
+    voided: typeof voided === 'object' && voided !== null,
+  };
 };
