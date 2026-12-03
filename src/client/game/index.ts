@@ -42,6 +42,11 @@ export const mountGame: MountGame = (container, session, hooks) => {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
+  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number };
+  if (debug.__bbDebug) {
+    debug.__bbScene = scene;
+    debug.__bbCanvasSize = () => game.scale.width;
+  }
 
   return {
     start: () => runtime.start(),
