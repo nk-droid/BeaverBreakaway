@@ -5,16 +5,11 @@
     "outDir": "../dist/types/scripts",
     "rootDir": "..",
     "tsBuildInfoFile": "../dist/types/scripts/tsconfig.tsbuildinfo",
-    "types": [
-      "node"
-    ]
+    "types": ["node"]
   },
-  "include": [
-    "./**/*.ts"
-  ],
+  "include": ["./**/*.ts"],
   "references": [
-    {
-      "path": "../src/shared/tsconfig.json"
-    }
+    { "path": "../src/shared/tsconfig.json" },
+    { "path": "../src/server/tsconfig.json" }
   ]
 }

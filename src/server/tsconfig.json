@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "customConditions": [],
+    "exactOptionalPropertyTypes": false,
+    "outDir": "../../dist/types/server",
+    "rootDir": ".",
+    "tsBuildInfoFile": "../../dist/types/server/tsconfig.tsbuildinfo",
+    "types": ["node"]
+  },
+  "include": ["./**/*.ts", "./**/*.json"],
+  "references": [{ "path": "../shared/tsconfig.json" }]
+}

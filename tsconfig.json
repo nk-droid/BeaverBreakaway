@@ -5,6 +5,9 @@
       "path": "./src/shared/tsconfig.json"
     },
     {
+      "path": "./src/server/tsconfig.json"
+    },
+    {
       "path": "./scripts/tsconfig.json"
     },
     {
