@@ -254,6 +254,12 @@ export type BootstrapResponse = {
 
 // ---------------------------------------------------------------- rankings
 
+/**
+ * GET /api/leaderboard?page=N&day=YYYY-MM-DD (D-025). page is 1-based; day
+ * defaults to the trusted post's day and may only name an earlier frozen day.
+ */
+export type LeaderboardQuery = { page: number; day: DayKey | null };
+
 export type LeaderboardRow = { rank: number; displayName: string; score: number; isMe: boolean };
 
 export type LeaderboardResponse = {
