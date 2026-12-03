@@ -452,6 +452,58 @@ p.mod-alert {
   display: none;
 }
 
+/* Guided path to today's post. */
+.mod-guide {
+  border-color: var(--gold-deep);
+  background: #fff7e2;
+}
+
+.mod-steps {
+  display: grid;
+  gap: 10px;
+}
+
+.mod-step {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px solid var(--cream-3);
+  border-radius: var(--radius-s);
+  background: var(--cream);
+}
+
+.mod-step[data-state='current'] {
+  border-color: var(--wood-700);
+  box-shadow: 0 0 0 3px #fff1c9;
+}
+
+.mod-step[data-state='done'] {
+  opacity: 0.85;
+}
+
+.mod-step h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+
+.mod-step-num {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--wood-700);
+  color: var(--cream);
+  font-size: 14px;
+}
+
+.mod-step[data-state='done'] .mod-step-num {
+  background: var(--moss-600);
+}
+
 @media (max-width: 640px) {
   dialog.mod-panel {
     border-radius: 0;

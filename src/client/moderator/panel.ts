@@ -393,9 +393,138 @@ class ModeratorPanel {
     return box;
   }
 
+  /**
+   * The guided path to a live daily when today has no approved challenge:
+   * launch day, prepare from templates, review and approve today's exact
+   * hash, create the post. Works while automatic posting is paused.
+   */
+  private guideSection(status: ModStatus): HTMLElement | null {
+    const today = status.days[1];
+    const slot = status.week[0];
+    if (!today || !slot) return null;
+    const state = today.publication?.state;
+    if (state === 'PUBLISHED' || state === 'REMOVED' || today.uncertain || slot.frozenChallengeId) return null;
+
+    const launchDay = status.settings.launchDay;
+    const launchOk = launchDay !== null && launchDay <= status.today;
+    const approved = slot.entry?.state === 'APPROVED' ? slot.entry : null;
+    const draft = slot.candidates.find((candidate) => candidate.state === 'VALIDATED') ?? null;
+    const prepared = approved !== null || draft !== null;
+    type Step = { title: string; done: boolean; body: Child[] };
+
+    const setLaunch = h(
+      'button',
+      {
+        class: 'btn',
+        onClick: () =>
+          void this.act(setLaunch, async () => {
+            await this.api.settings({ launchDay: status.today });
+            return `Launch day set to today (${status.today}): today is Daily #1.`;
+          }),
+      },
+      icon('calendar'),
+      h('span', { text: 'Set the launch day to today' })
+    );
+    const prepare = h(
+      'button',
+      {
+        class: 'btn btn-primary',
+        data: { testid: 'mod-guide-prepare' },
+        onClick: () =>
+          void this.act(prepare, async () => {
+            const { results } = await this.api.prepare({});
+            const count = (kind: string): number => results.filter((r) => r.status === kind).length;
+            const first = results[0];
+            const todayNote = first && first.status === 'skipped' ? ` Today was skipped: ${first.detail ?? 'not available'}.` : '';
+            return `Prepared ${results.length} days: ${count('imported')} new, ${count('existing')} already prepared, ${count('skipped')} skipped, ${count('failed')} failed.${todayNote} Nothing is approved yet.`;
+          }),
+      },
+      icon('log'),
+      h('span', { text: 'Prepare the next 7 days' })
+    );
+    prepare.disabled = launchDay !== null && launchDay > status.today;
+    const review = h('div', { class: 'mod-guide-review' });
+    if (!approved && draft) void this.fillReview(review, draft.contentHash, slot);
+    const create = h(
+      'button',
+      {
+        class: 'btn btn-primary',
+        data: { testid: 'mod-guide-create' },
+        onClick: () => void this.act(create, async () => this.publicationOutcome(await this.api.ensure(status.today))),
+      },
+      icon('play'),
+      h('span', { text: "Create today's post" })
+    );
+    create.disabled = approved === null;
+
+    const steps: Step[] = [
+      {
+        title: 'Launch day',
+        done: launchOk,
+        body: launchOk
+          ? [h('p', { text: `Launch day ${launchDay}: today is Daily #${slot.dailyNumber ?? '?'}.` })]
+          : [
+              h('p', {
+                text:
+                  launchDay === null
+                    ? 'No launch day is set. Setting it to today makes today Daily #1 and keeps numbers stable when you prepare more days.'
+                    : `The launch day (${launchDay}) is after today, so today cannot be prepared. Set it to today to post today.`,
+              }),
+              h('div', { class: 'mod-actions' }, setLaunch),
+            ],
+      },
+      {
+        title: 'Prepare the next 7 days',
+        done: prepared,
+        body: [
+          h('p', { text: 'Builds today and the next six days from the reviewed templates, then validates and simulates each one. Nothing is approved for you.' }),
+          h('div', { class: 'mod-actions' }, prepare),
+        ],
+      },
+      {
+        title: "Review and approve today's challenge",
+        done: approved !== null,
+        body: approved
+          ? [h('p', {}, chip('APPROVED', 'ok'), ` ${approved.title} · `, hashCode(approved.contentHash))]
+          : draft
+            ? [h('p', { class: 'mod-hint', text: "Check the map and the report, then approve this exact hash. Any later edit makes a new hash that needs its own approval." }), review]
+            : [h('p', { class: 'mod-hint', text: "Prepare first; today's draft appears here for review." })],
+      },
+      {
+        title: "Create today's post",
+        done: false,
+        body: [
+          h('p', { class: 'mod-hint', text: 'Posts once, as the app, even while automatic posting is paused. Safe to repeat.' }),
+          h('div', { class: 'mod-actions' }, create),
+        ],
+      },
+    ];
+    const current = steps.findIndex((step) => !step.done);
+    return h(
+      'section',
+      { class: 'mod-section mod-guide', attrs: { 'aria-labelledby': 'mod-guide-title' }, data: { testid: 'mod-guide' } },
+      h('h3', { id: 'mod-guide-title', text: "Get today's daily live" }),
+      h('p', { class: 'mod-hint', text: 'Today has no approved challenge yet. Follow these steps; each one is explicit and safe to repeat.' }),
+      h(
+        'ol',
+        { class: 'mod-steps' },
+        ...steps.map((step, i) =>
+          h(
+            'li',
+            { class: 'mod-step', data: { state: step.done ? 'done' : i === current ? 'current' : 'waiting' }, attrs: i === current ? { 'aria-current': 'step' } : {} },
+            h('h4', {}, h('span', { class: 'mod-step-num', text: String(i + 1) }), h('span', { text: step.title }), step.done ? chip('Done', 'ok') : i === current ? chip('Next', 'warn') : null),
+            ...step.body
+          )
+        )
+      )
+    );
+  }
+
   private todayTab(status: ModStatus): HTMLElement[] {
     const [yesterday, today] = status.days;
     const sections: HTMLElement[] = [];
+    const guide = this.guideSection(status);
+    if (guide) sections.push(guide);
     if (today) {
       const published = today.publication?.state === 'PUBLISHED';
       const create = h('button', { class: 'btn btn-primary', onClick: () => void this.act(create, async () => this.publicationOutcome(await this.api.ensure(status.today))) }, icon('play'), h('span', { text: "Create today's missing post" }));

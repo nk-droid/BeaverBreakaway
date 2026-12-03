@@ -6,6 +6,8 @@ import {
   type ModBundledImportResponse,
   type ModExcludeResponse,
   type ModImportResponse,
+  type ModPrepareRequest,
+  type ModPrepareResponse,
   type ModPublishResponse,
   type ModRankingsResponse,
   type ModSettingsRequest,
@@ -70,6 +72,7 @@ export const modApi = {
     request<ModRankingsResponse>('GET', `/api/mod/leaderboard?day=${encodeURIComponent(day)}&page=${page}`),
   importManifest: (manifest: unknown) => request<ModImportResponse>('POST', '/api/mod/challenges/import', { manifest }),
   importBundled: () => request<ModBundledImportResponse>('POST', '/api/mod/challenges/import-bundled', {}),
+  prepare: (body: ModPrepareRequest = {}) => request<ModPrepareResponse>('POST', '/api/mod/challenges/prepare', body),
   approve: (dayKey: DayKey, contentHash: string) =>
     request<ModApproveResponse>('POST', '/api/mod/challenges/approve', { dayKey, contentHash }),
   ensure: (dayKey: DayKey) => request<ModPublishResponse>('POST', '/api/mod/daily/ensure', { dayKey }),

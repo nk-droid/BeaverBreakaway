@@ -14,6 +14,8 @@ import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { buildValidationReport, materialize, parseTemplate } from '../../src/shared/challenges/index.ts';
+import type { ContentView, ModDayView, ModQueueDay, ModStatus, PublicationView } from '../../src/shared/contracts/api.ts';
 import { withContentHash, type DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { DAY_MS, addDays, dayKeyOf, dayStartMs, isoOf } from '../../src/shared/contracts/time.ts';
 
@@ -136,6 +138,109 @@ const tomorrowManifest = (): DailyManifest => {
 
 const panel = '[data-testid="mod-panel"]';
 
+/**
+ * A fresh install for the guided flow: no launch day, nothing prepared. The
+ * harness always seeds a frozen day, so these tests answer /api/mod/* from a
+ * small state machine with a real materialized manifest and report (the
+ * server side of the same flow is covered by tests/integration/mod-prepare).
+ */
+const freshInstall = async (page: Page): Promise<{ calls: { path: string; body: unknown }[]; manifest: DailyManifest; today: string }> => {
+  const today = dayKeyOf(Date.now());
+  const parsed = parseTemplate(JSON.parse(readFileSync(new URL('../../content/templates/mill-creek.json', import.meta.url), 'utf8')) as unknown);
+  if (!parsed.ok) throw new Error('template');
+  const manifest = materialize(parsed.value, { dayKey: today, dailyNumber: 1 });
+  const report = buildValidationReport(manifest, isoOf(Date.now()), { invariantStride: 3 });
+  const state = { launchDay: null as string | null, prepared: false, approved: false, published: false };
+  const calls: { path: string; body: unknown }[] = [];
+  const publication = (): PublicationView => ({
+    dayKey: today,
+    challengeId: manifest.challengeId,
+    contentHash: manifest.contentHash,
+    state: 'PUBLISHED',
+    attemptId: 'attempt1',
+    postId: 't3_mocked',
+    lastTransitionAt: isoOf(Date.now()),
+    error: null,
+    duplicates: [],
+  });
+  const day = (dayKey: string, live: boolean): ModDayView => ({
+    dayKey,
+    publication: live ? publication() : null,
+    uncertain: false,
+    needsModerator: false,
+    competition: { state: 'OPEN', challengeId: live ? manifest.challengeId : null, title: live ? manifest.title : null, dailyNumber: live ? 1 : null, voidReason: null },
+    post: live ? { postId: 't3_mocked', canonical: true, removed: false } : null,
+  });
+  const status = (): ModStatus => {
+    const week: ModQueueDay[] = Array.from({ length: 7 }, (_, i) => ({
+      dayKey: addDays(today, i),
+      dailyNumber: state.launchDay ? i + 1 : null,
+      entry:
+        i === 0 && state.approved
+          ? { dayKey: today, challengeId: manifest.challengeId, title: manifest.title, contentHash: manifest.contentHash, state: state.published ? 'FROZEN' : 'APPROVED', approvedBy: 'mod', approvedAt: isoOf(Date.now()) }
+          : null,
+      frozenChallengeId: i === 0 && state.published ? manifest.challengeId : null,
+      candidates:
+        i === 0 && state.prepared && !state.approved
+          ? [{ contentHash: manifest.contentHash, dayKey: today, challengeId: manifest.challengeId, title: manifest.title, state: 'VALIDATED', ok: true, errors: 0, warnings: 0, importedAt: isoOf(Date.now()) }]
+          : [],
+    }));
+    return {
+      today,
+      settings: { publishingEnabled: false, launchDay: state.launchDay },
+      publication: state.published ? publication() : null,
+      queue: week.flatMap((d) => (d.entry ? [d.entry] : [])),
+      queueWarning: true,
+      health: [],
+      recentAudit: [],
+      serverNow: isoOf(Date.now()),
+      days: [day(addDays(today, -1), false), day(today, state.published)],
+      week,
+      imports: [],
+      audit: [],
+      storage: { ok: true, failing: [] },
+      cleanup: { backlog: 0, backlogCapped: false, lastCompletedAt: null, inProgress: false },
+      bundled: 7,
+    };
+  };
+  await page.route('**/api/mod/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const raw = request.postData();
+    const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    calls.push({ path, body });
+    let payload: unknown;
+    if (path === '/api/mod/status') payload = status();
+    else if (path === '/api/mod/settings') {
+      state.launchDay = (body?.launchDay as string | undefined) ?? state.launchDay;
+      payload = { status: 'updated', settings: { publishingEnabled: false, launchDay: state.launchDay } };
+    } else if (path === '/api/mod/challenges/prepare') {
+      state.prepared = true;
+      payload = {
+        startDay: today,
+        days: 7,
+        anchorDay: today,
+        launchDay: state.launchDay,
+        results: Array.from({ length: 7 }, (_, i) => ({ dayKey: addDays(today, i), dailyNumber: i + 1, templateId: 'mill-creek', status: 'imported', contentHash: i === 0 ? manifest.contentHash : null, state: 'VALIDATED', approvedHash: null, detail: null })),
+      };
+    } else if (path.startsWith('/api/mod/content/')) {
+      const view: ContentView = { contentHash: manifest.contentHash, state: state.approved ? 'APPROVED' : 'VALIDATED', manifest, report, importedAt: isoOf(Date.now()), approvedBy: null, approvedAt: null };
+      payload = view;
+    } else if (path === '/api/mod/challenges/approve') {
+      state.approved = true;
+      payload = { dayKey: today, contentHash: manifest.contentHash, status: 'approved', replaced: null };
+    } else if (path === '/api/mod/daily/ensure') {
+      state.published = true;
+      payload = { result: { dayKey: today, status: 'published', state: 'PUBLISHED', postId: 't3_mocked', attemptId: 'attempt1', detail: null, created: true, duplicates: [] }, publication: publication() };
+    } else {
+      await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'NOT_FOUND', message: path, retryable: false }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
+  });
+  return { calls, manifest, today };
+};
+
 describe('moderator tools in the browser', { skip }, () => {
   before(async () => {
     await startHarness();
@@ -230,6 +335,48 @@ describe('moderator tools in the browser', { skip }, () => {
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('[data-testid="mod-panel"]'));
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'mod-entry');
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("guides a fresh install from an unset launch day to today's live post with explicit approval", async () => {
+    const { context, page, errors } = await open(SIZES.desktop, 'mod');
+    try {
+      const { calls, manifest, today } = await freshInstall(page);
+      await page.click('[data-testid="mod-entry"]');
+      const guide = page.locator('[data-testid="mod-guide"]');
+      await guide.waitFor();
+      assert.match((await guide.textContent()) ?? '', /No launch day is set/);
+      await assertTapTargets(page, '[data-testid="mod-guide"]', 'guide');
+      await shot(page, 'mod-guide-1-launch-day');
+
+      await page.click('text=Set the launch day to today');
+      await page.waitForFunction(() => /Launch day set to today/.test(document.querySelector('.mod-live')?.textContent ?? ''));
+      await page.click('[data-testid="mod-guide-prepare"]');
+      await page.waitForSelector('[data-testid="mod-guide"] canvas.map-preview');
+      const approve = page.locator(`[data-testid="mod-guide"] >> text=Approve this exact hash for ${today}`);
+      await approve.waitFor();
+      assert.ok(((await guide.textContent()) ?? '').includes(manifest.contentHash), 'the exact hash is shown before approval');
+      assert.equal(await page.isDisabled('[data-testid="mod-guide-create"]'), true, 'create waits for approval');
+      await shot(page, 'mod-guide-2-review');
+
+      await approve.click();
+      await page.waitForFunction(() => !(document.querySelector('[data-testid="mod-guide-create"]') as HTMLButtonElement | null)?.disabled);
+      await shot(page, 'mod-guide-3-approved');
+      await page.click('[data-testid="mod-guide-create"]');
+      await page.waitForFunction(() => /Posted t3_mocked/.test(document.querySelector('.mod-live')?.textContent ?? ''));
+      assert.equal(await guide.count(), 0, 'the guide disappears once today is live');
+      await shot(page, 'mod-guide-4-live');
+
+      const mutations = calls.filter((call) => call.path !== '/api/mod/status' && !call.path.startsWith('/api/mod/content/'));
+      assert.deepEqual(mutations, [
+        { path: '/api/mod/settings', body: { launchDay: today } },
+        { path: '/api/mod/challenges/prepare', body: {} },
+        { path: '/api/mod/challenges/approve', body: { dayKey: today, contentHash: manifest.contentHash } },
+        { path: '/api/mod/daily/ensure', body: { dayKey: today } },
+      ]);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
