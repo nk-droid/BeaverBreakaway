@@ -775,7 +775,7 @@ export class ShellApp {
     const active = boot.player.activeRun;
     if (pending.length === 0) {
       if (active && active.state === 'ISSUED' && (parseIso(active.finishAt) ?? 0) > this.clock.now()) {
-        this.setNotice('pending', 'A ranked round you started elsewhere is still running. You can start another once it closes.');
+        this.setNotice('pending', 'Your ranked round elsewhere is still running.');
       }
       return;
     }
@@ -789,7 +789,7 @@ export class ShellApp {
 
   private async recoverOne(run: PendingRun, attempt = 1): Promise<void> {
     const deadline = pendingDeadline(run);
-    this.setNotice('pending', `Sending your saved ranked run from ${formatDay(run.dayKey)}…`);
+    this.setNotice('pending', `Sending your saved run (${formatDay(run.dayKey)})…`);
     try {
       const receipt = await this.api.submitRun(
         { runId: run.runId, contentHash: run.contentHash, rulesVersion: run.rulesVersion, frames: pendingFrames(run) },
@@ -799,18 +799,18 @@ export class ShellApp {
       if (this.boot && run.dayKey === this.boot.challenge?.manifest.dayKey) {
         this.boot = { ...this.boot, player: { ...this.boot.player, best: receipt.personalBest } };
       }
-      this.setNotice('verified', `Your saved ranked run was verified: ${receipt.score} ${receipt.score === 1 ? 'log' : 'logs'} banked.`, {
-        label: 'See rankings',
+      this.setNotice('verified', `Saved run verified: ${receipt.score} ${receipt.score === 1 ? 'log' : 'logs'} banked.`, {
+        label: 'Ranks',
         run: () => this.machine.tryGo('Leaderboard', { from: 'launch' }),
       });
     } catch (error) {
       const outcome = submissionOutcome(error, this.clock.now(), deadline);
       if (outcome.kind === 'unranked') {
         removePending(run.runId);
-        this.setNotice('unranked', `Your saved ranked run wasn’t ranked: ${outcome.message}`);
+        this.setNotice('unranked', `Saved run not ranked: ${outcome.message}`);
         return;
       }
-      this.setNotice('retry', 'Your saved ranked run couldn’t be sent yet. It stays on this device and will be tried again.');
+      this.setNotice('retry', 'Saved run not sent yet. Retrying soon.');
       if (attempt < 4) {
         await new Promise((resolve) => window.setTimeout(resolve, 3_000 * attempt));
         await this.recoverOne(run, attempt + 1);

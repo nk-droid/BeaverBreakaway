@@ -136,8 +136,8 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     } else {
       // Never an empty box: the training river is what this post offers.
       const copy = noDailyCopy(boot);
-      setText(dayPrefix, '');
-      setText(dayText, 'Practice');
+      // The badge and the preview's tag say practice; the day tag has nothing to add.
+      dayText.closest('.day')?.setAttribute('hidden', '');
       setText(title, copy.title);
       setText(twist, copy.detail);
       // The preview shows what the primary button plays: the past day when one

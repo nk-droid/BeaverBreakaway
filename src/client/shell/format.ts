@@ -208,7 +208,7 @@ export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: s
   const message = boot.unavailable?.message ?? 'This post has no daily challenge.';
   switch (reason) {
     case 'NO_CHALLENGE':
-      return { title: 'Today’s river isn’t out yet', detail: 'Practice while you wait.', retry: false };
+      return { title: 'Today’s river isn’t out yet', detail: 'Warm up while you wait.', retry: false };
     case 'NOT_CANONICAL':
       return { title: 'This isn’t today’s daily post', detail: message, retry: false };
     case 'STORAGE_UNAVAILABLE':

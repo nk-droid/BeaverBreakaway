@@ -163,6 +163,7 @@
 
 .card-foot {
   display: flex;
+  min-height: var(--tap);
   align-items: center;
   justify-content: space-between;
   gap: 4px;

@@ -48,9 +48,7 @@ export const describeBootError = (error: unknown): ErrorInfo => {
   return info(
     'bootstrap',
     'Couldn’t load the river',
-    offline
-      ? 'The game server didn’t answer. Check your connection and try again.'
-      : 'Something went wrong while loading today’s challenge. Try again in a moment.'
+    offline ? 'Check your connection, then try again.' : 'Something went wrong. Try again in a moment.'
   );
 };
 
@@ -65,34 +63,34 @@ export const describeUnavailable = (boot: BootstrapResponse): ErrorInfo => {
 };
 
 export const describeAssetError = (): ErrorInfo =>
-  info('assets', 'The game didn’t load', 'Some game files failed to download. Try again; nothing was ranked.');
+  info('assets', 'The game didn’t load', 'Some files failed to download. Nothing was ranked.');
 
 /** A failed ranked start. Nothing was played, so every case can go back or retry. */
 export const describeStartError = (error: unknown): ErrorInfo => {
   if (!isApiRequestError(error)) return info('session', 'Couldn’t start the run', 'Something went wrong. Try again.');
   switch (error.code) {
     case 'AUTH_REQUIRED':
-      return info('auth', 'Sign in to play ranked', 'Ranked runs need a Reddit account. You can practice without one.', {
+      return info('auth', 'Sign in to play ranked', 'Practice works without an account.', {
         signIn: true,
         practice: true,
         retry: false,
       });
     case 'DAILY_CLOSED':
-      return info('closed', 'Ranked play has closed for this day', 'You can still practice this map.', { practice: true, retry: false });
+      return info('closed', 'Ranked play has closed today', 'You can still practice this map.', { practice: true, retry: false });
     case 'CHALLENGE_UNAVAILABLE':
     case 'VERSION_MISMATCH':
       return info('unavailable', 'This challenge can’t be ranked', error.message, { practice: true });
     case 'RATE_LIMITED':
     case 'STORAGE_UNAVAILABLE':
     case 'VERIFICATION_BUSY':
-      return info('busy', 'The river is busy', 'Too many runs at once. Wait a few seconds and try again.', { practice: true });
+      return info('busy', 'The river is busy', 'Wait a few seconds, then try again.', { practice: true });
     case 'RUN_ACTIVE':
-      return info('session', 'A ranked run is already going', 'Finish or wait out your other ranked run (it lasts about a minute), then try again.', {
+      return info('session', 'A ranked run is already going', 'It ends within a minute. Then try again.', {
         practice: true,
       });
     default:
       return error.kind === 'network' || error.kind === 'timeout'
-        ? info('session', 'Couldn’t reach the river', 'Your run was not started. Check your connection and try again.', { practice: true })
+        ? info('session', 'Couldn’t reach the river', 'Your run didn’t start. Check your connection.', { practice: true })
         : info('session', 'Couldn’t start the run', error.message, { practice: true });
   }
 };
