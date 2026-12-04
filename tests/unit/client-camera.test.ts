@@ -35,12 +35,12 @@ const camera = (width: number, height: number, reduced = false, ratio = 1): Foll
 const close = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) <= eps;
 
 describe('view choice', () => {
-  it('keeps the whole world when tiles would be at least 28 CSS px, and follows below that', () => {
+  it('keeps the whole world when tiles would be at least 25 CSS px, and follows below that', () => {
     assert.equal(fullViewMinField(), 24 * FULL_VIEW_MIN_TILE_PX);
     assert.equal(FULL_VIEW_FIELD, fullViewMinField(), 'the play layout zooms exactly the fields the camera follows on');
-    assert.equal(chooseView(672, 672).mode, 'full');
-    assert.equal(chooseView(671, 671).mode, 'follow');
-    for (const [w, h] of [[796, 796], [812, 812], [723, 723], [1000, 700]] as const) {
+    assert.equal(chooseView(600, 600).mode, 'full');
+    assert.equal(chooseView(599, 599).mode, 'follow');
+    for (const [w, h] of [[796, 796], [812, 812], [723, 723], [1000, 700], [612, 612]] as const) {
       const view = chooseView(w, h);
       assert.equal(view.mode, 'full', `${w}x${h}`);
       assert.ok(close(view.tilePx, Math.min(w, h) / 24));

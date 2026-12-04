@@ -331,7 +331,8 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
       { kind: 'tablet', size: { width: 820, height: 1180 }, zoomed: false },
       { kind: 'tablet', size: { width: 1180, height: 820 }, zoomed: false },
       { kind: 'desktop', size: { width: 1440, height: 900 }, zoomed: false },
-      { kind: 'desktop', size: { width: 1024, height: 700 }, zoomed: true },
+      { kind: 'desktop', size: { width: 1024, height: 700 }, zoomed: false },
+      { kind: 'desktop', size: { width: 860, height: 560 }, zoomed: true },
     ];
     for (const kind of ['phone', 'tablet', 'desktop'] as const) {
       const group = layouts.filter((l) => l.kind === kind);
@@ -386,7 +387,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     } finally {
       await phone.context.close();
     }
-    const desktop = await startRound('desktop', { width: 1024, height: 700 });
+    const desktop = await startRound('desktop', { width: 860, height: 560 });
     try {
       await desktop.page.click('.minimap');
       assert.equal(await desktop.page.evaluate(() => document.activeElement?.classList.contains('minimap')), false, 'the map never takes focus');

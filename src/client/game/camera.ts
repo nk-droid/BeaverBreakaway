@@ -22,7 +22,7 @@
  * changes input, timing or rules.
  */
 
-export const FULL_VIEW_MIN_TILE_PX = 28;
+export const FULL_VIEW_MIN_TILE_PX = 25;
 export const FOLLOW_TILE_PX = 30;
 export const MIN_TILES_ACROSS = 11;
 /** Look-ahead: this much of the (smoothed) velocity, capped to a share of the view. */

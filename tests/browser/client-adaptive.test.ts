@@ -182,7 +182,7 @@ const checkLayout = (s: Snapshot, kind: Kind, label: string): void => {
     // D-039: a zoomed field follows the beaver, so it may grow along the free axis.
     const aspect = Math.max(s.field.width, s.field.height) / Math.min(s.field.width, s.field.height);
     assert.ok(aspect <= 1.61, `${label}: zoomed field within 1.6:1 (${s.field.width}x${s.field.height})`);
-    assert.ok(Math.min(s.field.width, s.field.height) < 672, `${label}: only small fields zoom`);
+    assert.ok(Math.min(s.field.width, s.field.height) < 600, `${label}: only small fields zoom`);
   } else {
     assert.ok(Math.abs(s.field.width - s.field.height) <= 1, `${label}: the field is square`);
   }

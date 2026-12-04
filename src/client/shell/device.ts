@@ -50,8 +50,8 @@ export type PlayLayout = {
 
 /** Below this the field stays put and a tiny window clips instead (nothing real is that small). */
 const MIN_FIELD = 120;
-/** The smallest square field that shows the whole 24-tile world at 28 CSS px a tile (camera.ts `fullViewMinField`). */
-export const FULL_VIEW_FIELD = 24 * 28;
+/** The smallest square field that shows the whole 24-tile world at 25 CSS px a tile (camera.ts `fullViewMinField`). */
+export const FULL_VIEW_FIELD = 24 * 25;
 /** A zoomed field grows along its free axis up to this aspect ratio. */
 export const ZOOMED_MAX_ASPECT = 1.6;
 
