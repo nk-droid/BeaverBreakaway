@@ -165,6 +165,13 @@ describe('client shell in the browser', { skip }, () => {
       assert.match(text ?? '', /three-log bridge/);
       assert.match(text ?? '', /Ranked/);
       assert.match(text ?? '', /New river in \d+h \d{2}m|New river in \d+m/);
+      // The status reads as icon chips, and the twist stays on one line (its whole sentence is still in the text).
+      assert.ok((await page.locator('.status .chip').count()) >= 1, 'the status shows as chips');
+      const twist = await page.evaluate(() => {
+        const el = document.querySelector('.twist')!;
+        return { height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) };
+      });
+      assert.ok(twist.height <= twist.line * 1.5, `a one-line twist (${twist.height}px for ${twist.line}px lines)`);
       const canvas = await page.evaluate(() => {
         const c = document.querySelector('canvas.map-preview') as HTMLCanvasElement;
         return { w: c.width, css: c.getBoundingClientRect().width, label: c.getAttribute('aria-label') };
@@ -215,6 +222,16 @@ describe('client shell in the browser', { skip }, () => {
         assert.equal(await page.locator('.help-step').count(), 3);
         await assertNoPageScroll(page, `${name} help`);
         await assertTapTargets(page, `${name} help`);
+        // Pictures with a few words each; the full rules are one tap away and come back to the steps.
+        const captions = await page.$$eval('.help-step p', (els) => els.map((el) => el.textContent ?? ''));
+        for (const caption of captions) assert.ok(caption.trim().split(/\s+/).length <= 6, `${name}: a short caption (${caption})`);
+        await page.click('.help-rules-toggle');
+        assert.equal(await page.isVisible('.help-rules'), true, `${name}: rules shown`);
+        assert.equal(await page.isVisible('.help-steps'), false, `${name}: steps hidden behind the rules`);
+        assert.ok((await page.locator('.help-rules li').count()) >= 6, `${name}: every rule listed`);
+        assert.equal(await page.getAttribute('.help-rules-toggle', 'aria-expanded'), 'true');
+        await page.click('.help-rules-toggle');
+        assert.equal(await page.isVisible('.help-steps'), true, `${name}: back to the steps`);
         await page.click('.help-done');
         await waitForScreen(page, 'Launch');
         await assertNoPageScroll(page, `${name} launch`);

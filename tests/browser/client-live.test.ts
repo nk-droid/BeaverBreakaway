@@ -139,6 +139,10 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       assert.match((await ann.page.textContent('.lobby-card')) ?? '', /ranked daily/);
       assert.match((await ann.page.textContent('.lobby-countdown')) ?? '', /^0:\d\d$/);
       assert.equal(await ann.page.textContent('.lobby-beaver[data-me="true"] .lobby-name'), 'lobbyann');
+      // Eight seats: the two beavers who joined, then empty stumps; the count is read out as a sentence.
+      assert.equal(await ann.page.locator('.lobby-roster > li').count(), 8, 'a seat for every beaver a race can hold');
+      assert.match((await ann.page.textContent('.lobby-count')) ?? '', /2 of 8 beavers ready/);
+      assert.equal(await ann.page.textContent('.lobby-seats-count'), '2/8');
       await bob.page.click('.lobby-leave');
       await waitScreen(bob.page, 'Launch');
       await ann.page.waitForFunction(() => document.querySelectorAll('.lobby-beaver').length === 1, null, { timeout: 10_000 });
