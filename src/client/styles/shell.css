@@ -1702,6 +1702,7 @@
 
   .result-status {
     justify-content: flex-start;
+    justify-self: start;
     text-align: left;
   }
 
@@ -3895,6 +3896,23 @@ dialog.settings {
 
 .page-live-results[data-state='checking'] .result-status {
   color: var(--ink-soft);
+}
+
+/* The live card stays centred at every size: the head, the stamp and the chips. */
+.page-live-results .results-head,
+.page-live-results .results-head h1,
+.page-live-results .result-standing {
+  justify-content: center;
+  text-align: center;
+}
+
+.live-results-card > .result-status {
+  align-self: center;
+  justify-content: center;
+}
+
+.live-results-card > .result-status:has(.result-status-detail) {
+  align-self: stretch;
 }
 
 /* In play: standings along the top of the field, and the reconnecting banner. */
