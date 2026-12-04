@@ -12,10 +12,12 @@
  *  - ranking.ts      best records, leaderboard set, score histogram, exclusions
  *  - profile.ts      participation days and the userDays removal index
  *  - replays.ts      bounded diagnostic replay samples
+ *  - live.ts         live match records, rooms, inputs and results (C7)
  */
 export * from './challenges.ts';
 export * from './expiry.ts';
 export * from './json.ts';
+export * from './live.ts';
 export * from './profile.ts';
 export * from './ranking.ts';
 export * from './rate.ts';
