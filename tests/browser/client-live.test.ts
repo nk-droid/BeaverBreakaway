@@ -131,7 +131,7 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
     const ann = await open('lobbyann', '');
     const bob = await open('lobbybob', '');
     try {
-      assert.match((await ann.page.textContent('.launch-play')) ?? '', /Join the live race/);
+      assert.match((await ann.page.textContent('.launch-play')) ?? '', /Race live/);
       await ann.page.click('.launch-play');
       await bob.page.click('.launch-play');
       await waitScreen(ann.page, 'Lobby');
@@ -207,7 +207,8 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       assert.equal(await ann.page.locator('.live-table tbody tr').count(), 2);
       assert.match((await ann.page.textContent('.live-standing')) ?? '', /Your best today/);
       assert.match((await ann.page.textContent('.live-next')) ?? '', /Next round you can join starts in \d:\d\d/);
-      assert.match((await ann.page.textContent('.live-again')) ?? '', /Join next round/);
+      assert.match((await ann.page.textContent('.live-again')) ?? '', /Race again/);
+      assert.equal(await ann.page.getAttribute('.live-again', 'aria-label'), 'Join next round');
       assert.deepEqual([...ann.errors, ...bob.errors], []);
     } finally {
       await ann.context.close();

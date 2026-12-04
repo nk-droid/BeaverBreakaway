@@ -473,11 +473,11 @@ export class LiveFlow {
         if (match !== this.match) return;
         const code = isApiRequestError(error) ? error.code : null;
         if (code === 'CHALLENGE_UNAVAILABLE' || code === 'NOT_FOUND') {
-          this.results?.fail('The server hasn’t scored this race yet; your device’s count is shown. Your best updates once it’s scored.');
+          this.results?.fail('Not scored yet: your device’s count is shown.');
           return;
         }
         if (this.deps.clock.now() > deadline) {
-          this.results?.fail('Couldn’t reach the server to confirm this race. Your device’s count is shown.');
+          this.results?.fail('Server unreachable: your device’s count is shown.');
           return;
         }
         const hint = isApiRequestError(error) ? error.retryAfterMs : null;
@@ -532,7 +532,14 @@ export class LiveFlow {
   /** Results: the next round you can join (the one right after yours closes before it ends). */
   private withNextRound(el: HTMLElement): HTMLElement {
     const time = h('b', { class: 'live-next-time' });
-    const line = h('p', { class: 'live-next' }, icon('clock'), h('span', { text: 'Next round you can join starts in ' }), time);
+    const line = h(
+      'p',
+      { class: 'live-next', attrs: { title: 'Next round you can join' } },
+      icon('hourglass'),
+      h('span', { class: 'sr-only', text: 'Next round you can join starts in ' }),
+      h('span', { attrs: { 'aria-hidden': 'true' }, text: 'Next race' }),
+      time
+    );
     const update = (): void => {
       if (!line.isConnected && this.deps.screen() !== 'LiveResults') return;
       const left = nextRoundStart(this.deps.clock.now()) - this.deps.clock.now();

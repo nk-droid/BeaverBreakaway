@@ -1,14 +1,17 @@
 import type { LiveResultResponse } from '../../../shared/contracts/live.ts';
 import { slotMark } from '../../live/colours.ts';
 import type { LiveLocalResult } from '../../live/runtime.ts';
+import { chip, medal, ordinal } from '../chips.ts';
 import { fill, h, icon, setText } from '../dom.ts';
+import type { IconName } from '../icons.ts';
 import { pageClass, type View } from './view.ts';
 
 /**
  * Live match results (D-037). The device's own prediction shows at once,
- * labelled as unconfirmed; the server's replay of everyone's stored inputs
+ * stamped as being checked; the server's replay of everyone's stored inputs
  * replaces it as soon as it arrives and is the only truth (places, scores,
- * the daily best and rank).
+ * the daily best and rank). Places are medals, the columns are icons, and
+ * every sentence stays for screen readers.
  */
 
 export type LiveResultsState = 'checking' | 'confirmed' | 'unconfirmed';
@@ -16,11 +19,9 @@ export type LiveResultsActions = { raceAgain(): void; leaderboard(): void; toLau
 
 type Row = { slot: number; place: number; name: string; score: number; bumps: number; logsLost: number; me: boolean };
 
-const ordinal = (n: number): string => {
-  const mod100 = n % 100;
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
-  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-};
+/** A column head as an icon; its word is for screen readers and the tooltip. */
+const col = (name: IconName | null, word: string): HTMLTableCellElement =>
+  h('th', { attrs: { scope: 'col', title: word } }, name ? icon(name) : null, h('span', { class: name ? 'sr-only' : '', text: word }));
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -31,11 +32,12 @@ export const liveResultsView = (
   actions: LiveResultsActions
 ): View & { confirm(result: LiveResultResponse): void; fail(message: string): void } => {
   const place = h('h1', { id: 'live-results-title' });
-  const statusText = h('span', { class: 'result-status-text' });
-  const status = h('p', { class: 'result-status', role: 'status' }, h('span', { class: 'spinner', attrs: { 'aria-hidden': 'true' } }), statusText);
+  const stampWord = h('b', { text: 'Checking' });
+  const statusText = h('span', { class: 'result-status-text sr-only' });
+  const status = h('p', { class: 'result-status', role: 'status' }, h('span', { class: 'spinner', attrs: { 'aria-hidden': 'true' } }), stampWord, statusText);
   const body = h('tbody');
   const standing = h('p', { class: 'result-standing live-standing', hidden: true });
-  const again = h('button', { class: 'btn btn-primary live-again', onClick: () => actions.raceAgain() }, icon('play'), h('span', { text: 'Join next round' }));
+  const again = h('button', { class: 'btn btn-primary live-again', attrs: { 'aria-label': 'Join next round' }, onClick: () => actions.raceAgain() }, icon('play'), h('span', { text: 'Race again' }));
 
   const el = h(
     'section',
@@ -43,17 +45,18 @@ export const liveResultsView = (
     h(
       'div',
       { class: 'panel live-results-card' },
-      h('div', { class: 'results-head' }, h('p', { class: 'results-day', text: `Live race · ${title}` }), place),
+      h(
+        'div',
+        { class: 'results-head' },
+        place,
+        h('p', { class: 'results-day' }, h('span', { class: 'lobby-live' }, h('i', { class: 'live-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: 'Live' })), h('span', { class: 'sr-only', text: ' race · ' }), h('span', { text: title }))
+      ),
       status,
       h(
         'table',
         { class: 'live-table' },
         h('caption', { class: 'sr-only', text: 'Match standings' }),
-        h(
-          'thead',
-          {},
-          h('tr', {}, h('th', { text: '#', attrs: { scope: 'col' } }), h('th', { text: 'Beaver', attrs: { scope: 'col' } }), h('th', { text: 'Banked', attrs: { scope: 'col' } }), h('th', { text: 'Bumps', attrs: { scope: 'col' } }), h('th', { text: 'Lost', attrs: { scope: 'col' } }))
-        ),
+        h('thead', {}, h('tr', {}, col(null, '#'), col('user', 'Beaver'), col('lodge', 'Banked'), col('bump', 'Bumps'), col('alert', 'Lost'))),
         body
       ),
       standing,
@@ -61,8 +64,8 @@ export const liveResultsView = (
         'div',
         { class: 'results-actions' },
         again,
-        h('button', { class: 'btn', onClick: () => actions.leaderboard() }, icon('podium'), h('span', { text: 'Leaderboard' })),
-        h('button', { class: 'btn btn-quiet', onClick: () => actions.toLaunch() }, icon('back'), h('span', { text: 'Back to the lodge' }))
+        h('button', { class: 'btn', attrs: { 'aria-label': 'Leaderboard' }, onClick: () => actions.leaderboard() }, icon('podium'), h('span', { text: 'Ranks' })),
+        h('button', { class: 'btn', attrs: { 'aria-label': 'Back to the lodge' }, onClick: () => actions.toLaunch() }, icon('back'), h('span', { text: 'Back' }))
       )
     )
   );
@@ -76,7 +79,7 @@ export const liveResultsView = (
           h(
             'tr',
             { data: { me: String(row.me), slot: String(row.slot) } },
-            h('td', { class: 'live-place', text: String(row.place) }),
+            h('td', { class: 'live-place' }, medal(row.place, `Place ${row.place}`)),
             h(
               'td',
               { class: 'live-name' },
@@ -91,13 +94,16 @@ export const liveResultsView = (
         )
     );
     const mine = rows.find((row) => row.me);
-    setText(place, mine ? `You placed ${ordinal(mine.place)} of ${rows.length}` : 'Race over');
+    if (mine) {
+      fill(place, medal(mine.place, ''), h('span', { attrs: { 'aria-hidden': 'true' }, text: `${ordinal(mine.place)} of ${rows.length}` }), h('span', { class: 'sr-only', text: `You placed ${ordinal(mine.place)} of ${rows.length}` }));
+    } else setText(place, 'Race over');
   };
 
   showRows(local.standings.map((s) => ({ slot: s.slot, place: s.place, name: s.name, score: s.score, bumps: s.bumps, logsLost: s.logsLost, me: s.me })));
   el.dataset.state = 'checking';
   status.dataset.tone = 'pending';
   setText(statusText, 'Your device’s count. Checking with the server…');
+  status.title = 'Your device’s count. Checking with the server…';
 
   return {
     el,
@@ -108,13 +114,22 @@ export const liveResultsView = (
       status.dataset.tone = 'verified';
       status.querySelector('.spinner')?.remove();
       status.prepend(icon('check'));
+      setText(stampWord, 'Verified');
       setText(statusText, 'Verified by the server from everyone’s inputs.');
+      status.title = 'Verified by the server from everyone’s inputs.';
       showRows(result.standings.map((s) => ({ slot: s.slot, place: s.place, name: s.displayName, score: s.score, bumps: s.bumps, logsLost: s.logsLost, me: s.slot === mySlot })));
       const me = result.me;
       if (me) {
         const bits = [`Your best today: ${plural(me.personalBest, 'log')}`];
         if (me.dailyRank !== null) bits.push(`rank ${me.dailyRank} of ${me.participants}`);
-        fill(standing, icon('trophy'), h('span', { text: bits.join(' · ') }), me.improved ? h('b', { class: 'live-best', text: 'New best!' }) : null);
+        fill(
+          standing,
+          h('span', { class: 'sr-only', text: bits.join(' · ') }),
+          chip('star', String(me.personalBest), `Your best today: ${plural(me.personalBest, 'log')}`, 'gold'),
+          me.dailyRank !== null ? chip('medal', `${me.dailyRank}/${me.participants}`, `Rank ${me.dailyRank} of ${me.participants}`, 'plain') : null,
+          me.improved ? h('b', { class: 'live-best' }, icon('star'), h('span', { text: 'New best!' })) : null
+        );
+        for (const c of standing.querySelectorAll('.chip')) c.setAttribute('aria-hidden', 'true');
         standing.hidden = false;
       }
     },
@@ -122,6 +137,10 @@ export const liveResultsView = (
       el.dataset.state = 'unconfirmed';
       status.dataset.tone = 'retry';
       status.querySelector('.spinner')?.remove();
+      status.prepend(icon('alert'));
+      setText(stampWord, 'Not confirmed');
+      // The reason is worth reading here: it says whose count is shown.
+      statusText.className = 'result-status-detail';
       setText(statusText, message);
     },
   };
