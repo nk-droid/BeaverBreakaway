@@ -6,11 +6,11 @@ import { buildHintLabel } from '../../src/client/input/controller.ts';
 import { InputBatcher } from '../../src/client/live/batcher.ts';
 import { liveEngine } from '../../src/client/live/engine.ts';
 import { InputTable, SAMPLES } from '../../src/client/live/inputs.ts';
-import { LiveNet, POLL_RECOVERY_MS, type RealtimeConnector } from '../../src/client/live/net.ts';
+import { LiveNet, POLL_RECOVERY_MS, lastFinalSample, type RealtimeConnector } from '../../src/client/live/net.ts';
 import { LiveSimulation } from '../../src/client/live/rollback.ts';
 import type { InputSample } from '../../src/shared/contracts/engine.ts';
 import { checkLiveInvariants } from '../../src/shared/game/live/index.ts';
-import { LIVE_RULES, sampleDeadline, type LiveRealtimeMessage } from '../../src/shared/contracts/live.ts';
+import { LIVE_RULES, sampleDeadline, sampleFinalAt, type LiveRealtimeMessage } from '../../src/shared/contracts/live.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 
 const MANIFEST = JSON.parse(readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
@@ -406,6 +406,35 @@ describe('live net: realtime, gaps and polling', () => {
     deliver!({ t: 'inputs', slot: 1, from: 5, d: [128], b: [] });
     assert.equal(table.cell(1, 5), 128, 'a relay is the server’s stored value: it corrects a written-off sample');
     assert.equal(table.takeDirty(), 5, 'and the simulation rolls back to it');
+  });
+
+  it('never writes off a sample before its final instant (D-042), ours after a late ack or another slot’s', async () => {
+    const k = 7;
+    const finalAt = sampleFinalAt(START, k);
+    assert.equal(finalAt, sampleDeadline(START, k) + LIVE_RULES.commitMarginMs);
+    assert.equal(lastFinalSample(START, finalAt), k - 1, 'not final at the instant itself');
+    assert.equal(lastFinalSample(START, finalAt + 1), k, 'final just after it');
+
+    const r = rig(null);
+    const table = new InputTable(2);
+    const batcher = new InputBatcher('1-0', START);
+    r.net.attachMatch(table, batcher, 0, { startAtMs: START, finishAtMs: START + 60_000 });
+    batcher.record(k, 64, false);
+    table.set(0, k, 64, false);
+    // The batch arrived in time but its commit was slow: the ack says late.
+    const batch = batcher.take(START + k * 100 + 100)!;
+    batcher.ack(batch, ack([], [k]));
+    assert.equal(table.cell(0, k), 64, 'a late ack alone writes nothing off');
+    // Snapshots read before the final instant, even ones claiming the sample is confirmed, change nothing.
+    for (const at of [sampleDeadline(START, k) + 1, finalAt - 1, finalAt]) {
+      r.net.applySnapshot(snapshotOf([{ slot: 0, from: k, directions: [null], builds: [] }, { slot: 1, from: k, directions: [null], builds: [] }], k, at));
+      assert.equal(table.cell(0, k), 64, `ours still open at ${at - finalAt} ms`);
+      assert.equal(table.cell(1, k), 'unknown', `theirs still open at ${at - finalAt} ms`);
+    }
+    r.net.applySnapshot(snapshotOf([{ slot: 0, from: k, directions: [null], builds: [] }, { slot: 1, from: k, directions: [null], builds: [] }], k, finalAt + 1));
+    assert.equal(table.cell(0, k), 'missing', 'final and not stored: no input');
+    assert.equal(table.cell(1, k), 'missing');
+    assert.deepEqual(r.net.uncertainOwn, []);
   });
 
   it('shows reconnecting after repeated failures', async () => {

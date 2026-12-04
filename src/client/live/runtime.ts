@@ -135,9 +135,6 @@ export class LiveRuntime implements SceneRuntime {
 
     net?.attachMatch(this.table, this.batcher, session.mySlot, { startAtMs: session.startAtMs, finishAtMs: session.finishAtMs });
     if (net) {
-      net.events.lostOwn = (samples) => {
-        for (const sample of samples) this.table.set(session.mySlot, sample, null, false, true);
-      };
       net.events.snapshot = (snapshot) => this.onSnapshot(snapshot);
       net.events.status = (status) => this.hooks.status?.(status);
     }

@@ -1,5 +1,5 @@
 import type { LiveInputAck, LiveInputBatch, LiveJoinResponse, LiveMatchSnapshot, LiveRealtimeMessage } from '../../shared/contracts/live.ts';
-import { LIVE_RULES } from '../../shared/contracts/live.ts';
+import { LIVE_RULES, sampleFinalAt } from '../../shared/contracts/live.ts';
 import { parseIso } from '../../shared/contracts/time.ts';
 import type { InputBatcher } from './batcher.ts';
 import type { InputTable } from './inputs.ts';
@@ -35,8 +35,6 @@ export type LiveNetEvents = {
   snapshot?(snapshot: LiveMatchSnapshot): void;
   result?(matchId: string): void;
   status?(status: NetStatus): void;
-  /** Our own samples the server called late: final as "no input". */
-  lostOwn?(samples: number[]): void;
 };
 
 export type LiveNetOptions = {
@@ -52,8 +50,13 @@ export type LiveNetOptions = {
 };
 
 export const POLL_RECOVERY_MS = 500;
-/** An empty sample is final only this long after its deadline (writes accepted in time may still be landing). */
-export const FINAL_MARGIN_MS = 1_000;
+/** The highest sample whose final instant (D-042, `sampleFinalAt`) has strictly passed at `nowMs`, or -1. */
+export const lastFinalSample = (startMs: number, nowMs: number): number => {
+  let k = Math.min(599, Math.floor((nowMs - startMs - LIVE_RULES.inputGraceMs - LIVE_RULES.commitMarginMs) / 100));
+  while (k >= 0 && sampleFinalAt(startMs, k) >= nowMs) k -= 1;
+  while (k < 599 && sampleFinalAt(startMs, k + 1) < nowMs) k += 1;
+  return Math.max(-1, k);
+};
 export const POLL_HEALTHY_MS = 2_000;
 /** Samples still unknown this long after their deadline count as missed messages. */
 const MISSED_AFTER_MS = 300;
@@ -76,8 +79,9 @@ export class LiveNet {
   private sendTimer = 0;
   private inflight: Promise<LiveMatchSnapshot | null> | null = null;
   /**
-   * Our samples whose deadline passed without an acknowledgement: the server
-   * may or may not hold them (a request can time out after it was stored).
+   * Our samples whose deadline passed without an acknowledgement, or that an
+   * ack called late: the server may or may not hold them (a request can time
+   * out after it was stored, a commit can land after the deadline).
    * Polls start at the earliest of them until a snapshot settles each one.
    */
   private readonly ownUncertain = new Set<number>();
@@ -195,11 +199,10 @@ export class LiveNet {
   applySnapshot(snapshot: LiveMatchSnapshot): void {
     const table = this.table;
     if (table) {
-      // A sample accepted just before its deadline can still be being written when a snapshot
-      // is read, so an empty sample counts as final only a margin past its deadline.
+      // Nothing is written off before its final instant (D-042): an accepted write can still be
+      // landing after the deadline. The server's confirmedThrough follows the same rule.
       const serverNow = parseIso(snapshot.serverNow) ?? this.options.clock.now();
-      const settled = Math.floor((serverNow - this.startAtMs - LIVE_RULES.inputGraceMs - FINAL_MARGIN_MS) / 100) - 1;
-      const finalThrough = Math.min(snapshot.confirmedThrough, settled);
+      const finalThrough = Math.min(snapshot.confirmedThrough, lastFinalSample(this.startAtMs, serverNow));
       for (const run of snapshot.inputs) {
         const builds = new Set(run.builds);
         run.directions.forEach((direction, i) => {
@@ -354,8 +357,13 @@ export class LiveNet {
     try {
       const ack = await this.options.api.liveInputs(batch);
       this.options.clock.sync?.(ack.serverNow, sentAt, this.monotonic());
+      // "Late" can also mean a slow commit of a batch that arrived in time (D-042): such a
+      // sample is the server's to settle once it is final, so it waits with the uncertain ones.
       const { late } = batcher.ack(batch, ack);
-      if (late.length > 0) this.events.lostOwn?.(late);
+      if (late.length > 0) {
+        for (const sample of late) this.ownUncertain.add(sample);
+        this.schedulePoll(0);
+      }
       if (this.failures > 0) {
         this.failures = 0;
         this.refreshStatus();
