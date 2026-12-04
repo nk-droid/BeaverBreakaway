@@ -13,6 +13,7 @@ import {
   facingAngle,
   growFromEnd,
   inRect,
+  layoutDecorations,
   layoutProps,
   LODGE,
   lodgeBase,
@@ -24,32 +25,26 @@ import {
   paintCaustics,
   paintChip,
   paintDrop,
-  paintLodge,
+  paintArtKit,
   paintLog,
-  paintPine,
   paintPuff,
   paintRing,
   paintRipple,
-  paintRock,
   paintShadow,
   paintSpark,
   paintStake,
   paintTerrain,
-  paintTree,
-  PINE_VARIANTS,
   projectPoint,
   ripplePoints,
-  ROCK_VARIANTS,
+  spriteOf,
   STAKE,
   TILE_PX,
-  TREE_VARIANTS,
   unitsToPx,
   uprightAngle,
   viewOf,
   waterTiles,
   WORLD_PX,
   type BridgeArt,
-  type PropPlacement,
   type PropSprite,
 } from './art.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
@@ -220,15 +215,16 @@ export class RiverScene extends Phaser.Scene {
     const add = (key: string, canvas: HTMLCanvasElement): void => this.addCanvas(key, canvas);
     const props = layoutProps(manifest);
     const base = lodgeBase(manifest);
-    const sprites = {
-      tree: Array.from({ length: TREE_VARIANTS }, (_, v) => paintTree(v)),
-      pine: Array.from({ length: PINE_VARIANTS }, (_, v) => paintPine(v)),
-      rock: Array.from({ length: ROCK_VARIANTS }, (_, v) => paintRock(v)),
-    };
-    const spriteOf = (p: PropPlacement): PropSprite => sprites[p.kind][p.variant]!;
+    const kit = paintArtKit();
+    const decorations = layoutDecorations(manifest);
     if (!this.textures.exists('bb-terrain')) {
-      const terrain = paintTerrain(manifest, props, { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height });
-      bakeProps(terrain, props, spriteOf);
+      const terrain = paintTerrain(manifest, {
+        props,
+        decorations,
+        lodge: { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height },
+        bushes: kit.bush,
+      });
+      bakeProps(terrain, props, spriteOf(kit));
       add('bb-terrain', terrain);
     }
     add('bb-log', paintLog());
@@ -268,9 +264,10 @@ export class RiverScene extends Phaser.Scene {
     // Trees, pines and rocks stand on their tiles and y-sort with the beaver
     // (the border forest nothing walks behind is already in the ground).
     const factories = {
-      tree: sprites.tree.map((sprite, v) => this.propTexture(`bb-tree-${v}`, sprite)),
-      pine: sprites.pine.map((sprite, v) => this.propTexture(`bb-pine-${v}`, sprite)),
-      rock: sprites.rock.map((sprite, v) => this.propTexture(`bb-rock-${v}`, sprite)),
+      tree: kit.tree.map((sprite, v) => this.propTexture(`bb-tree-${v}`, sprite)),
+      pine: kit.pine.map((sprite, v) => this.propTexture(`bb-pine-${v}`, sprite)),
+      birch: kit.birch.map((sprite, v) => this.propTexture(`bb-birch-${v}`, sprite)),
+      rock: kit.rock.map((sprite, v) => this.propTexture(`bb-rock-${v}`, sprite)),
     };
     for (const p of props) {
       if (p.baked) continue;
@@ -283,7 +280,7 @@ export class RiverScene extends Phaser.Scene {
     this.lodgePx = { x: unitsToPx(manifest.lodge.positionX), y: unitsToPx(manifest.lodge.positionY) };
     this.ring = this.add.graphics().setDepth(D.ring);
     // The lodge sits behind its bank ring: the door opens onto the deposit yard.
-    const lodge = this.propTexture('bb-lodge', paintLodge())(base.x, base.y, S.lodge);
+    const lodge = this.propTexture('bb-lodge', kit.lodge)(base.x, base.y, S.lodge);
     this.lodge = lodge.img;
     this.lodgeTall = { img: lodge.img, y: base.y, box: lodge.box, alpha: 1 };
     this.talls.push(this.lodgeTall);

@@ -2,16 +2,19 @@ import type { DailyManifest } from '../../../shared/contracts/manifest.ts';
 import { Tile } from '../../../shared/contracts/rules.ts';
 import { Batch, canvas, linear, P, rng, TILE_PX } from './core.ts';
 import { SHADOW_SLOPE } from './geometry.ts';
-import type { PropPlacement } from './layout.ts';
+import type { Decoration, PropPlacement } from './layout.ts';
 import type { PropSprite } from './props.ts';
 
 /**
- * The static ground, painted once per challenge: grass with sunlit tufts,
- * worn paths with ruts and pebbles, water that deepens away from its banks
- * (an earth face and shade under the north bank, foam and sand on the
- * sunny side), the darker forest floor at the map border, and every tall
- * prop's soft shadow falling to the lower right. Trees, rocks, the lodge,
- * bridges, logs and everything that moves are separate sprites.
+ * The static ground: grass with sunlit tufts, worn paths with ruts and
+ * pebbles, water that deepens away from its banks (an earth face and shade
+ * under the north bank, foam and sand on the sunny side), the darker forest
+ * floor at the map border, bushes and flower clumps, and every tall prop's
+ * soft multi-lobe shadow falling to the lower right. The same painter draws
+ * the game's ground once per challenge at full size and the map snapshots
+ * at any size (`scale`), with fine detail thinned out (`detail`) when small.
+ * Trees, rocks, the lodge, bridges, logs and everything that moves are
+ * separate sprites.
  */
 
 const smoothstep = (a: number, b: number, t: number): number => {
@@ -39,11 +42,27 @@ const waterColor = (t: number): number[] => {
 
 export type LodgeShadow = { x: number; y: number; scale: number; rx: number; height: number };
 
-export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacement[], lodge: LodgeShadow): HTMLCanvasElement => {
+export type GroundOptions = {
+  props: readonly PropPlacement[];
+  decorations: readonly Decoration[];
+  lodge: LodgeShadow;
+  /** Bush sprites by variant, for decorations. */
+  bushes: readonly PropSprite[];
+  /** Device pixels per world pixel (1 for the game). */
+  scale: number;
+  /** 0..1: how much fine texture (blades, speckle, pebbles) to paint. */
+  detail: number;
+};
+
+/** Paints the ground for `manifest` into `ctx`, scaled from world pixels by `options.scale`. */
+export const paintGround = (ctx: CanvasRenderingContext2D, manifest: DailyManifest, options: GroundOptions): void => {
+  const { props, decorations, lodge, bushes, scale, detail } = options;
   const n = manifest.world.widthTiles;
   const T = TILE_PX;
   const size = n * T;
-  const [c, ctx] = canvas(size, size);
+  const k = (count: number): number => Math.round(count * detail);
+  ctx.save();
+  ctx.scale(scale, scale);
   const tiles = manifest.world.tiles;
   const rand = rng(manifest.seed ^ 0x9e3779b9);
   // Off the map, the nearest edge tile continues (rivers flow on, the forest goes on).
@@ -75,17 +94,17 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
   // Fine speckle so flat grass never looks plastic; blades leaning toward
   // the light catch it, the rest sit in their own shade.
   const grass = new Batch();
-  for (let i = 0; i < n * n * 7; i += 1) {
+  for (let i = 0; i < k(n * n * 7); i += 1) {
     grass.fill(rand() < 0.5 ? 'rgba(40, 80, 30, 0.16)' : 'rgba(210, 236, 150, 0.16)').rect(rand() * size, rand() * size, 1.6, 1.6);
   }
-  for (let i = 0; i < n * n * 3; i += 1) {
+  for (let i = 0; i < k(n * n * 3); i += 1) {
     const x = rand() * size;
     const y = rand() * size;
     const lean = (rand() - 0.5) * 5;
     grass.line(lean < 0 ? 'rgba(156, 200, 108, 0.5)' : 'rgba(95, 145, 70, 0.5)', 1.5, x, y, x + lean, y - 4 - rand() * 4);
   }
   // Tufts: a small cast shadow, dark blades behind, sunlit blades in front.
-  for (let i = 0; i < 110; i += 1) {
+  for (let i = 0; i < k(110); i += 1) {
     const tx = Math.floor(rand() * n);
     const ty = Math.floor(rand() * n);
     if (at(tx, ty) !== Tile.GRASS) continue;
@@ -99,7 +118,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     }
   }
   // Flowers with a dot of shade.
-  for (let i = 0; i < 52; i += 1) {
+  for (let i = 0; i < k(52); i += 1) {
     const tx = Math.floor(rand() * n);
     const ty = Math.floor(rand() * n);
     if (at(tx, ty) !== Tile.GRASS) continue;
@@ -181,7 +200,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
       }
     }
     for (const [cx, cy] of dots) {
-      for (let k = 0; k < 4; k += 1) {
+      for (let q = 0; q < k(4); q += 1) {
         const x = cx + (rand() - 0.5) * T * 0.62;
         const y = cy + (rand() - 0.5) * T * 0.62;
         const r = 1.6 + rand() * 1.8;
@@ -204,9 +223,10 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     }
   }
   if (anyWater) {
-    // Depth: distance from each water sample to the nearest bank, sampled at 4 px and smoothed when scaled up.
-    const step = 4;
-    const m = size / step;
+    // Depth: distance from each water sample to the nearest bank, sampled every
+    // few device pixels and smoothed when scaled up.
+    const step = Math.max(4, 3 / scale);
+    const m = Math.ceil(size / step);
     const [low, lctx] = canvas(m, m);
     const image = lctx.createImageData(m, m);
     const reach = 3;
@@ -245,7 +265,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     ctx.drawImage(low, 0, 0, size, size);
     // Soft weed and stone shapes on the bottom.
     const weeds = new Batch();
-    for (let i = 0; i < n * 2; i += 1) {
+    for (let i = 0; i < k(n * 2); i += 1) {
       const x = rand() * size;
       const y = rand() * size;
       if (!isWater(Math.floor(x / T), Math.floor(y / T))) continue;
@@ -317,7 +337,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
           ctx.fillStyle = 'rgba(220, 242, 246, 0.55)';
           ctx.fillRect(x0, y0 + face, T, 1.2);
           // Grass hanging over the lip.
-          for (let k = 0; k < 9; k += 1) {
+          for (let q = 0; q < k(9); q += 1) {
             const bx = x0 + 3 + rand() * (T - 6);
             bankBits.line(rand() < 0.5 ? '#6a9d4e' : '#9cc86c', 1.5, bx, y0 - 1, bx + (rand() - 0.5) * 3, y0 + 2 + rand() * 3);
           }
@@ -328,7 +348,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
         const sand = (sx: number, sy: number, w: number, h: number): void => {
           ctx.fillStyle = 'rgba(214, 186, 128, 0.85)';
           ctx.fillRect(sx, sy, w, h);
-          for (let k = 0; k < 3; k += 1) {
+          for (let q = 0; q < k(3); q += 1) {
             const px = sx + rand() * w;
             const py = sy + rand() * h;
             const r = 1.4 + rand() * 1.6;
@@ -347,7 +367,7 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     bankBits.draw(ctx);
     // Still glints on open water.
     const glints = new Batch();
-    for (let i = 0; i < n * 3; i += 1) {
+    for (let i = 0; i < k(n * 3); i += 1) {
       const x = rand() * size;
       const y = rand() * size;
       if (!isWater(Math.floor(x / T), Math.floor(y / T)) || !isWater(Math.floor((x + 14) / T), Math.floor(y / T))) continue;
@@ -356,9 +376,38 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     glints.draw(ctx);
   }
 
+  // ---------------------------------------------------------------- decorations
+  const blooms = new Batch();
+  const FLOWER = ['#fff6e3', '#f6d36b', '#f2a58a'];
+  for (const d of decorations) {
+    if (d.kind === 'flowers') {
+      const s = d.scale;
+      blooms.ellipse('rgba(24, 40, 28, 0.25)', d.x + 2, d.y + 2, 9 * s, 3.4 * s);
+      blooms.ellipse('rgba(70, 120, 52, 0.9)', d.x, d.y, 8 * s, 4 * s);
+      for (let i = 0; i < 5; i += 1) {
+        const a = i * 1.26 + d.variant;
+        const fx = d.x + Math.cos(a) * 5 * s;
+        const fy = d.y - 2 + Math.sin(a) * 2.6 * s;
+        blooms.ellipse(FLOWER[(d.variant + i) % FLOWER.length]!, fx, fy, 2.1 * s, 1.9 * s);
+        blooms.ellipse('#d6862a', fx, fy, 0.8 * s, 0.8 * s);
+      }
+    }
+  }
+  blooms.draw(ctx);
+  for (const d of [...decorations].sort((a, b) => a.y - b.y)) {
+    if (d.kind !== 'bush') continue;
+    const sprite = bushes[d.variant];
+    if (!sprite) continue;
+    const w = (d.scale / sprite.res) * sprite.canvas.width;
+    const h = (d.scale / sprite.res) * sprite.canvas.height;
+    ctx.drawImage(sprite.canvas, d.x - (sprite.ox / sprite.canvas.width) * w, d.y - (sprite.oy / sprite.canvas.height) * h, w, h);
+  }
+
   // ---------------------------------------------------------------- cast shadows
-  // Painted opaque on their own layer, then laid down once, so overlaps never double up.
-  const [shade, sctx] = canvas(size, size);
+  // Painted opaque on their own layer, then laid down once, so overlaps never
+  // double up. Each canopy lobe throws its own soft blob along the light.
+  const [shade, sctx] = canvas(ctx.canvas.width, ctx.canvas.height);
+  sctx.setTransform(ctx.getTransform());
   const blob = (x: number, y: number, rx: number, ry: number, rotation: number): void => {
     sctx.save();
     sctx.translate(x, y);
@@ -375,17 +424,24 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     sctx.restore();
   };
   const slope = Math.atan2(SHADOW_SLOPE.y, SHADOW_SLOPE.x);
+  const along = (p: PropPlacement, height: number): [number, number] => [p.x + height * SHADOW_SLOPE.x, p.y + height * SHADOW_SLOPE.y];
   for (const p of props) {
     const s = p.scale;
     if (p.kind === 'tree') {
-      const h = 44 * s;
-      blob(p.x + h * SHADOW_SLOPE.x, p.y + h * SHADOW_SLOPE.y, 34 * s, 20 * s, slope);
-      blob(p.x + h * SHADOW_SLOPE.x * 0.45, p.y + h * SHADOW_SLOPE.y * 0.45, 12 * s, 5 * s, slope);
+      blob(...along(p, 14 * s), 9 * s, 4 * s, slope);
+      blob(...along(p, 40 * s), 30 * s, 17 * s, slope);
+      blob(...along(p, 46 * s).map((v, i) => v + (i === 0 ? -12 * s : 9 * s)) as [number, number], 18 * s, 11 * s, slope);
+      blob(...along(p, 52 * s).map((v, i) => v + (i === 0 ? 14 * s : -6 * s)) as [number, number], 17 * s, 10 * s, slope);
+      blob(...along(p, 64 * s), 14 * s, 8 * s, slope);
+    } else if (p.kind === 'birch') {
+      for (const h of [8, 20, 32]) blob(...along(p, h * s), 4 * s, 2.5 * s, slope);
+      blob(...along(p, 56 * s), 22 * s, 13 * s, slope);
+      blob(...along(p, 70 * s), 14 * s, 8 * s, slope);
     } else if (p.kind === 'pine') {
-      const h = 52 * s;
-      blob(p.x + h * SHADOW_SLOPE.x, p.y + h * SHADOW_SLOPE.y, 40 * s, 15 * s, slope);
+      [[18, 30], [38, 24], [58, 17], [78, 10]].forEach(([h, r]) => blob(...along(p, h! * s), r! * s, r! * 0.5 * s, slope));
     } else {
-      blob(p.x + 7 * s, p.y + 3 * s, 23 * s, 11 * s, slope * 0.6);
+      const wide = p.variant === 3 || p.variant === 4;
+      blob(p.x + 7 * s, p.y + 3 * s, (wide ? 27 : 23) * s, (wide ? 10 : 11) * s, slope * 0.6);
     }
   }
   {
@@ -393,12 +449,21 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
     const h = lodge.height * s * 0.5;
     blob(lodge.x + h * SHADOW_SLOPE.x + 6, lodge.y - 6 * s + h * SHADOW_SLOPE.y, (lodge.rx + 16) * s, 30 * s, slope * 0.5);
   }
+  ctx.restore();
   // Multiplying a cool blue-grey darkens the ground and cools it, like shade at golden hour.
   ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 0.42;
   ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(shade, 0, 0);
   ctx.restore();
+};
+
+/** The game's ground: the whole world at one texture pixel per world pixel. */
+export const paintTerrain = (manifest: DailyManifest, options: Omit<GroundOptions, 'scale' | 'detail'>): HTMLCanvasElement => {
+  const size = manifest.world.widthTiles * TILE_PX;
+  const [c, ctx] = canvas(size, size);
+  paintGround(ctx, manifest, { ...options, scale: 1, detail: 1 });
   return c;
 };
 
@@ -412,9 +477,18 @@ export const BORDER_TINT = 0xc9d6c4;
 export const bakeProps = (terrain: HTMLCanvasElement, props: readonly PropPlacement[], sprites: (p: PropPlacement) => PropSprite): void => {
   const ctx = terrain.getContext('2d');
   if (!ctx) return;
-  const tinted = new Map<PropSprite, HTMLCanvasElement>();
+  drawProps(ctx, props.filter((q) => q.baked), sprites);
+};
+
+const tintCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+/**
+ * Draws props back to front (world pixels, under the context's transform),
+ * the border forest tinted into deeper shade.
+ */
+export const drawProps = (ctx: CanvasRenderingContext2D, props: readonly PropPlacement[], sprites: (p: PropPlacement) => PropSprite): void => {
   const tint = (sprite: PropSprite): HTMLCanvasElement => {
-    let out = tinted.get(sprite);
+    let out = tintCache.get(sprite.canvas);
     if (!out) {
       const [c, tctx] = canvas(sprite.canvas.width, sprite.canvas.height);
       tctx.drawImage(sprite.canvas, 0, 0);
@@ -423,15 +497,15 @@ export const bakeProps = (terrain: HTMLCanvasElement, props: readonly PropPlacem
       tctx.fillRect(0, 0, c.width, c.height);
       tctx.globalCompositeOperation = 'destination-in';
       tctx.drawImage(sprite.canvas, 0, 0);
-      tinted.set(sprite, c);
+      tintCache.set(sprite.canvas, c);
       out = c;
     }
     return out;
   };
-  for (const p of [...props].filter((q) => q.baked).sort((a, b) => a.y - b.y)) {
+  for (const p of [...props].sort((a, b) => a.y - b.y)) {
     const sprite = sprites(p);
     const k = p.scale / sprite.res;
-    ctx.drawImage(tint(sprite), p.x - sprite.ox * k, p.y - sprite.oy * k, sprite.canvas.width * k, sprite.canvas.height * k);
+    ctx.drawImage(p.border ? tint(sprite) : sprite.canvas, p.x - sprite.ox * k, p.y - sprite.oy * k, sprite.canvas.width * k, sprite.canvas.height * k);
   }
 };
 

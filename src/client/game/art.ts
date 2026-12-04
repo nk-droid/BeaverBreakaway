@@ -14,10 +14,11 @@ export { BEAVER, BEAVER_POSE, BEAVER_POSES, BEAVER_TAIL, beaverFrame, paintBeave
 export { P, PALETTE, rng, TILE_PX, unitsToPx, WORLD_PX, WORLD_TILES } from './art/core.ts';
 export { paintArrow, paintCaustics, paintChip, paintDrop, paintPuff, paintRing, paintRipple, paintSpark } from './art/effects.ts';
 export { facingAngle, growFromEnd, inRect, projectPoint, uprightAngle, viewOf, walkPose } from './art/geometry.ts';
-export { layoutProps, lodgeBase, PINE_VARIANTS, ROCK_VARIANTS, TREE_VARIANTS, type PropPlacement } from './art/layout.ts';
+export { BIRCH_VARIANTS, BUSH_VARIANTS, layoutDecorations, layoutProps, lodgeBase, PINE_VARIANTS, ROCK_VARIANTS, TREE_VARIANTS, type Decoration, type PropPlacement } from './art/layout.ts';
+export { paintArtKit, spriteOf, type ArtKit } from './art/kit.ts';
 export { BRIDGE, LOG, paintBadge, paintBridge, paintLog, paintShadow, paintStake, STAKE, type BridgeArt } from './art/pieces.ts';
-export { LODGE, paintLodge, paintPine, paintRock, paintTree, type PropSprite } from './art/props.ts';
-export { bakeProps, BORDER_TINT, paintTerrain, ripplePoints, waterTiles } from './art/terrain.ts';
+export { LODGE, paintBirch, paintBush, paintLodge, paintPine, paintRock, paintTree, type PropSprite } from './art/props.ts';
+export { bakeProps, BORDER_TINT, drawProps, paintGround, paintTerrain, ripplePoints, waterTiles } from './art/terrain.ts';
 
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { TILE_PX, WORLD_TILES } from './art/core.ts';

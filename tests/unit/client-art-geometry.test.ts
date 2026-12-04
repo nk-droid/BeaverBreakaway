@@ -17,7 +17,7 @@ import {
   walkPose,
   wrapAngle,
 } from '../../src/client/game/art/geometry.ts';
-import { layoutProps, lodgeBase } from '../../src/client/game/art/layout.ts';
+import { layoutDecorations, layoutProps, lodgeBase } from '../../src/client/game/art/layout.ts';
 import { logBounce, ropeSag } from '../../src/client/game/train.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { Tile } from '../../src/shared/contracts/rules.ts';
@@ -101,19 +101,45 @@ describe('props, bridges and the log train', () => {
     const props = layoutProps(manifest);
     const n = manifest.world.widthTiles;
     const blockers = manifest.world.tiles.filter((t) => t === Tile.TREE || t === Tile.ROCK).length;
-    assert.equal(props.length, blockers);
+    assert.equal(props.filter((p) => !p.filler).length, blockers);
     for (const p of props) {
       const tx = p.tile % n;
       const ty = Math.floor(p.tile / n);
-      assert.ok(p.x >= tx * 64 && p.x < (tx + 1) * 64, 'stands inside its tile');
+      if (p.filler) {
+        assert.ok(p.border && p.baked && ty < n - 1, 'fillers thicken only the top and side forest, painted into the ground');
+        continue;
+      }
+      assert.ok(p.x >= tx * 64 - 10 && p.x < (tx + 1) * 64 + 10, 'stands on its tile');
       assert.ok(p.y >= ty * 64 && p.y < (ty + 1) * 64);
       if (p.kind === 'pine') assert.ok(p.border && ty < n - 1, `pine at ${tx},${ty} is on the top row or a side column`);
-      assert.equal(p.baked, p.border && ty < n - 1, 'only the border forest nothing walks behind is baked into the ground');
       if (p.kind === 'rock') assert.equal(manifest.world.tiles[p.tile], Tile.ROCK);
+      else assert.equal(manifest.world.tiles[p.tile], Tile.TREE);
+      assert.equal(p.baked, p.border && ty < n - 1, 'only the border forest nothing walks behind is baked into the ground');
     }
+    const kinds = new Set(props.map((p) => p.kind));
+    assert.ok(kinds.has('tree') && kinds.has('pine') && kinds.has('birch') && kinds.has('rock'), 'a mixed forest');
     assert.deepEqual(layoutProps(manifest), props, 'deterministic per map');
     const lodge = lodgeBase(manifest);
     assert.ok(lodge.y < (manifest.lodge.positionY * 64) / 1024, 'the lodge stands behind its bank ring');
+  });
+
+  it('keeps bushes and flowers off logs, anchors, the start and the lodge ring', () => {
+    const n = manifest.world.widthTiles;
+    const decorations = layoutDecorations(manifest);
+    assert.deepEqual(layoutDecorations(manifest), decorations, 'deterministic per map');
+    const field = decorations.filter((d) => d.kind === 'flowers' || d.variant !== 2);
+    assert.ok(field.length > 0 && decorations.length > field.length, 'field decorations and undergrowth');
+    const tileOf = (x: number, y: number): [number, number] => [Math.floor(x / 64), Math.floor(y / 64)];
+    const near = (a: [number, number], b: [number, number], reach: number): boolean => Math.abs(a[0] - b[0]) <= reach && Math.abs(a[1] - b[1]) <= reach;
+    const units = (x: number, y: number): [number, number] => tileOf((x * 64) / 1024, (y * 64) / 1024);
+    for (const d of field) {
+      const at = tileOf(d.x, d.y);
+      assert.equal(manifest.world.tiles[at[1] * n + at[0]], Tile.GRASS, 'on open grass');
+      for (const log of manifest.logs) assert.ok(!near(at, units(log.positionX, log.positionY), 1), 'clear of every log');
+      for (const bridge of manifest.bridges) for (const a of bridge.anchors) assert.ok(!near(at, units(a.positionX, a.positionY), 1), 'clear of anchors');
+      assert.ok(!near(at, units(manifest.playerStart.positionX, manifest.playerStart.positionY), 1), 'clear of the start');
+      assert.ok(!near(at, units(manifest.lodge.positionX, manifest.lodge.positionY), 2), 'clear of the lodge ring');
+    }
   });
 
   it('grows a bridge from the bank the beaver builds on', () => {
