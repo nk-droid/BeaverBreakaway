@@ -168,7 +168,7 @@ const scenarios: Scenario[] = [
   },
   {
     name: 'river-two-builders',
-    description: 'Inline river map: both press at one bridge on tick 0; slot 0 builds it, slot 1 fails, then each crosses in turn, collects and banks.',
+    description: 'Inline river map: both press at one bridge on tick 0; slot 0 builds it, slot 1 gets TAKEN, then each crosses in turn, collects and banks.',
     manifest: { inline: riverMap() },
     frames: () =>
       pilot(riverMap(), [

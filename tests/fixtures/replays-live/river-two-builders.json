@@ -1,6 +1,6 @@
 {
   "name": "river-two-builders",
-  "description": "Inline river map: both press at one bridge on tick 0; slot 0 builds it, slot 1 fails, then each crosses in turn, collects and banks.",
+  "description": "Inline river map: both press at one bridge on tick 0; slot 0 builds it, slot 1 gets TAKEN, then each crosses in turn, collects and banks.",
   "rulesVersion": "bb-live-1",
   "contentHash": "e581281ed66dabf07f52263e0f31fb388d4603db557036b99d49ed863ee8bfd3",
   "manifest": {
@@ -143,10 +143,10 @@
     {"slot": 1, "score": 5, "bestHaul": 5, "deposits": 1, "bridgesBuilt": 0, "bumps": 0, "logsLost": 0, "firstDepositTick": 542}
   ],
   "expectedFinalStateHash": "3a53404de78c54a80ece76355129959e33b4b9e35065d0ff0911f557f22ad1b2",
-  "expectedEventsHash": "1d00d8f224dd0a6acd895287fe2f3d6082cc7f9c145b409980a71f9e5269ae5c",
+  "expectedEventsHash": "4fdc1b151fb3e28f46f4fe3609454c27ff6683177b15d278f40ca92a33597e13",
   "keyEvents": [
     {"type": "buildStart", "tick": 0, "slot": 0, "bridgeId": "bridge-a", "cost": 3},
-    {"type": "buildFail", "tick": 0, "slot": 1, "reason": "MOVE_CLOSER", "bridgeId": null, "need": 0},
+    {"type": "buildFail", "tick": 0, "slot": 1, "reason": "TAKEN", "bridgeId": "bridge-a", "need": 0},
     {"type": "bridgeOpen", "tick": 15, "slot": 0, "bridgeId": "bridge-a"},
     {"type": "deposit", "tick": 206, "slot": 0, "count": 2, "score": 2},
     {"type": "deposit", "tick": 542, "slot": 1, "count": 5, "score": 5},

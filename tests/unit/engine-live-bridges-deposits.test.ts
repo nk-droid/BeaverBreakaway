@@ -2,7 +2,7 @@
  * Shared bridges (C7 step 5), per-beaver deposits (step 6) and null
  * samples (step 1). A bridge any beaver builds is walkable by all; when two
  * beavers press at the same closed bridge on one tick, the one first in
- * P(t) builds it and the other spends nothing. Each beaver banks its own
+ * P(t) builds it and the other fails with TAKEN and spends nothing. Each beaver banks its own
  * train into its own score. A null sample repeats the slot's direction
  * and never builds.
  */
@@ -73,11 +73,11 @@ describe('two beavers pressing build at one bridge on the same tick', () => {
     return { game, events: events.filter((event) => event.type === 'buildStart' || event.type === 'buildFail') };
   };
 
-  it('gives the bridge to the first slot in P(t); the other spends nothing', () => {
+  it('gives the bridge to the first slot in P(t); the other gets TAKEN and spends nothing', () => {
     const first = press(0); // P(0) = [0, 1]
     assert.deepEqual(first.events, [
       { type: 'buildStart', tick: 0, slot: 0, bridgeId: 'bridge-a', cost: 3 },
-      { type: 'buildFail', tick: 0, slot: 1, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 },
+      { type: 'buildFail', tick: 0, slot: 1, reason: 'TAKEN', bridgeId: 'bridge-a', need: 0 },
     ]);
     assert.deepEqual(first.game.state.spent, ['a-1', 'a-2', 'a-3']);
     assert.deepEqual(first.game.state.beavers[1]!.carried, ['b-1', 'b-2', 'b-3']);
@@ -87,10 +87,32 @@ describe('two beavers pressing build at one bridge on the same tick', () => {
     const second = press(1); // P(3) = [1, 0]
     assert.deepEqual(second.events, [
       { type: 'buildStart', tick: 3, slot: 1, bridgeId: 'bridge-a', cost: 3 },
-      { type: 'buildFail', tick: 3, slot: 0, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 },
+      { type: 'buildFail', tick: 3, slot: 0, reason: 'TAKEN', bridgeId: 'bridge-a', need: 0 },
     ]);
     assert.deepEqual(second.game.state.spent, ['b-1', 'b-2', 'b-3']);
     assert.deepEqual(second.game.state.bridgeBuilders, { 'bridge-a': 1 });
+  });
+
+  it('says TAKEN only while another beaver builds and no closed bridge is in reach', () => {
+    // Slot 0 builds bridge-a on tick 0 (it opens on tick 15). Slot 1, 1,024
+    // from the west anchor, presses on ticks 3 and 15.
+    const game = createLiveGame(river([bridgeA], 3), 2);
+    const frames = [new Script().build().done(), new Script().idle().build().idle(3).build().done()];
+    const events = liveAdvanceTo(game, frames, 16);
+    assert.deepEqual(liveOfType(events, 'buildFail'), [
+      { type: 'buildFail', tick: 3, slot: 1, reason: 'TAKEN', bridgeId: 'bridge-a', need: 0 },
+      // Open by then: an OPEN bridge is never TAKEN.
+      { type: 'buildFail', tick: 15, slot: 1, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 },
+    ]);
+    assert.deepEqual(game.state.beavers[1]!.carried, ['b-1', 'b-2', 'b-3']);
+
+    // With bridge-b (closed, in reach) as well, slot 1 builds that instead.
+    const both = createLiveGame(river([bridgeA, bridgeB], 3), 2);
+    const started = liveOfType(liveAdvanceTo(both, frames, 4), 'buildStart');
+    assert.deepEqual(started, [
+      { type: 'buildStart', tick: 0, slot: 0, bridgeId: 'bridge-a', cost: 3 },
+      { type: 'buildStart', tick: 3, slot: 1, bridgeId: 'bridge-b', cost: 2 },
+    ]);
   });
 
   it('lets two beavers build two different bridges on the same tick', () => {

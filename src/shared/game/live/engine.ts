@@ -170,13 +170,17 @@ const collect = (game: LiveGame, beaver: LiveBeaverState, tick: number, events: 
   }
 };
 
-/** Same rule as solo step 5: nearest CLOSED anchor in reach, then bridge ID. */
-const selectBridge = (game: LiveGame, beaver: LiveBeaverState): BridgeSpec | null => {
+/**
+ * Among bridges in `status` with an anchor within activation distance of the
+ * beaver: the nearest anchor, then the lower bridge ID. With CLOSED this is
+ * exactly solo step 5's rule.
+ */
+const nearestBridge = (game: LiveGame, beaver: LiveBeaverState, status: BridgeState): BridgeSpec | null => {
   const reach = LIVE_BASE_RULES.bridgeActivation * LIVE_BASE_RULES.bridgeActivation;
   let best: BridgeSpec | null = null;
   let bestDistance = 0;
   for (const bridge of game.manifest.bridges) {
-    if (game.state.bridges[bridge.id] !== 'CLOSED') continue;
+    if (game.state.bridges[bridge.id] !== status) continue;
     for (const anchor of bridge.anchors) {
       const distance = squared(anchor.positionX - beaver.playerX, anchor.positionY - beaver.playerY);
       if (distance > reach) continue;
@@ -189,11 +193,21 @@ const selectBridge = (game: LiveGame, beaver: LiveBeaverState): BridgeSpec | nul
   return best;
 };
 
+/**
+ * A press targets the nearest CLOSED bridge in reach. Only when there is
+ * none does a BUILDING bridge in reach (always another beaver's: a beaver
+ * that is building cannot press) make it fail with TAKEN (D-040).
+ */
 const build = (game: LiveGame, beaver: LiveBeaverState, tick: number, events: LiveEvent[]): void => {
   const slot = beaver.slot;
-  const bridge = selectBridge(game, beaver);
+  const bridge = nearestBridge(game, beaver, 'CLOSED');
   if (bridge === null) {
-    events.push({ type: 'buildFail', tick, slot, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 });
+    const taken = nearestBridge(game, beaver, 'BUILDING');
+    events.push(
+      taken === null
+        ? { type: 'buildFail', tick, slot, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 }
+        : { type: 'buildFail', tick, slot, reason: 'TAKEN', bridgeId: taken.id, need: 0 }
+    );
     return;
   }
   const carried = beaver.carried.length;
@@ -486,3 +500,4 @@ export const cloneLiveGame = (game: LiveGame): LiveGame => {
     },
   };
 };
+

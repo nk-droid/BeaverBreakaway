@@ -67,7 +67,7 @@ const intent: Record<string, (summaries: LiveSlotSummary[], events: LiveEvent[],
       events.filter((e) => e.type === 'buildStart' || e.type === 'buildFail').slice(0, 2),
       [
         { type: 'buildStart', tick: 0, slot: 0, bridgeId: 'bridge-a', cost: 3 },
-        { type: 'buildFail', tick: 0, slot: 1, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 },
+        { type: 'buildFail', tick: 0, slot: 1, reason: 'TAKEN', bridgeId: 'bridge-a', need: 0 },
       ]
     );
     assert.ok(summaries.every((s) => s.score > 0), 'both crossed and banked');
