@@ -1,11 +1,11 @@
 import type { LiveEngineApi, LiveGame } from '../../shared/contracts/live.ts';
-import { cloneLiveGame, stubEngine } from './stub-engine.ts';
+import { cloneLiveGame, createLiveGame, hashLiveState, replayLiveMatch, stepLiveGame } from '../../shared/game/live/index.ts';
 
 /**
- * The client's single import point for the bb-live-1 engine. It is the
- * stand-in (`./stub-engine.ts`) until the engine lane's
- * `src/shared/game/live` lands; then only this file changes.
+ * The client's single import point for the bb-live-1 engine (C7, D-040),
+ * shared with the server: the rollback simulation and every runtime use
+ * this, so the client predicts with exactly the rules the server scores.
  */
 export type LiveEngine = LiveEngineApi & { cloneLiveGame(game: LiveGame): LiveGame };
 
-export const liveEngine: LiveEngine = { ...stubEngine, cloneLiveGame };
+export const liveEngine: LiveEngine = { createLiveGame, stepLiveGame, replayLiveMatch, hashLiveState, cloneLiveGame };

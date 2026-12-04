@@ -7,6 +7,7 @@ import { liveEngine } from '../../src/client/live/engine.ts';
 import { InputTable, SAMPLES } from '../../src/client/live/inputs.ts';
 import { LiveSimulation } from '../../src/client/live/rollback.ts';
 import type { InputSample } from '../../src/shared/contracts/engine.ts';
+import { checkLiveInvariants } from '../../src/shared/game/live/index.ts';
 import { LIVE_RULES, sampleDeadline } from '../../src/shared/contracts/live.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 
@@ -185,7 +186,7 @@ const playWithArrival = (frames: (InputSample | null)[][], delays: (slot: number
   return sim;
 };
 
-describe('rollback simulation', () => {
+describe('rollback simulation (shared bb-live-1 engine)', () => {
   it('in-order arrival matches the server replay exactly', () => {
     const frames = expand(fc.sample(arbitraryMatch(3), { numRuns: 1, seed: 7 })[0]!);
     const reference = liveEngine.replayLiveMatch(MANIFEST, frames);
@@ -205,6 +206,7 @@ describe('rollback simulation', () => {
         const delay = (slot: number, sample: number): number => (slot === 0 ? 0 : ((sample * 7 + slot * 13 + seed) % (maxDelay + 1)));
         const sim = playWithArrival(frames, delay, seed);
         assert.equal(sim.hash(), reference.finalStateHash);
+        assert.deepEqual(checkLiveInvariants(sim.game), [], 'a rolled-back state is a legal state');
       }),
       { numRuns: 12 }
     );
