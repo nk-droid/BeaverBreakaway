@@ -10,7 +10,7 @@ import {
   describeUnavailable,
   submissionOutcome,
 } from '../../src/client/shell/errors.ts';
-import { formatDay, formatDuration, playLabel, rankedAvailability, statusLine } from '../../src/client/shell/format.ts';
+import { formatDay, formatDuration, playLabel, rankedAvailability, statusChips, statusLine } from '../../src/client/shell/format.ts';
 import { parseSettings } from '../../src/client/shell/settings.ts';
 import { takeRoute, writeRoute } from '../../src/client/shell/storage.ts';
 import { ERROR_STATUS, type BootstrapResponse, type ErrorCode } from '../../src/shared/contracts/api.ts';
@@ -111,9 +111,37 @@ describe('shell formatting', () => {
     }
   });
 
+  it('shows the same status as glance-sized chips, each with its sentence', () => {
+    const open = statusChips(boot({ participants: 12 }), NOW);
+    assert.deepEqual(open.map((c) => [c.icon, c.value, c.said]), [['users', '12', '12 players today']]);
+    const withBest = boot({ best: 18, participants: 9 });
+    withBest.player.rank = 2;
+    withBest.player.streak = { current: 3, longest: 3 };
+    assert.deepEqual(
+      statusChips(withBest, NOW, { streak: true }).map((c) => [c.icon, c.value, c.said]),
+      [
+        ['star', '18', 'Your best: 18 logs'],
+        ['medal', '2/9', 'Rank 2 of 9'],
+        ['flame', '3', 'Streak: 3 days'],
+      ],
+      'rank with its participant count, never a percentile'
+    );
+    assert.deepEqual(statusChips(withBest, NOW).map((c) => c.icon), ['star', 'medal'], 'the streak only where asked');
+    assert.equal(statusChips(boot({ participants: 0 }), NOW)[0]!.said, 'No one has banked yet today');
+    assert.equal(statusChips(boot({ canonical: false }), NOW).at(-1)!.value, 'Not today’s post');
+    assert.match(statusChips(boot({ state: 'SCHEDULED' }), NOW)[0]!.value, /^Opens /);
+    assert.equal(statusChips(boot({ state: 'GRACE' }), NOW)[0]!.value, 'Closing');
+    assert.deepEqual(statusChips(boot({ state: 'FINAL', participants: 4 }), NOW).map((c) => c.value), ['Final', '4']);
+    assert.match(statusChips(boot({ state: 'VOID' }), NOW)[0]!.said, /bad map/);
+    assert.deepEqual(statusChips(boot({ challenge: false }), NOW), []);
+    for (const state of ['OPEN', 'GRACE', 'FINAL', 'VOID', 'SCHEDULED'] as CompetitionState[]) {
+      for (const c of statusChips(boot({ state }), NOW)) assert.doesNotMatch(`${c.value} ${c.said}`, /%|percent|top /i);
+    }
+  });
+
   it('labels the play button by mode', () => {
     assert.equal(playLabel(null), 'Play');
-    assert.equal(playLabel(boot({})), "Play today's run");
+    assert.equal(playLabel(boot({})), 'Play');
     assert.equal(playLabel(boot({ best: 9 })), 'Beat your best');
     assert.equal(playLabel(boot({ signedIn: false })), 'Practice');
     assert.equal(playLabel(boot({ state: 'FINAL' })), 'Practice');

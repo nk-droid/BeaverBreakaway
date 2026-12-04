@@ -2,9 +2,10 @@ import type { BootstrapResponse } from '../../shared/contracts/api.ts';
 import { DAY_MS, dayKeyOf, dayStartMs, parseIso } from '../../shared/contracts/time.ts';
 import { createApiClient, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
+import { chip } from './chips.ts';
 import { h, icon, setText } from './dom.ts';
 import { TRAINING_RIVER } from '../game/trainingRiver.ts';
-import { formatDay, formatDuration, noDailyCopy, playLabel, statusLine } from './format.ts';
+import { formatDay, formatDuration, noDailyCopy, playLabel, statusChips, statusLine } from './format.ts';
 import { describeMap, drawMapPreview, practiceMap, practiceTag } from './map-preview.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { openExpanded, postReference, promptSignIn } from './platform.ts';
@@ -27,6 +28,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
   const clock = options.clock ?? new ServerClock();
   const reference = postReference();
 
+  const dayPrefix = h('span', { class: 'sr-only', text: 'Daily ' });
   const dayText = h('span', { text: reference ? formatDay(reference.dayKey) : 'Daily challenge' });
   const title = h('h1', { id: 'bb-title', class: 'card-title', text: 'Today’s river' });
   const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'Map preview loading', hidden: true });
@@ -35,15 +37,18 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
   const previewWrap = h('div', { class: 'preview-wrap' }, skeleton, canvas);
   const twist = h('p', { class: 'twist', text: 'Haul logs home before the minute runs out.' });
   const badge = h('span', { class: 'mode-badge', data: { mode: 'practice' } }, icon('leaf'), h('span', { text: 'Practice' }));
-  const statusText = h('span', { class: 'status-text', role: 'status', text: 'Checking today’s river…' });
+  // The chips are what the eye reads; the sentence beside them is what a screen reader hears.
+  const chips = h('span', { class: 'status-chips', attrs: { 'aria-hidden': 'true' } });
+  const statusText = h('span', { class: 'status-text sr-only', role: 'status', text: 'Checking today’s river…' });
   const signIn = h(
     'button',
     { class: 'btn btn-quiet sign-in', hidden: true, onClick: () => promptSignIn() },
     icon('signIn'),
     h('span', { text: 'Sign in to rank' })
   );
-  const status = h('div', { class: 'status' }, badge, statusText, signIn);
+  const status = h('div', { class: 'status' }, badge, chips, statusText, signIn);
   const playText = h('span', { text: 'Play' });
+  const playMore = h('span', { class: 'sr-only' });
   const play = h(
     'button',
     {
@@ -55,7 +60,8 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
       },
     },
     icon('play'),
-    playText
+    playText,
+    playMore
   );
   const ranks = h(
     'button',
@@ -70,14 +76,13 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     h('span', { text: 'Ranks' })
   );
   const nextTime = h('time', { text: '—' });
-  const next = h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime);
+  const next = h('p', { class: 'next', attrs: { title: 'New river in' } }, icon('hourglass'), h('span', { class: 'sr-only', text: 'New river in ' }), nextTime);
 
   const card = h(
     'article',
     // `data-loading` (until bootstrap answers) shimmers the parts the server fills in, as splash.html's skeleton does.
     { class: 'card', data: { loading: '' }, attrs: { 'aria-labelledby': 'bb-title', 'aria-busy': 'true' } },
-    h('header', { class: 'brand' }, icon('beaver'), h('span', { class: 'brand-name', text: 'Beaver Breakaway' })),
-    h('p', { class: 'day' }, icon('calendar'), dayText),
+    h('header', { class: 'brand' }, icon('beaver'), h('span', { class: 'brand-name', text: 'Beaver Breakaway' }), h('p', { class: 'day' }, icon('calendar'), dayPrefix, dayText)),
     title,
     previewWrap,
     twist,
@@ -121,16 +126,18 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     const challenge = boot.challenge;
     if (challenge) {
       const { manifest, competition } = challenge;
-      setText(dayText, `Daily #${competition.dailyNumber} · ${formatDay(manifest.dayKey)}`);
+      setText(dayText, `#${competition.dailyNumber} · ${formatDay(manifest.dayKey)}`);
       setText(title, manifest.title);
       setText(twist, manifest.description);
+      twist.title = manifest.description;
       canvas.setAttribute('aria-label', describeMap(manifest));
       drawnSize = 0;
       redraw();
     } else {
       // Never an empty box: the training river is what this post offers.
       const copy = noDailyCopy(boot);
-      setText(dayText, 'Practice while you wait');
+      setText(dayPrefix, '');
+      setText(dayText, 'Practice');
       setText(title, copy.title);
       setText(twist, copy.detail);
       // The preview shows what the primary button plays: the past day when one
@@ -156,17 +163,19 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     badge.dataset.mode = line.mode;
     badge.replaceChildren(icon(line.mode === 'ranked' ? 'trophy' : 'leaf'), h('span', { text: line.mode === 'ranked' ? 'Ranked' : 'Practice' }));
     status.dataset.tone = line.tone;
+    chips.replaceChildren(...statusChips(boot, clock.now()).map((c) => chip(c.icon, c.value, c.said, c.tone)));
     setText(statusText, line.detail);
     signIn.hidden = boot.player.signedIn || !challenge || challenge.competition.state !== 'OPEN';
     setText(playText, playLabel(boot));
     if (!challenge) {
-      // No ranked wording anywhere for a post without a daily.
+      // No ranked wording anywhere for a post without a daily; the preview's tag says which river.
       badge.replaceChildren(icon('leaf'), h('span', { text: 'Practice' }));
       badge.dataset.mode = 'practice';
       status.dataset.tone = 'practice-only';
+      chips.replaceChildren();
       setText(statusText, boot.practiceAlternative ? 'A past day, practice only' : 'Never ranked');
-      setText(playText, boot.practiceAlternative ? `Practice “${boot.practiceAlternative.title}”` : 'Practice on the training river');
-      play.classList.add('is-long');
+      setText(playText, 'Practice');
+      setText(playMore, boot.practiceAlternative ? ` “${boot.practiceAlternative.title}”` : ' on the training river');
       ranks.hidden = true;
     }
   };
@@ -193,8 +202,9 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     } catch {
       loaded();
       status.dataset.tone = 'unavailable';
-      badge.replaceChildren(icon('alert'), h('span', { text: 'Offline' }));
+      badge.replaceChildren(icon('offline'), h('span', { text: 'Offline' }));
       badge.dataset.mode = 'practice';
+      chips.replaceChildren(chip('refresh', 'Tap Play', 'Tap Play to try again', 'plain'));
       setText(statusText, 'Couldn’t reach the river. Tap Play to try again.');
       if (canvas.hidden) {
         previewWrap.replaceChildren(h('img', { class: 'preview-fallback', attrs: { src: '/assets/help/bank.svg', alt: '' } }));

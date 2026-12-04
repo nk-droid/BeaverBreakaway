@@ -45,13 +45,18 @@
 }
 
 .brand-name {
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 800;
   letter-spacing: 0.04em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
+/* The day rides on the brand row as a small tag. */
 .day {
   display: flex;
   align-items: center;
@@ -60,6 +65,15 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+.brand .day {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  background: var(--cream-2);
+  white-space: nowrap;
 }
 
 .day .icon {
@@ -93,21 +107,36 @@
   object-fit: contain;
 }
 
+/* The one-line twist (the whole sentence stays in the text for screen readers and the tooltip). */
 .twist {
-  color: var(--ink);
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
   font-size: 14px;
+  font-style: italic;
   line-height: 1.3;
-  text-wrap: pretty;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 .status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 4px 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-soft);
+}
+
+.status-chips {
+  display: contents;
+}
+
+.status .chip {
+  min-height: 28px;
+  font-size: 13px;
 }
 
 .status[data-tone='unavailable'] .mode-badge {
@@ -130,14 +159,6 @@
 .actions .play {
   flex: 1 1 auto;
   white-space: nowrap;
-}
-
-/* Longer practice labels wrap rather than overflow on narrow cards. */
-.actions .play.is-long {
-  font-size: 16px;
-  line-height: 1.15;
-  white-space: normal;
-  text-wrap: balance;
 }
 
 .card-foot {
@@ -165,14 +186,42 @@
 }
 
 .next .icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  color: var(--wood-700);
 }
 
 .next time {
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   color: var(--wood-900);
+}
+
+/* Narrow cards: the beaver mark stands for the name, and the chips tighten to stay on one line. */
+@media (max-width: 340px) {
+  .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .status {
+    gap: 4px;
+  }
+
+  .status .mode-badge,
+  .status .chip {
+    padding: 2px 7px 2px 5px;
+    font-size: 12px;
+  }
+
+  .status .chip .icon {
+    width: 16px;
+    height: 16px;
+  }
 }
 
 /* Very short inline frames: drop the brand row to keep the essentials. */
@@ -211,6 +260,8 @@
   .twist {
     align-self: start;
     font-size: 15px;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
   }
 }
 
@@ -256,6 +307,7 @@
 .card[data-loading] .card-title,
 .card[data-loading] .twist,
 .card[data-loading] .mode-badge,
+.card[data-loading] .chip,
 .sk-chip {
   position: relative;
   width: fit-content;
@@ -269,6 +321,7 @@
 }
 
 .card[data-loading] .mode-badge,
+.card[data-loading] .chip,
 .sk-chip {
   border-radius: 999px;
 }
@@ -281,6 +334,7 @@
 .card[data-loading] .card-title::after,
 .card[data-loading] .twist::after,
 .card[data-loading] .mode-badge::after,
+.card[data-loading] .chip::after,
 .sk-chip::after,
 .preview-skeleton::after {
   content: '';

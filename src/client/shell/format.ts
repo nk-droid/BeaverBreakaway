@@ -121,6 +121,83 @@ export const statusLine = (boot: BootstrapResponse, nowMs: number): StatusLine =
   }
 };
 
+/** One status chip: an icon, a glance-sized value and the sentence a screen reader hears. */
+export type StatusChip = {
+  icon: 'users' | 'star' | 'medal' | 'flame' | 'hourglass' | 'flag' | 'alert' | 'lock' | 'clock';
+  value: string;
+  said: string;
+  tone: 'plain' | 'gold' | 'moss' | 'river' | 'danger';
+};
+
+/**
+ * The competition status as chips (the launch card and screen): the same
+ * facts as `statusLine`, each a number or a word with an icon. Never a
+ * percentile; the rank is always "r/n" with the participant count.
+ */
+export const statusChips = (boot: BootstrapResponse, nowMs: number, options: { streak?: boolean } = {}): StatusChip[] => {
+  const challenge = boot.challenge;
+  if (!challenge) return [];
+  const competition = challenge.competition;
+  const n = competition.participants;
+  const players: StatusChip = {
+    icon: 'users',
+    value: String(n),
+    said: n > 0 ? `${plural(n, 'player')} today` : 'No one has banked yet today',
+    tone: 'plain',
+  };
+  switch (competition.state) {
+    case 'SCHEDULED': {
+      const opens = parseIso(competition.opensAt);
+      return [
+        {
+          icon: 'hourglass',
+          value: opens === null ? 'Soon' : `Opens ${formatDuration(opens - nowMs)}`,
+          said: opens === null ? 'Ranked play opens soon' : `Ranked play opens in ${formatDuration(opens - nowMs)}`,
+          tone: 'river',
+        },
+      ];
+    }
+    case 'OPEN': {
+      const chips: StatusChip[] = [];
+      const availability = rankedAvailability(boot);
+      const { best, rank, streak } = boot.player;
+      if (availability.ranked && best !== null) {
+        chips.push({ icon: 'star', value: String(best), said: `Your best: ${plural(best, 'log')}`, tone: 'gold' });
+        if (rank !== null && n > 0) chips.push({ icon: 'medal', value: `${rank}/${n}`, said: `Rank ${rank} of ${n}`, tone: 'plain' });
+        else chips.push(players);
+      } else {
+        chips.push(players);
+      }
+      if (options.streak && streak && streak.current > 0) {
+        chips.push({ icon: 'flame', value: String(streak.current), said: `Streak: ${plural(streak.current, 'day')}`, tone: 'plain' });
+      }
+      if (!availability.ranked && availability.reason === 'not-canonical') {
+        chips.push({ icon: 'alert', value: 'Not today’s post', said: "This isn't today's official post", tone: 'danger' });
+      } else if (!availability.ranked && availability.reason === 'feature-off') {
+        chips.push({ icon: 'lock', value: 'Ranked off', said: 'Ranked play is off for this post', tone: 'danger' });
+      }
+      if (competition.lateStart) chips.push({ icon: 'clock', value: 'Late start', said: 'Started late today', tone: 'plain' });
+      return chips;
+    }
+    case 'GRACE':
+      return [{ icon: 'hourglass', value: 'Closing', said: 'Day closed. Final runs are being verified', tone: 'river' }];
+    case 'FINAL':
+      return [
+        { icon: 'flag', value: 'Final', said: 'Final results', tone: 'river' },
+        { ...players, said: `${plural(n, 'player')} ranked on this day` },
+      ];
+    case 'VOID':
+      return [
+        {
+          icon: 'alert',
+          value: 'Void',
+          said: competition.voidReason ? `Day void, not ranked: ${competition.voidReason}` : 'Day void: it does not count for rankings',
+          tone: 'danger',
+        },
+      ];
+  }
+};
+
 /**
  * Copy for a post with no playable daily (the probe post, any other app
  * post, or a day that can't load). Never mentions ranked play; the way
@@ -129,20 +206,17 @@ export const statusLine = (boot: BootstrapResponse, nowMs: number): StatusLine =
 export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: string; retry: boolean } => {
   const reason = boot.unavailable?.reason ?? 'NO_CHALLENGE';
   const message = boot.unavailable?.message ?? 'This post has no daily challenge.';
-  const practice = boot.practiceAlternative
-    ? ` You can practice “${boot.practiceAlternative.title}” from ${formatDay(boot.practiceAlternative.dayKey)}, or the training river.`
-    : ' Practice on the training river while you wait.';
   switch (reason) {
     case 'NO_CHALLENGE':
-      return { title: 'Today’s river isn’t out yet', detail: `This post has no daily challenge yet.${practice}`, retry: false };
+      return { title: 'Today’s river isn’t out yet', detail: 'Practice while you wait.', retry: false };
     case 'NOT_CANONICAL':
-      return { title: 'This isn’t today’s daily post', detail: `${message}${practice}`, retry: false };
+      return { title: 'This isn’t today’s daily post', detail: message, retry: false };
     case 'STORAGE_UNAVAILABLE':
-      return { title: 'Couldn’t load the river', detail: `${message}${practice}`, retry: true };
+      return { title: 'Couldn’t load the river', detail: message, retry: true };
     case 'MANIFEST_MISSING':
-      return { title: 'This river isn’t ready', detail: `${message}${practice}`, retry: true };
+      return { title: 'This river isn’t ready', detail: message, retry: true };
     default:
-      return { title: 'This challenge can’t be played', detail: `${message}${practice}`, retry: false };
+      return { title: 'This challenge can’t be played', detail: message, retry: false };
   }
 };
 
@@ -150,5 +224,5 @@ export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: s
 export const playLabel = (boot: BootstrapResponse | null): string => {
   if (!boot?.challenge) return 'Play';
   if (!rankedAvailability(boot).ranked) return 'Practice';
-  return boot.player.best !== null ? 'Beat your best' : "Play today's run";
+  return boot.player.best !== null ? 'Beat your best' : 'Play';
 };
