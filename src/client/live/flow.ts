@@ -19,6 +19,7 @@ import type { GameModule } from '../shell/session.ts';
 import type { SettingsStore } from '../shell/settings.ts';
 import { liveLobbyView, type LobbyModel } from '../shell/views/live-lobby.ts';
 import { liveResultsView } from '../shell/views/live-results.ts';
+import { loadingView } from '../shell/views/loading.ts';
 import type { View } from '../shell/views/view.ts';
 import { slotColour } from './colours.ts';
 import { LiveNet, type NetStatus, type RealtimeConnector } from './net.ts';
@@ -409,6 +410,10 @@ export class LiveFlow {
         if (match !== this.match) return;
         match.result = result;
         remember(null);
+        // Every sample is final by now: pull the last of them, then settle the device's own simulation.
+        await match.net.poll();
+        if (match !== this.match) return;
+        if (match.runtime) match.local = match.runtime.settle();
         const debug = globalThis as unknown as { __bbDebug?: boolean; __bbLiveResult?: unknown };
         if (debug.__bbDebug) debug.__bbLiveResult = { server: result, local: match.local };
         this.results?.confirm(result);
@@ -452,7 +457,8 @@ export class LiveFlow {
     }
     if (screen === 'LiveResults' && match) {
       const local = match.local ?? match.runtime?.localResult() ?? { matchId: match.join.matchId, standings: [], finalStateHash: '', confirmed: false };
-      // The canvas is done; keep the net open for the result message.
+      // The canvas is done. The net stays open (late inputs, the result message) and the
+      // simulation stays alive so it can settle on the final inputs.
       match.mount?.destroy();
       match.mount = null;
       match.runtime?.destroy();
@@ -469,7 +475,7 @@ export class LiveFlow {
       else void this.fetchResult(match, false);
       return { ...view, el: this.withNextRound(view.el) };
     }
-    return { el: h('section', { class: 'page' }, h('p', { text: 'Loading the race…' })) };
+    return loadingView({ steps: ['game', 'paint'], title: 'Getting the race ready' });
   }
 
   /** Results: the next round you can join (the one right after yours closes before it ends). */
