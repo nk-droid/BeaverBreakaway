@@ -23,6 +23,7 @@ import {
   introProgress,
   lookAhead,
 } from '../../src/client/game/camera.ts';
+import { FULL_VIEW_FIELD } from '../../src/client/shell/device.ts';
 
 const WORLD = { width: 1536, height: 1536 };
 const TILE = 64;
@@ -36,6 +37,7 @@ const close = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) <= 
 describe('view choice', () => {
   it('keeps the whole world when tiles would be at least 28 CSS px, and follows below that', () => {
     assert.equal(fullViewMinField(), 24 * FULL_VIEW_MIN_TILE_PX);
+    assert.equal(FULL_VIEW_FIELD, fullViewMinField(), 'the play layout zooms exactly the fields the camera follows on');
     assert.equal(chooseView(672, 672).mode, 'full');
     assert.equal(chooseView(671, 671).mode, 'follow');
     for (const [w, h] of [[796, 796], [812, 812], [723, 723], [1000, 700]] as const) {
