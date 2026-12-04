@@ -106,15 +106,24 @@ export const decodeSample = (sample: number, value: string | undefined): InputSa
  * wins, HSETNX per field, D-038). Returns the samples it stored and, for the
  * rest, the value already held, so a resend of the same value can be
  * acknowledged.
+ *
+ * With `commit`, the clock is re-read immediately before the writes are
+ * issued (D-042): a sample whose commit would start after its
+ * `latestCommitAt` is not written and is returned in `late`, so a stored
+ * value always lands well before the sample is final.
  */
 export const storeFirstSamples = async (
   redis: RedisPort,
   matchId: string,
   slot: number,
-  values: ReadonlyMap<number, string>
-): Promise<{ stored: number[]; existing: Map<number, string> }> => {
+  values: ReadonlyMap<number, string>,
+  commit?: { now: () => number; latestCommitAt: (sample: number) => number }
+): Promise<{ stored: number[]; existing: Map<number, string>; late: number[] }> => {
   const key = LiveKeys.inputs(matchId, slot);
-  const entries = [...values];
+  const at = commit?.now();
+  const inTime = (sample: number): boolean => at === undefined || at <= commit!.latestCommitAt(sample);
+  const entries = [...values].filter(([sample]) => inTime(sample));
+  const late = [...values.keys()].filter((sample) => !inTime(sample));
   const set = await Promise.all(entries.map(([sample, value]) => redis.hSetNX(key, String(sample), value)));
   const stored = entries.filter((_, i) => set[i]).map(([sample]) => sample);
   const taken = entries.filter((_, i) => !set[i]).map(([sample]) => sample);
@@ -124,7 +133,7 @@ export const storeFirstSamples = async (
     const value = held[i];
     if (value !== undefined) existing.set(sample, value);
   });
-  return { stored, existing };
+  return { stored, existing, late };
 };
 
 /** Every stored sample for one slot, by sample index (invalid values dropped). */

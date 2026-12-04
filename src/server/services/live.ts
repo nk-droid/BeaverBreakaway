@@ -334,7 +334,9 @@ const runsOf = (samples: readonly number[]): number[][] => {
  * POST /api/live/inputs. The caller must hold a slot in the match. Sample k
  * is accepted while serverNow <= sampleDeadline(start, k), and only if the
  * slot has no value for it yet (first write wins); a resend of the stored
- * value is acknowledged as accepted. Inputs open once joining has closed (the
+ * value is acknowledged as accepted. The clock is checked again just before
+ * the write: a sample whose commit would start after deadline +
+ * commitMarginMs/2 is dropped and reported late (D-042). Inputs open once joining has closed (the
  * roster is final). Newly stored samples are relayed on the match channel as
  * consecutive runs. A few Redis commands per call.
  */
@@ -359,7 +361,14 @@ export const submitLiveInputs = async (deps: Deps, body: unknown): Promise<LiveI
     if (now <= sampleDeadline(match.roundStartMs, sample)) values.set(sample, encodeSample(direction, builds.has(sample)));
     else late.push(sample);
   });
-  const { stored, existing } = await storeFirstSamples(deps.redis, match.matchId, slot, values);
+  // Re-checked just before the writes (D-042): a commit starting more than half
+  // the margin after the deadline is dropped as late, so it can never land
+  // after another reader has already treated the sample as final.
+  const { stored, existing, late: dropped } = await storeFirstSamples(deps.redis, match.matchId, slot, values, {
+    now: () => deps.clock.now(),
+    latestCommitAt: (sample) => sampleDeadline(match.roundStartMs, sample) + LIVE_RULES.commitMarginMs / 2,
+  });
+  late.push(...dropped);
   const accepted = [...values.keys()].filter((sample) => stored.includes(sample) || existing.get(sample) === values.get(sample));
   if (stored.length > 0) {
     await deps.redis.expireAt(LiveKeys.inputs(match.matchId, slot), liveExpiresAt(match.roundStartMs));
@@ -373,7 +382,7 @@ export const submitLiveInputs = async (deps: Deps, body: unknown): Promise<LiveI
       });
     }
   }
-  return { accepted: accepted.sort((a, b) => a - b), late, serverNow: isoOf(now) };
+  return { accepted: accepted.sort((a, b) => a - b), late: late.sort((a, b) => a - b), serverNow: isoOf(now) };
 };
 
 // ------------------------------------------------------------ snapshot
