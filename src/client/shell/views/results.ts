@@ -1,4 +1,5 @@
 import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
+import { chip, medal } from '../chips.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText, type Child } from '../dom.ts';
 import { formatDuration, plural, rankedAvailability } from '../format.ts';
@@ -22,9 +23,6 @@ import { postUrlFor, practiceShare, verifiedShare, type SharePayload } from '../
  * On wide screens the map takes the left half and the results the right;
  * on phones and portrait tablets they stack.
  */
-
-const statChip = (name: 'log' | 'bridge' | 'trophy' | 'podium' | 'flame' | 'star', label: string, value: string, extra = ''): HTMLElement =>
-  h('div', { class: `result-chip ${extra}`.trim() }, icon(name), h('span', { class: 'result-chip-label', text: label }), h('b', { text: value }));
 
 const card = (name: IconName, label: string, value: string, sub?: string): HTMLElement =>
   h(
@@ -116,7 +114,7 @@ export const mountResults: MountResults = (container, model, actions, context) =
   const hud = h('div', { class: 'replay-hud', hidden: true }, icon('clock'), hudTime, icon('lodge'), hudBanked);
   const stage = h('div', { class: 'route-stage', data: { replay: 'idle' } }, routeCanvas, replayCanvas, hud);
 
-  const watch = h('button', { class: 'btn replay-watch' }, icon('play'), h('span', { text: 'Watch replay' }));
+  const watch = h('button', { class: 'btn replay-watch' }, icon('play'), h('span', { text: 'Replay' }));
   const playPause = h('button', { class: 'btn btn-quiet replay-toggle', attrs: { 'aria-label': 'Pause replay' } }, icon('pause'));
   const scrub = h('input', { class: 'replay-scrub', attrs: { type: 'range', min: '0', max: String(Math.max(0, (trace?.ticks ?? 1) - 1)), value: '0', 'aria-label': 'Replay position' } });
   const speeds = [4, 8, 1, 2];
@@ -129,9 +127,9 @@ export const mountResults: MountResults = (container, model, actions, context) =
     { class: 'route-legend' },
     h('span', { class: 'legend-empty', text: 'empty' }),
     h('span', { class: 'legend-full', text: 'carrying' }),
-    h('span', { class: 'legend-bank', text: '+N banked' })
+    h('span', { class: 'legend-bank', text: 'banked' })
   );
-  const staticNote = h('p', { class: 'replay-note', hidden: true, text: 'Reduced motion is on, so the route stays still.' });
+  const staticNote = h('p', { class: 'replay-note', hidden: true }, icon('motion'), h('span', { text: 'Reduced motion: still route' }));
   const bar = h('div', { class: 'replay-bar' }, trace ? watch : null, controls, legend);
   const mapFigure = h('figure', { class: 'results-map' }, stage, bar, staticNote);
 
@@ -263,28 +261,41 @@ export const mountResults: MountResults = (container, model, actions, context) =
     'div',
     { class: 'result-cards' },
     card('log', 'Best haul', details.bestHaul === null ? dash : String(details.bestHaul)),
-    card('lodge', 'Trips banked', String(details.trips)),
-    card('bridge', 'Bridges built', details.bridgesBuilt === null ? dash : String(details.bridgesBuilt), details.logsSpent > 0 ? ` · ${plural(details.logsSpent, 'log')}` : undefined),
-    card('clock', 'First deposit', details.firstDepositMs === null ? dash : formatClock(details.firstDepositMs)),
-    card('hand', 'Logs collected', `${details.collected}`, ` of ${details.totalLogs}`)
+    card('lodge', 'Trips', String(details.trips)),
+    card('bridge', 'Bridges', details.bridgesBuilt === null ? dash : String(details.bridgesBuilt), details.logsSpent > 0 ? ` · −${details.logsSpent}` : undefined),
+    card('clock', '1st bank', details.firstDepositMs === null ? dash : formatClock(details.firstDepositMs)),
+    card('hand', 'Collected', `${details.collected}`, ` of ${details.totalLogs}`)
   );
-  const note = details.carriedNote ? h('p', { class: 'result-note' }, icon('alert'), h('span', { text: details.carriedNote })) : null;
+  // Logs still carried at the end: a short warning chip; the sentence is for screen readers and the tooltip.
+  const note = details.carriedNote
+    ? h(
+        'p',
+        { class: 'result-note', attrs: { title: details.carriedNote } },
+        icon('alert'),
+        h('span', { attrs: { 'aria-hidden': 'true' }, text: `${details.carriedAtEnd} not banked` }),
+        h('span', { class: 'sr-only', text: details.carriedNote })
+      )
+    : null;
 
   // Verified: the personal best joins the cards; rank and streak are read back from the server.
   const standingRow = h('div', { class: 'result-standing', role: 'status' });
   let standing: Standing | null = null;
   if (verified) {
     const r = model.receipt;
-    const best = card('trophy', 'Your best', String(r.personalBest), r.improved ? ' New!' : undefined);
+    const best = card('star', 'Best', String(r.personalBest), r.improved ? ' New!' : undefined);
     if (r.improved) best.classList.add('is-new');
     cards.append(best);
-    standingRow.append(h('p', { class: 'result-loading', text: 'Checking your rank…' }));
+    standingRow.append(h('p', { class: 'result-loading', text: 'Checking rank…' }));
     void actions.standing().then((s) => {
       standing = s;
       standingRow.replaceChildren();
-      if (s?.rank != null && s.participants > 0) standingRow.append(statChip('podium', 'Rank', `${s.rank} of ${s.participants}`));
-      else standingRow.append(statChip('podium', 'Rank', 'updating'));
-      if (s?.streak && s.streak.current > 0) standingRow.append(statChip('flame', 'Streak', plural(s.streak.current, 'day')));
+      // The shared rank as a medal with the participant count; never a percentile.
+      if (s?.rank != null && s.participants > 0) {
+        standingRow.append(
+          h('div', { class: 'result-rank' }, medal(s.rank, `Rank ${s.rank} of ${s.participants}`), h('b', { attrs: { 'aria-hidden': 'true' }, text: `of ${s.participants}` }))
+        );
+      } else standingRow.append(chip('podium', 'Updating', 'Rank updating', 'plain'));
+      if (s?.streak && s.streak.current > 0) standingRow.append(chip('flame', String(s.streak.current), `Streak: ${plural(s.streak.current, 'day')}`, 'gold'));
     });
   }
 
@@ -308,14 +319,14 @@ export const mountResults: MountResults = (container, model, actions, context) =
       const payload = sharePayload();
       if (!payload) return;
       void shareSheet(payload.title, payload.text).then((ok) => {
-        if (!ok) setText(shareStatus, 'Sharing isn’t available here. Use Copy instead.');
+        if (!ok) setText(shareStatus, 'No share here. Use Copy.');
       });
     });
-    const copy = h('button', { class: 'btn' }, icon('copy'), h('span', { text: 'Copy result' }));
+    const copy = h('button', { class: 'btn', attrs: { 'aria-label': 'Copy result' } }, icon('copy'), h('span', { text: 'Copy' }));
     copy.addEventListener('click', () => {
       const payload = sharePayload();
       if (!payload) return;
-      void copyText(payload.text).then((ok) => setText(shareStatus, ok ? 'Copied. Paste it anywhere.' : 'Couldn’t copy here.'));
+      void copyText(payload.text).then((ok) => setText(shareStatus, ok ? 'Copied!' : 'Couldn’t copy here.'));
     });
     shareButtons.push(share, copy);
   }
@@ -327,13 +338,13 @@ export const mountResults: MountResults = (container, model, actions, context) =
   };
   switch (model.screen) {
     case 'SubmissionRetry':
-      buttons.push(primary(h('button', { class: 'btn', onClick: () => actions.retry() }, icon('refresh'), h('span', { text: 'Try again now' }))));
+      buttons.push(primary(h('button', { class: 'btn', onClick: () => actions.retry() }, icon('refresh'), h('span', { text: 'Retry now' }))));
       break;
     case 'ResultsVerified':
       buttons.push(
         primary(h('button', { class: 'btn', onClick: () => actions.toLeaderboard() }, icon('podium'), h('span', { text: 'Leaderboard' }))),
         ...shareButtons,
-        h('button', { class: 'btn', onClick: () => actions.playRanked() }, icon('refresh'), h('span', { text: 'Play again' }))
+        h('button', { class: 'btn', attrs: { 'aria-label': 'Play again' }, onClick: () => actions.playRanked() }, icon('refresh'), h('span', { text: 'Again' }))
       );
       break;
     case 'ResultsLocal':
@@ -342,7 +353,7 @@ export const mountResults: MountResults = (container, model, actions, context) =
         // Today's ranked daily is open on this post: offer it straight from practice.
         const boot = context.boot;
         if (boot && rankedAvailability(boot).ranked) {
-          buttons.push(h('button', { class: 'btn', onClick: () => actions.playRanked() }, icon('trophy'), h('span', { text: 'Play today’s ranked run' })));
+          buttons.push(h('button', { class: 'btn', attrs: { 'aria-label': 'Play today’s ranked run' }, onClick: () => actions.playRanked() }, icon('trophy'), h('span', { text: 'Ranked' })));
         }
         buttons.push(...shareButtons);
       }
@@ -354,13 +365,13 @@ export const mountResults: MountResults = (container, model, actions, context) =
       break;
   }
   const settled = model.screen !== 'Submitting' && model.screen !== 'SubmissionRetry' && !(model.screen === 'ResultsLocal' && !practice && !model.result.endedEarly);
-  if (settled) buttons.push(h('button', { class: 'btn', onClick: () => actions.toLaunch() }, icon('back'), h('span', { text: 'Back to the lodge' })));
+  if (settled) buttons.push(h('button', { class: 'btn', attrs: { 'aria-label': 'Back to the lodge' }, onClick: () => actions.toLaunch() }, icon('back'), h('span', { text: 'Back' })));
 
   const retryLine = h('p', { class: 'result-retry' });
   let timer = 0;
   if (model.screen === 'SubmissionRetry' && model.autoRetryAtMs !== null) {
     const at = model.autoRetryAtMs;
-    const tick = (): void => setText(retryLine, `Sending again in ${formatDuration(at - performance.now())}…`);
+    const tick = (): void => setText(retryLine, `Retrying in ${formatDuration(at - performance.now())}…`);
     tick();
     timer = window.setInterval(tick, 250);
   }
@@ -380,7 +391,15 @@ export const mountResults: MountResults = (container, model, actions, context) =
         text: manifest.challengeId === TRAINING_RIVER.challengeId ? 'The Training River · practice only' : `Daily #${manifest.dailyNumber} · ${manifest.title}`,
       })
     ),
-    h('p', { class: 'result-status', role: 'status', data: { tone: status.tone } }, icon(status.icon), h('b', { text: status.label }), h('span', { text: status.detail })),
+    // The state as a stamp: icon and word. Its detail is shown only when it tells the player something to know (not confirmed, not ranked).
+    h(
+      'p',
+      // Practice already wears its badge in the head, so its stamp is for screen readers only.
+      { class: `result-status${status.tone === 'practice' ? ' sr-only' : ''}`, role: 'status', data: { tone: status.tone }, attrs: { title: status.detail } },
+      icon(status.icon),
+      h('b', { text: status.label }),
+      h('span', { class: status.tone === 'retry' || status.tone === 'unranked' ? 'result-status-detail' : 'sr-only', text: status.detail })
+    ),
     h('div', { class: 'results-summary' }, scoreBlock, cards),
     note,
     trace ? timeline(details) : null,

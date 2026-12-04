@@ -227,7 +227,7 @@ describe('results screen in the browser', { skip, concurrency: true }, () => {
     const { page, errors, close } = await practiceResults('hoard', 16_000, null);
     try {
       assert.match((await page.textContent('.result-note')) ?? '', /\d+ logs? (was|were) still on your back when the round ended/);
-      assert.match((await page.textContent('.result-cards')) ?? '', /Logs collected\s*\d+\s*of \d+/);
+      assert.match((await page.textContent('.result-cards')) ?? '', /Collected\s*\d+\s*of \d+/);
       assert.deepEqual(errors, []);
     } finally {
       await close();

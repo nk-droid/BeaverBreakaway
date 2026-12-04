@@ -24,12 +24,12 @@ export type ResultStatus = {
 };
 
 const RETRY_DETAIL = (code: string | null, kind: string, message: string): string => {
-  if (kind === 'network' || kind === 'timeout') return 'The connection dropped before the server answered. Your run is saved on this device.';
-  if (code === 'RUN_TOO_EARLY') return 'The round is still closing on the server. Sending again in a moment.';
-  if (code === 'VERIFICATION_BUSY') return 'The server is busy replaying runs. Sending again in a moment.';
-  if (code === 'RATE_LIMITED') return 'Too many submissions at once. Sending again shortly.';
-  if (code === 'STORAGE_UNAVAILABLE') return 'The server could not save results just now. Your run is saved on this device.';
-  return message || 'Not confirmed yet. Your run is saved on this device.';
+  if (kind === 'network' || kind === 'timeout') return 'Connection dropped. Your run is saved here.';
+  if (code === 'RUN_TOO_EARLY') return 'Still closing on the server. Retrying.';
+  if (code === 'VERIFICATION_BUSY') return 'The server is busy. Retrying.';
+  if (code === 'RATE_LIMITED') return 'Too many at once. Retrying.';
+  if (code === 'STORAGE_UNAVAILABLE') return 'Couldn’t save yet. Your run is saved here.';
+  return message || 'Not confirmed yet. Your run is saved here.';
 };
 
 export const resultStatus = (model: ResultsModel): ResultStatus => {
