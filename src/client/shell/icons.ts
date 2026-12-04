@@ -47,6 +47,10 @@ export const ICONS = {
   offline: stroke('<path d="M7.3 18.5h10.2a3.6 3.6 0 0 0 .8-7.1 6.2 6.2 0 0 0-9.1-3.6M6.2 9.6A4.6 4.6 0 0 0 7.3 18.5"/><path d="M3.5 3.5l17 17"/>'),
   hammer: stroke('<path d="M13.6 4.2 19.8 10.4 17.6 12.6 11.4 6.4z"/><path d="M11.4 6.4 9.6 4.6l2.2-2.2 1.8 1.8M15.6 10.6 5.2 21 3 18.8 13.4 8.4"/>'),
   user: stroke('<circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/>'),
+  device: stroke('<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>'),
+  still: stroke('<path d="M3 12h18"/><circle cx="12" cy="12" r="2.5"/>'),
+  joystick: stroke('<circle cx="12" cy="8" r="3.5"/><path d="M12 11.5V16"/><path d="M4.5 17.5c0-1.4 3.4-2.5 7.5-2.5s7.5 1.1 7.5 2.5-3.4 3-7.5 3-7.5-1.6-7.5-3z"/>'),
+  dpad: stroke('<path d="M9 3.5h6V9h5.5v6H15v5.5H9V15H3.5V9H9z"/><path d="M12 6.5v1M12 16.5v1M6.5 12h1M16.5 12h1"/>'),
   door: stroke('<path d="M14 3H6v18h8"/><path d="M10 12h11M17 8l4 4-4 4"/><path d="M10.5 12h.01"/>'),
   /** The beaver mark: a friendly, readable head silhouette in lodge colours. */
   beaver:
