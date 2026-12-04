@@ -2166,7 +2166,7 @@ dialog.settings h2 {
 }
 
 .play[data-arrange='side'] {
-  grid-template-columns: minmax(0, 1fr) var(--field) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--field-w, var(--field)) minmax(0, 1fr);
   grid-template-rows: var(--hud-h) minmax(0, 1fr);
   grid-template-areas:
     'hud hud hud'
@@ -2175,7 +2175,7 @@ dialog.settings h2 {
 
 .play[data-arrange='below'] {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: var(--hud-h) calc(var(--field) + var(--gap)) minmax(0, 1fr);
+  grid-template-rows: var(--hud-h) calc(var(--field-h, var(--field)) + var(--gap)) minmax(0, 1fr);
   grid-template-areas:
     'hud hud'
     'field field'
@@ -2331,8 +2331,8 @@ dialog.settings h2 {
 
 .play-field {
   position: relative;
-  width: var(--field);
-  height: var(--field);
+  width: var(--field-w, var(--field));
+  height: var(--field-h, var(--field));
   overflow: hidden;
   border: 3px solid var(--wood-900);
   border-radius: 14px;
@@ -2429,6 +2429,84 @@ dialog.settings h2 {
 .play-toast[data-show='true'] {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* ---- mini-map (D-039): the whole world in the top-right corner while the camera follows. */
+
+.minimap {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  width: var(--map, 110px);
+  height: var(--map, 110px);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #86b35f;
+  box-shadow: 0 0 0 2px var(--wood-900), 0 3px 0 2px rgb(43 26 14 / 45%), 0 8px 16px rgb(43 26 14 / 30%);
+  cursor: zoom-in;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 180ms ease;
+}
+
+.minimap[hidden] {
+  display: none;
+}
+
+.minimap[data-expanded='true'] {
+  cursor: zoom-out;
+}
+
+/* The beaver walked under the map: it fades so the beaver stays visible (a tap still toggles it). */
+.minimap[data-under='true'] {
+  opacity: 0.28;
+}
+
+.minimap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+}
+
+/* Logs left: a tab hanging under the map's lower edge, so it never hides any of the map. */
+.minimap-count {
+  position: absolute;
+  top: calc(100% - 3px);
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px 2px 5px;
+  border: 2px solid var(--wood-900);
+  border-top: 0;
+  border-radius: 0 0 9px 9px;
+  background: var(--cream);
+  color: var(--wood-900);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.minimap-count b {
+  font-size: 13px;
+}
+
+.minimap-count .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Toasts centre in the space left of the map (its size follows miniMapSize in game/minimap.ts). */
+.play-field:has(.minimap:not([hidden])) .play-toast {
+  --map-room: calc(clamp(92px, min(var(--field-w, var(--field)), var(--field-h, var(--field))) * 0.3, 150px) + 16px);
+  left: calc(50% - var(--map-room) / 2);
+  max-width: calc(100% - var(--map-room) - 12px);
 }
 
 /* ---- control areas */
@@ -2686,7 +2764,7 @@ dialog.settings h2 {
 
 /* ------------------------------------------------------------ game canvas and pause */
 
-.play-game canvas {
+.play-game > canvas {
   display: block;
   width: 100% !important;
   height: 100% !important;

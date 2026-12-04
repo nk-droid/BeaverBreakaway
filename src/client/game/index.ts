@@ -1,30 +1,37 @@
 import * as Phaser from 'phaser';
 import type { GameModule, MountGame } from '../shell/session.ts';
 import { prepaint } from './art/prepaint.ts';
+import { MiniMap } from './minimap.ts';
 import { debugParam, GameRuntime } from './runtime.ts';
 import { RiverScene } from './scene.ts';
 
 /**
  * The game module (A21), loaded lazily by the shell during Starting so the
- * launch screens never wait for Phaser. The canvas is sized to the square
- * field in device pixels and the camera scales the fixed 24 x 24 world into
- * it, so resizing or rotating only changes the zoom, never the round.
+ * launch screens never wait for Phaser. The canvas is sized to the field in
+ * device pixels; the camera shows the whole 24 x 24 world, or on a small
+ * field follows the beaver with a mini-map in the corner (D-039). Resizing
+ * or rotating only changes the view, never the round.
  */
 
 const pixelRatio = (): number => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
 
 export const mountGame: MountGame = (container, session, hooks) => {
   const runtime = new GameRuntime(session, hooks);
-  const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion() });
-  const measure = (): number => Math.max(64, Math.floor(Math.min(container.clientWidth, container.clientHeight)));
+  let ratio = pixelRatio();
+  const minimap = new MiniMap(session.manifest, { pixelRatio: () => ratio });
+  container.append(minimap.el);
+  const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion(), pixelRatio: () => ratio, minimap });
+  const measure = (): { width: number; height: number } => ({
+    width: Math.max(64, Math.floor(container.clientWidth)),
+    height: Math.max(64, Math.floor(container.clientHeight)),
+  });
   const size = measure();
-  const ratio = pixelRatio();
   const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: size * ratio, height: size * ratio, zoom: 1 / ratio },
+    scale: { mode: Phaser.Scale.NONE, width: size.width * ratio, height: size.height * ratio, zoom: 1 / ratio },
     render: { antialias: true, powerPreference: 'low-power' },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
@@ -37,16 +44,18 @@ export const mountGame: MountGame = (container, session, hooks) => {
     if (!game.isBooted) return;
     const next = measure();
     const r = pixelRatio();
-    if (Math.round(game.scale.width) === next * r) return;
+    if (r === ratio && Math.round(game.scale.width) === next.width * r && Math.round(game.scale.height) === next.height * r) return;
+    ratio = r;
     game.scale.setZoom(1 / r);
-    game.scale.resize(next * r, next * r);
+    game.scale.resize(next.width * r, next.height * r);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
-  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number };
+  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbMiniMap?: MiniMap };
   if (debug.__bbDebug) {
     debug.__bbScene = scene;
     debug.__bbCanvasSize = () => game.scale.width;
+    debug.__bbMiniMap = minimap;
   }
 
   return {
@@ -57,6 +66,7 @@ export const mountGame: MountGame = (container, session, hooks) => {
     destroy: () => {
       observer.disconnect();
       runtime.destroy();
+      minimap.destroy();
       game.destroy(true);
     },
   };

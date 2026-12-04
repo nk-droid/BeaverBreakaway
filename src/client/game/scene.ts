@@ -29,15 +29,20 @@ import {
   type PropSprite,
 } from './art.ts';
 import { LODGE_SCALE, sceneArt, type SceneArt } from './art/prepaint.ts';
+import { edgePin, FollowCamera, introProgress, type CameraView } from './camera.ts';
+import { HOME_PIN_CSS, HOME_PIN_PX, paintHomePin } from './guide.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
+import type { MiniMap } from './minimap.ts';
 import type { GameRuntime } from './runtime.ts';
 import { logBounce, ropeSag, TrainPath, type Pose } from './train.ts';
 
 /**
  * Renders the runtime's engine state. Everything here is presentation: it
  * reads state and events after each simulation step and never writes back.
- * The whole 24 x 24 world is always visible (same bounds on every device);
- * the camera only scales it to the square field.
+ * A field big enough for the whole 24 x 24 world at a readable size shows
+ * all of it; a smaller one (phones) zooms in and follows the beaver, with a
+ * mini-map of the whole world and an edge pin pointing home (D-039, see
+ * camera.ts). The camera never touches the simulation.
  *
  * Depth: the ground, water shimmer, bridge decks and the bank ring lie flat;
  * shadows sit on top of them; everything that stands up (the beaver, its
@@ -128,7 +133,16 @@ const LABEL_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   strokeThickness: 14,
 };
 
-export type SceneOptions = { reducedMotion: () => boolean };
+export type SceneOptions = {
+  reducedMotion: () => boolean;
+  /** Device px per CSS px of the canvas (defaults to 1). */
+  pixelRatio?: () => number;
+  /** The mini-map over the field, fed from the engine state each frame. */
+  minimap?: MiniMap | null;
+};
+
+/** World px per world unit (engine positions are 1,024 units per tile). */
+const PX_PER_UNIT = TILE_PX / 1024;
 
 export class RiverScene extends Phaser.Scene {
   private readonly runtime: GameRuntime;
@@ -140,6 +154,11 @@ export class RiverScene extends Phaser.Scene {
   private lodge!: Phaser.GameObjects.Image;
   private lodgeTall!: Tall;
   private arrow!: Phaser.GameObjects.Image;
+  private homePin!: Phaser.GameObjects.Image;
+  private homePinArrow!: Phaser.GameObjects.Image;
+  private follow!: FollowCamera;
+  private css = { width: 1, height: 1 };
+  private minimapShown = false;
   private readonly logs = new Map<string, Carried>();
   private readonly train: Carried[] = [];
   private readonly trainJoin = new Map<string, { from: { x: number; y: number }; age: number }>();
@@ -283,24 +302,58 @@ export class RiverScene extends Phaser.Scene {
       .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
       .setScale(S.beaver / BEAVER.res);
     this.arrow = this.add.image(0, 0, 'bb-arrow').setDepth(D.arrow).setVisible(false);
+    if (!this.textures.exists('bb-home-pin')) add('bb-home-pin', paintHomePin());
+    this.homePin = this.add.image(0, 0, 'bb-home-pin').setDepth(D.arrow).setVisible(false);
+    this.homePinArrow = this.add.image(0, 0, 'bb-arrow').setDepth(D.arrow).setVisible(false);
 
+    this.follow = new FollowCamera({ world: { width: WORLD_PX, height: WORLD_PX }, tileWorldPx: TILE_PX, reducedMotion: () => this.reduced });
     this.fit();
     this.scale.on('resize', () => this.fit());
     this.draw(1, 0, 0);
   }
 
-  /** Scale the whole world into the (square) canvas; never changes what is visible. */
-  fit(): void {
-    const camera = this.cameras.main;
-    const size = Math.min(this.scale.width, this.scale.height);
-    camera.setZoom(size / WORLD_PX);
-    camera.centerOn(WORLD_PX / 2, WORLD_PX / 2);
+  private get ratio(): number {
+    return Math.max(0.1, this.options.pixelRatio?.() ?? 1);
   }
 
-  /** The world rectangle the camera shows (constant across resizes). */
+  /**
+   * The field changed size: choose the full view or the follow camera for
+   * it and re-centre at once (no pan). Only the view changes; the round,
+   * its tick and its input never see a resize.
+   */
+  fit(): void {
+    const ratio = this.ratio;
+    this.css = { width: this.scale.width / ratio, height: this.scale.height / ratio };
+    this.follow.resize(this.css.width, this.css.height, ratio);
+    this.applyCamera(this.follow.update(this.lastPose, 0, this.intro()));
+    this.minimapShown = this.wantMinimap();
+    this.options.minimap?.layout(this.css.width, this.css.height, this.minimapShown);
+  }
+
+  private intro(): number {
+    return introProgress(this.runtime.session.clock.now(), this.runtime.driver.startAtMs, this.reduced);
+  }
+
+  /** The mini-map shows while the camera follows (once the opening overview has mostly eased in). */
+  private wantMinimap(): boolean {
+    return this.follow.mode === 'follow' && this.intro() >= 0.5;
+  }
+
+  private applyCamera(view: CameraView): void {
+    const camera = this.cameras.main;
+    if (camera.zoom !== view.zoom) camera.setZoom(view.zoom);
+    camera.centerOn(view.centre.x, view.centre.y);
+  }
+
+  /** The world rectangle size the camera shows (changes only with the field size, D-039). */
   worldView(): { width: number; height: number } {
     const camera = this.cameras.main;
     return { width: Math.round(camera.width / camera.zoom), height: Math.round(camera.height / camera.zoom) };
+  }
+
+  /** Debug and test hook: the camera's mode, zoom, centre and visible rectangle (world px). */
+  cameraView(): CameraView {
+    return this.follow.state;
   }
 
   private makeBridge(spec: BridgeSpec): BridgeView {
@@ -470,12 +523,21 @@ export class RiverScene extends Phaser.Scene {
 
     // Events processed while the page was hidden never reach the scene, so
     // the world logs are reconciled with the engine whenever their count changes.
+    const minimap = this.options.minimap ?? null;
     if (state.worldLogs.length !== this.worldLogCount) {
       this.worldLogCount = state.worldLogs.length;
       const present = new Set(state.worldLogs);
       for (const [id, log] of this.logs) {
         log.img.setVisible(present.has(id));
         log.shadow.setVisible(present.has(id));
+      }
+      if (minimap) {
+        const positions = driver.game.context.logPositions;
+        const ground = state.worldLogs.flatMap((id) => {
+          const at = positions.get(id);
+          return at ? [{ x: at.x, y: at.y, id }] : [];
+        });
+        minimap.setLogs(ground);
       }
     }
 
@@ -510,6 +572,11 @@ export class RiverScene extends Phaser.Scene {
     const side = Math.abs(Math.cos(this.angle));
     this.beaverShadow.setPosition(px.x + 4, px.y + 3).setScale(0.8 + 0.6 * side, 1.25 - 0.25 * side);
     this.lastPose = px;
+
+    // Camera: the full view on big fields; on small ones it follows the beaver (D-039).
+    const intro = this.intro();
+    const cam = this.follow.update(px, delta, intro);
+    this.applyCamera(cam);
 
     // Log train along the recorded path: each log bobs a little as the beaver walks,
     // and the rope sags between them.
@@ -653,6 +720,25 @@ export class RiverScene extends Phaser.Scene {
       this.arrow.setVisible(false);
     }
 
+    // Following, with the lodge out of view while carrying (or in the final
+    // seconds): a home badge pinned to the view's edge, arrow pointing at it.
+    this.drawHomePin(cam, intro >= 1 && !state.finished && (carried.length > 0 || homeward), time);
+
+    // The mini-map: logs (above), bridges, the beaver and the visible area.
+    if (minimap) {
+      const show = this.wantMinimap();
+      if (show !== this.minimapShown) {
+        this.minimapShown = show;
+        minimap.layout(this.css.width, this.css.height, show);
+      }
+      minimap.setBridges(state.bridges);
+      minimap.setBeavers([{ x: pose.x, y: pose.y, facing: state.facing, self: true }]);
+      const v = cam.view;
+      minimap.setView(cam.mode === 'follow' ? { x: v.x / PX_PER_UNIT, y: v.y / PX_PER_UNIT, width: v.width / PX_PER_UNIT, height: v.height / PX_PER_UNIT } : null);
+      minimap.setFocus(this.toField(cam, px));
+      minimap.frame(time);
+    }
+
     // Water: ripples drift and caustics shimmer (both hold still under reduced motion).
     for (const ripple of this.ripples) {
       if (reduced) {
@@ -670,6 +756,33 @@ export class RiverScene extends Phaser.Scene {
     }
 
     this.stepEffects(delta);
+  }
+
+  /** A world point in field CSS px under the camera view `cam`. */
+  private toField(cam: CameraView, p: { x: number; y: number }): { x: number; y: number } {
+    return { x: ((p.x - cam.view.x) / cam.view.width) * this.css.width, y: ((p.y - cam.view.y) / cam.view.height) * this.css.height };
+  }
+
+  private drawHomePin(cam: CameraView, wanted: boolean, time: number): void {
+    // World px per CSS px at this zoom: the badge keeps one on-screen size.
+    const k = cam.view.width / this.css.width;
+    const rect = this.options.minimap?.rect ?? null;
+    const avoid = rect ? { x: cam.view.x + rect.x * k, y: cam.view.y + rect.y * k, width: rect.width * k, height: rect.height * k } : null;
+    // The lodge still counts as in view while about half of the house shows past the edge.
+    const pin = wanted && cam.mode === 'follow' ? edgePin(cam.view, this.lodgePx, 40 * k, avoid, -TILE_PX * 0.4) : null;
+    if (!pin) {
+      this.homePin.setVisible(false);
+      this.homePinArrow.setVisible(false);
+      return;
+    }
+    const nudge = this.reduced ? 0 : Math.sin(time / 160) * 2.5;
+    const reach = (HOME_PIN_CSS / 2 + 7 + nudge) * k;
+    this.homePin.setVisible(true).setPosition(pin.x, pin.y).setScale((HOME_PIN_CSS * k) / HOME_PIN_PX);
+    this.homePinArrow
+      .setVisible(true)
+      .setPosition(pin.x + Math.cos(pin.angle) * reach, pin.y + Math.sin(pin.angle) * reach)
+      .setRotation(pin.angle)
+      .setScale((20 * k) / 22);
   }
 
   /** Shows `progress` of a building bridge, growing from the builder's end. */
@@ -735,9 +848,17 @@ export class RiverScene extends Phaser.Scene {
       .text(x, y, text, { ...LABEL_STYLE, fontSize: `${size}px` })
       .setOrigin(0.5, 1)
       .setDepth(D.label);
-    const clampedX = Math.min(WORLD_PX - obj.width / 2 - 8, Math.max(obj.width / 2 + 8, x));
+    // Keep it inside what the camera shows (the world, when following), shrinking a label wider than that.
+    const view = this.follow.state.view;
+    const left = Math.max(0, view.x);
+    const right = Math.min(WORLD_PX, view.x + view.width);
+    const top = Math.max(0, view.y);
+    const scale = Math.min(1, (right - left - 24) / obj.width);
+    obj.setScale(scale);
+    const half = (obj.width * scale) / 2;
+    const clampedX = Math.min(right - half - 8, Math.max(left + half + 8, x));
     obj.setX(clampedX);
-    this.labels.push({ text: obj, age: 0, life, x: clampedX, y: Math.max(obj.height + 8, y) });
+    this.labels.push({ text: obj, age: 0, life, x: clampedX, y: Math.max(top + obj.height * scale + 8, y) });
   }
 
   private stepEffects(delta: number): void {

@@ -6,7 +6,8 @@
  *
  *  - G12 (browser half): a ranked round played with the keyboard replays to
  *    the identical summary and final state hash; rotating the viewport
- *    mid-round neither restarts it nor changes the visible world.
+ *    mid-round neither restarts it nor touches the simulation, and the view
+ *    changes only with the field size (D-039: small fields follow the beaver).
  *  - G13: the same scripted input at 30, 60 and 120 frames a second gives
  *    identical transcripts and results.
  *  - G14 (browser half): samples while the page is hidden are neutral and
@@ -22,6 +23,7 @@ import type { BootstrapResponse, InputFrame } from '../../src/shared/contracts/a
 import type { RunSummary } from '../../src/shared/contracts/engine.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { replayRun } from '../../src/shared/game/index.ts';
+import { chooseView } from '../../src/client/game/camera.ts';
 
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -189,19 +191,27 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
       await page.keyboard.up('ArrowLeft');
       assert.ok(stillHidden.timeLeft <= hiddenAt.timeLeft - 2_300, 'the ranked clock kept running while hidden');
 
-      // Rotate mid-round: same round, same world, new canvas size.
-      const before = await page.evaluate(() => {
-        const g = globalThis as unknown as { __bbScene: { worldView(): { width: number; height: number } }; __bbCanvasSize(): number; __bbRuntime: { driver: { game: { state: { tick: number } } } } };
-        return { view: g.__bbScene.worldView(), canvas: g.__bbCanvasSize(), tick: g.__bbRuntime.driver.game.state.tick };
-      });
+      // Rotate mid-round: same round, new canvas size; the view depends on the field size alone.
+      const look = () =>
+        page.evaluate(() => {
+          const g = globalThis as unknown as { __bbScene: { worldView(): { width: number; height: number } }; __bbCanvasSize(): number; __bbRuntime: { driver: { game: { state: { tick: number } } } } };
+          const field = document.querySelector('.play-field .play-game')!.getBoundingClientRect();
+          return { view: g.__bbScene.worldView(), canvas: g.__bbCanvasSize(), tick: g.__bbRuntime.driver.game.state.tick, field: { width: field.width, height: field.height } };
+        });
+      const expectedView = (field: { width: number; height: number }): { width: number; height: number } => {
+        const choice = chooseView(field.width, field.height);
+        const tile = choice.mode === 'full' ? Math.min(field.width, field.height) / 24 : choice.tilePx;
+        return { width: Math.round((field.width / tile) * 64), height: Math.round((field.height / tile) * 64) };
+      };
+      const before = await look();
       await page.setViewportSize({ width: 844, height: 390 });
       await page.waitForTimeout(600);
-      const after = await page.evaluate(() => {
-        const g = globalThis as unknown as { __bbScene: { worldView(): { width: number; height: number } }; __bbCanvasSize(): number; __bbRuntime: { driver: { game: { state: { tick: number } } } } };
-        return { view: g.__bbScene.worldView(), canvas: g.__bbCanvasSize(), tick: g.__bbRuntime.driver.game.state.tick };
-      });
+      const after = await look();
       assert.equal(await page.evaluate(() => document.getElementById('app')?.dataset.screen), 'Playing');
-      assert.deepEqual(after.view, before.view, 'the whole 24 x 24 world stays in view');
+      for (const at of [before, after]) {
+        const want = expectedView(at.field);
+        assert.ok(Math.abs(at.view.width - want.width) <= 1 && Math.abs(at.view.height - want.height) <= 1, `the view follows the field size (${JSON.stringify(at.view)} vs ${JSON.stringify(want)})`);
+      }
       assert.ok(after.canvas !== before.canvas, `canvas resized (${before.canvas} -> ${after.canvas})`);
       assert.ok(after.tick > before.tick, 'the round kept running');
 
