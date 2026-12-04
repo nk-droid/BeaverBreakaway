@@ -1522,22 +1522,21 @@ dialog.settings h2 {
   gap: 8px;
 }
 
-/* ------------------------------------------------------------ play layout */
+/* ------------------------------------------------------------ play layout (D-036) */
 
 .play {
+  /* Sizes from playLayout (set by script); these are first-paint fallbacks. */
   --hud-h: 56px;
-  --side-min: 150px;
-  --controls-min: 168px;
-  --field: min(calc(100vw - 12px), calc(100dvh - var(--hud-h) - var(--controls-min)));
+  --field: min(calc(100vw - 24px), calc(100dvh - 240px));
+  --controls: 160px;
+  --gap: 12px;
+  --stick: 108px;
+  --build-w: 176px;
+  --build-h: 92px;
+  --pad-cell: 56px;
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: var(--hud-h) var(--field) minmax(0, 1fr);
-  grid-template-areas:
-    'hud hud'
-    'field field'
-    'left right';
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -1545,13 +1544,44 @@ dialog.settings h2 {
   background: linear-gradient(180deg, rgb(35 68 40 / 15%), rgb(35 68 40 / 45%));
 }
 
+.play[data-arrange='side'] {
+  grid-template-columns: minmax(0, 1fr) var(--field) minmax(0, 1fr);
+  grid-template-rows: var(--hud-h) minmax(0, 1fr);
+  grid-template-areas:
+    'hud hud hud'
+    'left field right';
+}
+
+.play[data-arrange='below'] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: var(--hud-h) calc(var(--field) + var(--gap)) minmax(0, 1fr);
+  grid-template-areas:
+    'hud hud'
+    'field field'
+    'left right';
+}
+
+.play[data-device='tablet'] {
+  --stick: clamp(136px, 18vmin, 188px);
+  --build-w: clamp(160px, 21vmin, 230px);
+  --build-h: clamp(116px, 15vmin, 168px);
+}
+
+.play[data-device='desktop'] {
+  --build-w: 210px;
+  --build-h: 100px;
+  --pad-cell: clamp(56px, 6.2vmin, 76px);
+}
+
+/* ---- HUD */
+
 .play-hud {
   grid-area: hud;
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 4px 8px;
+  padding: 4px clamp(8px, 1.6vw, 20px);
   border-bottom: 3px solid var(--wood-900);
   background: linear-gradient(180deg, var(--wood-500), var(--wood-700));
   color: var(--cream);
@@ -1560,7 +1590,7 @@ dialog.settings h2 {
 .hud-stats {
   display: flex;
   flex: 1 1 auto;
-  gap: 6px;
+  gap: clamp(6px, 1vw, 12px);
   min-width: 0;
 }
 
@@ -1568,8 +1598,8 @@ dialog.settings h2 {
   display: flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 3px 9px;
+  min-height: calc(var(--hud-h) - 20px);
+  padding: 3px clamp(8px, 1vw, 14px);
   border: 2px solid rgb(255 246 227 / 35%);
   border-radius: 12px;
   background: rgb(43 26 14 / 28%);
@@ -1578,18 +1608,18 @@ dialog.settings h2 {
 }
 
 .hud-stat .icon {
-  width: 18px;
-  height: 18px;
+  width: clamp(18px, calc(var(--hud-h) * 0.32), 24px);
+  height: clamp(18px, calc(var(--hud-h) * 0.32), 24px);
 }
 
 .hud-label {
-  font-size: 12px;
+  font-size: clamp(12px, calc(var(--hud-h) * 0.22), 15px);
   font-weight: 700;
   opacity: 0.9;
 }
 
 .hud-value {
-  font-size: 18px;
+  font-size: clamp(17px, calc(var(--hud-h) * 0.36), 24px);
   font-weight: 800;
 }
 
@@ -1616,6 +1646,11 @@ dialog.settings h2 {
 
 .play-hud .mode-badge[data-mode='ranked'] {
   background: #fff1c9;
+}
+
+.play[data-device='tablet'] .play-hud .mode-badge,
+.play[data-device='desktop'] .play-hud .mode-badge {
+  font-size: 14px;
 }
 
 @media (max-width: 559px) {
@@ -1663,34 +1698,25 @@ dialog.settings h2 {
   }
 }
 
+/* ---- field */
+
 .play-field-cell {
   grid-area: field;
   display: grid;
   min-width: 0;
   min-height: 0;
   place-items: center;
-  padding: 6px;
-  container-type: size;
 }
 
 .play-field {
   position: relative;
-  width: 100%;
-  max-height: 100%;
-  aspect-ratio: 1 / 1;
+  width: var(--field);
+  height: var(--field);
   overflow: hidden;
   border: 3px solid var(--wood-900);
   border-radius: 14px;
   background: var(--moss-400);
   box-shadow: 0 4px 0 rgb(43 26 14 / 45%), 0 12px 30px rgb(43 26 14 / 25%);
-}
-
-@supports (width: 1cqmin) {
-  .play-field {
-    width: min(100cqw, 100cqh);
-    height: min(100cqw, 100cqh);
-    max-height: none;
-  }
 }
 
 .play-field:focus {
@@ -1729,12 +1755,12 @@ dialog.settings h2 {
 }
 
 .countdown-number {
-  font: 800 84px/1 var(--font-display);
+  font: 800 clamp(72px, 12vmin, 128px) / 1 var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 
 .countdown-note {
-  font-size: 14px;
+  font-size: clamp(14px, 1.8vmin, 18px);
   font-weight: 700;
 }
 
@@ -1767,7 +1793,7 @@ dialog.settings h2 {
   border-radius: 999px;
   background: rgb(43 26 14 / 78%);
   color: var(--cream);
-  font-size: 13px;
+  font-size: clamp(13px, 1.6vmin, 16px);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
@@ -1784,45 +1810,67 @@ dialog.settings h2 {
   transform: translate(-50%, 0);
 }
 
+/* ---- control areas */
+
 .play-side {
   position: relative;
   display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 8px;
+  padding: clamp(8px, 1.4vmin, 16px);
 }
 
 .play-left {
   grid-area: left;
+  justify-content: flex-end;
 }
 
 .play-right {
   grid-area: right;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   gap: 10px;
+  /* Build rests where the right thumb does. */
+  padding-bottom: clamp(12px, 5dvh, 56px);
 }
 
+.play-tools {
+  position: absolute;
+  top: clamp(8px, 1.4vmin, 16px);
+  right: clamp(8px, 1.4vmin, 16px);
+  display: flex;
+  gap: 8px;
+}
 
-/* Floating joystick: the base appears where the thumb lands. */
+.play[data-arrange='below'] .play-right {
+  padding-top: calc(var(--tap) + 20px);
+}
+
+/* ---- floating joystick: it centres where the thumb lands; at rest it waits low in the zone. */
+
 .stick-zone {
   position: relative;
   flex: 1 1 auto;
-  min-height: 120px;
+  min-height: calc(var(--stick) + 24px);
   border: 2px dashed rgb(255 246 227 / 70%);
   border-radius: 24px;
   background: rgb(43 26 14 / 22%);
   touch-action: none;
 }
 
+.play[data-arrange='side'] .stick-zone {
+  flex: 0 1 auto;
+  height: min(70%, 520px);
+}
+
 .stick-base {
   position: absolute;
   left: var(--x, 50%);
-  top: var(--y, 50%);
-  width: 108px;
-  height: 108px;
-  margin: -54px 0 0 -54px;
+  top: var(--y, 68%);
+  width: var(--stick);
+  height: var(--stick);
+  margin: calc(var(--stick) / -2) 0 0 calc(var(--stick) / -2);
   border: 3px solid rgb(255 246 227 / 85%);
   border-radius: 50%;
   background: rgb(255 246 227 / 18%);
@@ -1831,7 +1879,7 @@ dialog.settings h2 {
 
 .stick-zone:not([data-active='true']) .stick-base {
   left: 50%;
-  top: 50%;
+  top: max(calc(var(--stick) / 2 + 8px), 66%);
   opacity: 0.6;
 }
 
@@ -1839,9 +1887,9 @@ dialog.settings h2 {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 50px;
-  height: 50px;
-  margin: -25px 0 0 -25px;
+  width: calc(var(--stick) * 0.46);
+  height: calc(var(--stick) * 0.46);
+  margin: calc(var(--stick) * -0.23) 0 0 calc(var(--stick) * -0.23);
   border: 3px solid var(--wood-700);
   border-radius: 50%;
   background: var(--cream);
@@ -1855,13 +1903,13 @@ dialog.settings h2 {
 
 .stick-hint {
   position: absolute;
-  inset: auto 0 8px;
+  inset: 10px 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   color: var(--cream);
-  font-size: 13px;
+  font-size: clamp(13px, 1.7vmin, 16px);
   font-weight: 700;
   text-shadow: 0 1px 2px rgb(0 0 0 / 50%);
   pointer-events: none;
@@ -1871,15 +1919,84 @@ dialog.settings h2 {
   opacity: 0;
 }
 
+/* ---- movement pad (desktop by default) */
+
+.move-pad {
+  display: grid;
+  grid-template-columns: repeat(3, var(--pad-cell));
+  grid-template-rows: repeat(3, var(--pad-cell));
+  gap: 6px;
+  padding: 8px;
+  border-radius: 22px;
+  background: rgb(43 26 14 / 28%);
+  touch-action: none;
+}
+
+.play[data-controls='pad'] .play-left {
+  align-items: center;
+  justify-content: center;
+}
+
+.play[data-controls='pad'][data-arrange='below'] .play-left {
+  justify-content: flex-start;
+}
+
+.pad-cell {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0;
+  border: 3px solid var(--wood-900);
+  border-radius: 16px;
+  background: var(--cream);
+  box-shadow: 0 3px 0 var(--wood-900);
+  color: var(--wood-900);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.pad-cell .icon {
+  width: 46%;
+  height: 46%;
+  transform: rotate(var(--rot, 0deg));
+}
+
+.pad-cell[data-cell='0'] { --rot: 45deg; }
+.pad-cell[data-cell='1'] { --rot: 90deg; }
+.pad-cell[data-cell='2'] { --rot: 135deg; }
+.pad-cell[data-cell='3'] { --rot: 0deg; }
+.pad-cell[data-cell='5'] { --rot: 180deg; }
+.pad-cell[data-cell='6'] { --rot: -45deg; }
+.pad-cell[data-cell='7'] { --rot: -90deg; }
+.pad-cell[data-cell='8'] { --rot: -135deg; }
+
+.pad-dot {
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: var(--wood-700);
+}
+
+.pad-cell[data-active='true'] {
+  background: linear-gradient(180deg, #ffd37d, var(--gold));
+  box-shadow: 0 1px 0 var(--wood-900);
+  transform: translateY(2px);
+}
+
+/* ---- Build */
+
 .build-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
-  width: min(100%, 176px);
+  width: min(100%, var(--build-w));
   min-width: 96px;
-  min-height: 92px;
+  min-height: var(--build-h);
   padding: 8px 10px;
   border: 3px solid var(--wood-900);
   border-radius: 28px;
@@ -1891,16 +2008,16 @@ dialog.settings h2 {
 }
 
 .build-btn .icon {
-  width: 30px;
-  height: 30px;
+  width: clamp(28px, calc(var(--build-h) * 0.3), 44px);
+  height: clamp(28px, calc(var(--build-h) * 0.3), 44px);
 }
 
 .build-label {
-  font: 800 20px/1.1 var(--font-display);
+  font: 800 clamp(20px, calc(var(--build-h) * 0.21), 30px) / 1.1 var(--font-display);
 }
 
 .build-detail {
-  font-size: 12px;
+  font-size: clamp(12px, calc(var(--build-h) * 0.12), 16px);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -1925,11 +2042,10 @@ dialog.settings h2 {
 }
 
 .key-hints {
-  display: none;
-  flex: 1 1 auto;
+  display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 8px;
+  width: min(100%, 260px);
 }
 
 .key-hints p {
@@ -1943,44 +2059,8 @@ dialog.settings h2 {
   font-weight: 700;
 }
 
-.play[data-touch='false'] .stick-zone {
+.play[data-arrange='below'] .key-hints {
   display: none;
-}
-
-.play[data-touch='false'] .key-hints {
-  display: flex;
-}
-
-.play[data-touch='false'] .build-btn {
-  min-height: 72px;
-}
-
-/* Landscape phones and desktop: controls beside the field, not over it. */
-@media (min-aspect-ratio: 1/1) {
-  .play {
-    --field: min(calc(100vw - 2 * var(--side-min)), calc(100dvh - var(--hud-h) - 12px));
-    grid-template-columns: minmax(0, 1fr) var(--field) minmax(0, 1fr);
-    grid-template-rows: var(--hud-h) minmax(0, 1fr);
-    grid-template-areas:
-      'hud hud hud'
-      'left field right';
-  }
-
-  .play-right .play-tools {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-  }
-}
-
-@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
-  .play {
-    --hud-h: 50px;
-  }
-
-  .hud-stat {
-    min-height: 32px;
-  }
 }
 
 /* ------------------------------------------------------------ game canvas and pause */
@@ -1992,11 +2072,6 @@ dialog.settings h2 {
   touch-action: none;
 }
 
-.play-tools {
-  display: flex;
-  gap: 8px;
-  align-self: flex-end;
-}
 
 .pause-card {
   display: grid;

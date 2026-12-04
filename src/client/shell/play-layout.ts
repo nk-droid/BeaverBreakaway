@@ -1,16 +1,20 @@
 import { buildHintLabel, type BuildHint, type InputController } from '../input/controller.ts';
-import { modeBadge, soundToggle, detectTouch } from './controls.ts';
+import { PAD_CENTRE, PAD_LABELS, padCellFor } from '../input/pad.ts';
+import { modeBadge, soundToggle } from './controls.ts';
+import { controlScheme, controlsOverride, currentEnv, deviceClass, playLayout } from './device.ts';
 import { h, icon, setText } from './dom.ts';
 import type { PlayMode } from './format.ts';
 import type { HudController, HudState } from './session.ts';
 import type { SettingsStore } from './settings.ts';
 
 /**
- * The play screen's layout: HUD, a square letterboxed playfield and the
- * controls, arranged by CSS for portrait phones (controls below), landscape
- * phones and desktop (controls beside). Resizing or rotating only re-runs
- * CSS layout and reports the new field size; nothing is rebuilt, so the
- * round, the screen state and the input bindings survive.
+ * The play screen's layout (D-036): HUD, the largest square field that
+ * leaves room for the controls, and the controls for the device class: a
+ * floating stick and a big Build button on phones and tablets, a 3 x 3
+ * movement pad, Build and key hints on desktops. `playLayout` decides
+ * whether the controls go beside the field or in a band below it. Resizing
+ * or rotating only recomputes sizes and reports the new field size; nothing
+ * is rebuilt, so the round, the screen state and the input bindings survive.
  */
 
 export type PlayStage = {
@@ -82,31 +86,57 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     homeChip
   );
 
+  // Controls by device class and setting (D-036): the floating stick, or the 3 x 3 pad.
+  const device = deviceClass(currentEnv());
+  const scheme = controlScheme(device, settings.get().controls, controlsOverride());
   const knob = h('div', { class: 'stick-knob' });
   const base = h('div', { class: 'stick-base', attrs: { 'data-stick-base': '' } }, knob);
-  const stickZone = h(
-    'div',
-    { class: 'stick-zone', label: 'Steering area: drag to move' },
-    base,
-    h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag here to steer' }))
+  const stickZone =
+    scheme === 'joystick'
+      ? h(
+          'div',
+          { class: 'stick-zone', label: 'Steering area: put your thumb down anywhere here and drag to move' },
+          base,
+          h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag here to steer' }))
+        )
+      : null;
+  const padCells = PAD_LABELS.map((label, cell) =>
+    h(
+      'button',
+      {
+        class: `pad-cell${cell === PAD_CENTRE ? ' pad-stop' : ''}`,
+        label: cell === PAD_CENTRE ? 'Stop' : `Move ${label}`,
+        data: { cell: String(cell), active: 'false' },
+        attrs: { tabindex: '-1' },
+      },
+      cell === PAD_CENTRE ? h('span', { class: 'pad-dot' }) : icon('back')
+    )
   );
+  const pad =
+    scheme === 'pad' ? h('div', { class: 'move-pad', role: 'group', label: 'Movement pad: hold a direction, release to stop' }, ...padCells) : null;
   const buildLabel = h('span', { class: 'build-label' });
   const buildDetail = h('span', { class: 'build-detail' });
   const buildButton = h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
   const keyHints = h(
     'div',
     { class: 'key-hints' },
-    h('p', {}, icon('keyboard'), h('span', { text: 'Move: WASD or arrow keys' })),
+    h('p', {}, icon('keyboard'), h('span', { text: scheme === 'pad' ? 'Move: hold the pad, or WASD / arrow keys' : 'Move: WASD or arrow keys' })),
     h('p', {}, icon('bridge'), h('span', { text: 'Build: Space' }))
   );
 
   const root = h(
     'div',
-    { class: 'play', data: { mode: options.mode, touch: String(detectTouch()) } },
+    { class: 'play', data: { mode: options.mode, device, controls: scheme, arrange: 'side' } },
     hudEl,
     h('div', { class: 'play-field-cell' }, field),
-    h('div', { class: 'play-side play-left' }, stickZone, keyHints),
-    h('div', { class: 'play-side play-right' }, pause || end ? h('div', { class: 'play-tools' }, pause, end) : null, buildButton),
+    h('div', { class: 'play-side play-left' }, stickZone, pad),
+    h(
+      'div',
+      { class: 'play-side play-right' },
+      pause || end ? h('div', { class: 'play-tools' }, pause, end) : null,
+      device === 'desktop' ? keyHints : null,
+      buildButton
+    ),
     live
   );
 
@@ -119,7 +149,14 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   };
   renderHint(input.buildHint);
   const offHint = input.onBuildHint(renderHint);
-  input.attach({ window, stickZone, buildButton });
+  input.attach({ window, stickZone, pad, buildButton });
+  // The pad mirrors whatever is steering: its own buttons, or held keys.
+  const offChange = input.onChange(() => {
+    const active = input.pad.active && input.pad.activeCell === PAD_CENTRE ? PAD_CENTRE : padCellFor(input.currentDirection());
+    padCells.forEach((cell, i) => {
+      cell.dataset.active = String(i === active);
+    });
+  });
 
   // Practice pause: the button, or Escape when focus is not in a field.
   let paused = false;
@@ -154,10 +191,21 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   };
   window.addEventListener('keydown', onEscape);
 
-  const onFirstTouch = (event: PointerEvent): void => {
-    if (event.pointerType === 'touch' && root.dataset.touch !== 'true') root.dataset.touch = 'true';
+  // Sizes come from playLayout: the largest field that leaves room for the controls.
+  const arrange = (): void => {
+    const rect = root.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const env = currentEnv();
+    const nowDevice = deviceClass({ ...env, width: rect.width, height: rect.height });
+    const layout = playLayout({ width: rect.width, height: rect.height, device: nowDevice, scheme });
+    root.dataset.device = nowDevice;
+    root.dataset.arrange = layout.arrange;
+    root.style.setProperty('--field', `${layout.field}px`);
+    root.style.setProperty('--hud-h', `${layout.hud}px`);
+    root.style.setProperty('--controls', `${layout.controls}px`);
   };
-  window.addEventListener('pointerdown', onFirstTouch, { passive: true });
+  const rootObserver = new ResizeObserver(arrange);
+  rootObserver.observe(root);
 
   let size = 0;
   const observer = new ResizeObserver(() => {
@@ -201,7 +249,8 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     fieldSize: () => size,
     destroy: () => {
       observer.disconnect();
-      window.removeEventListener('pointerdown', onFirstTouch);
+      rootObserver.disconnect();
+      offChange();
       window.removeEventListener('keydown', onEscape);
       window.clearTimeout(toastTimer);
       offHint();
