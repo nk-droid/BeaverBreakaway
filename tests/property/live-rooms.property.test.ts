@@ -6,7 +6,7 @@ import type { ApiError } from '../../src/shared/contracts/api.ts';
 import { LIVE_RULES, LiveKeys, nextRoundStart, type LiveJoinResponse } from '../../src/shared/contracts/live.ts';
 import type { RedisPort } from '../../src/shared/contracts/platform.ts';
 import { createLiveRoutes } from '../../src/server/routes/live.ts';
-import { pendingLiveEngine } from '../../src/server/services/live-engine.ts';
+import { defaultLiveEngine } from '../../src/server/services/live-engine.ts';
 import { readMatch, readRoundRooms } from '../../src/server/storage/live.ts';
 import { NOON, call, world } from '../integration/ranking-support.ts';
 
@@ -60,7 +60,7 @@ describe('live rooms under concurrent joins and leaves (property)', () => {
             userId,
             createLiveRoutes(
               { ...w.p, redis, context: () => ({ ...w.p.context(), postId: w.today.postId, postData: w.today.postData, userId, username: userId }) },
-              pendingLiveEngine
+              defaultLiveEngine
             ),
           ])
         );

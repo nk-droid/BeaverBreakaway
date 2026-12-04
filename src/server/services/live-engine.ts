@@ -1,22 +1,13 @@
 import type { LiveEngineApi } from '../../shared/contracts/live.ts';
+import { replayLiveMatch } from '../../shared/game/live/index.ts';
 
 /**
- * The live engine the server scores matches with (C7 LiveEngineApi). Only
- * replayLiveMatch is needed: the server replays every slot's stored inputs
- * after the match and trusts nothing else.
- *
- * Until the shared multi-beaver engine (src/shared/game/live) merges, the
- * default engine refuses to score, so results answer CHALLENGE_UNAVAILABLE
- * and nothing is ranked from a made-up simulation. Switching to the real
- * engine is this one binding:
- *
- *   import { replayLiveMatch } from '../../shared/game/live/index.ts';
- *   export const defaultLiveEngine: LiveScorer = { replayLiveMatch };
+ * The live engine the server scores matches with (C7 LiveEngineApi): the
+ * shared bb-live-1 multi-beaver engine, the same code every client runs.
+ * Only replayLiveMatch is needed: after the match the server replays every
+ * slot's stored inputs and trusts nothing else. Tests may inject another
+ * scorer through createLiveRoutes and runWatchdog.
  */
 export type LiveScorer = Pick<LiveEngineApi, 'replayLiveMatch'>;
 
-export const pendingLiveEngine: LiveScorer = {
-  replayLiveMatch: () => ({ ok: false, reason: 'VERSION_MISMATCH', message: 'The live engine is not available yet.' }),
-};
-
-export const defaultLiveEngine: LiveScorer = pendingLiveEngine;
+export const defaultLiveEngine: LiveScorer = { replayLiveMatch };

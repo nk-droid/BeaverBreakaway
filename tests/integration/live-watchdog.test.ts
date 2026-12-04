@@ -90,11 +90,12 @@ describe('watchdog live settlement', () => {
     assert.deepEqual((await runWatchdog(w.p, stubEngine)).live, { matches: 0, failed: 0 }, 'old rounds drop out of the window');
   });
 
-  it('reports unscored rounds as unhealthy while the live engine is unavailable', async () => {
+  it('reports rounds it cannot score as unhealthy and ranks nothing from them', async () => {
     const w = await world();
     await unclaimedMatch(w);
     w.p.clock.advance(2 * 60_000);
-    const report = await runWatchdog(w.p);
+    const failing: LiveScorer = { replayLiveMatch: () => ({ ok: false, reason: 'INPUT_INVALID', message: 'unreplayable' }) };
+    const report = await runWatchdog(w.p, failing);
     assert.deepEqual(report.live, { matches: 0, failed: 1 });
     assert.equal((await liveHealth(w))?.ok, false);
     assert.equal(await w.p.redis.zCard(Keys.leaderboard(TODAY)), 0, 'nothing is ranked from a made-up score');

@@ -450,10 +450,10 @@ describe('POST /api/live/result', () => {
     assert.deepEqual(await w.p.redis.hGetAll(Keys.buckets(TODAY)), { '3': '1', '5': '1' });
   });
 
-  it('refuses to score until the live engine is installed, ranking nothing', async () => {
+  it('refuses to score when the engine cannot replay the inputs, ranking nothing', async () => {
     const w = await world();
-    const app = createApp(w.p);
-    w.p.as({ postId: w.today.postId, postData: w.today.postData, userId: 't2_a', username: 'a' });
+    const failing: LiveScorer = { replayLiveMatch: () => ({ ok: false, reason: 'INPUT_INVALID', message: 'unreplayable' }) };
+    const app = liveAs(w, 't2_a', w.today, failing);
     const joined = await call<LiveJoinResponse>(app, 'POST', '/api/live/join', {});
     w.p.clock.set(ms(joined.body.resultAt));
     const res = await call<ApiError>(app, 'POST', '/api/live/result', { matchId: joined.body.matchId });
