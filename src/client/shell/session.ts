@@ -84,7 +84,11 @@ export type GameHandle = {
   end?(): void;
   /** Practice only: pause or resume; returns whether the round is now paused. */
   setPaused?(paused: boolean): boolean;
-  /** The square playfield changed size (CSS px). Never restarts anything. */
+  /**
+   * The playfield changed size; `size` is its width in CSS px. It is square,
+   * or longer along the free axis when the camera follows the beaver (D-039),
+   * so the game re-measures both sides itself. Never restarts anything.
+   */
   resize?(size: number): void;
   destroy(): void;
 };
