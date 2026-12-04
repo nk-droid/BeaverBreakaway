@@ -2,8 +2,9 @@
  * The expanded view's screen state machine (GAMEPLAY "Screen state
  * machine"). `SPEC_EDGES` is the spec diagram exactly. The diagram has no
  * way out of Help, Leaderboard, ResultsUnranked or RecoverableError, so
- * `RETURN_EDGES` adds the minimum "back" and "try again" exits; nothing
- * else is legal. A transition not in either list throws.
+ * `RETURN_EDGES` adds the minimum "back" and "try again" exits, and
+ * `LIVE_EDGES` the live daily's screens (D-037); nothing else is legal. A
+ * transition not in those lists throws.
  */
 
 export const SCREENS = [
@@ -20,6 +21,10 @@ export const SCREENS = [
   'ResultsUnranked',
   'Leaderboard',
   'RecoverableError',
+  // Live daily (D-037).
+  'Lobby',
+  'LivePlaying',
+  'LiveResults',
 ] as const;
 export type Screen = (typeof SCREENS)[number];
 
@@ -49,6 +54,18 @@ export const RETURN_EDGES: Edges = {
   RecoverableError: ['Loading', 'Launch'],
 };
 
+/**
+ * The live daily (D-037): today's ranked play joins a live round. Leaving
+ * the lobby, an unusable match and the results all return to Launch;
+ * "Join next round" goes back to the lobby.
+ */
+export const LIVE_EDGES: Edges = {
+  Launch: ['Lobby'],
+  Lobby: ['Launch', 'LivePlaying', 'RecoverableError'],
+  LivePlaying: ['LiveResults', 'Launch', 'RecoverableError'],
+  LiveResults: ['Lobby', 'Launch', 'Leaderboard'],
+};
+
 const merge = (...tables: Edges[]): Readonly<Record<Screen, readonly Screen[]>> => {
   const out = Object.fromEntries(SCREENS.map((s) => [s, [] as Screen[]])) as Record<Screen, Screen[]>;
   for (const table of tables) {
@@ -57,7 +74,7 @@ const merge = (...tables: Edges[]): Readonly<Record<Screen, readonly Screen[]>> 
   return out;
 };
 
-export const TRANSITIONS = merge(SPEC_EDGES, RETURN_EDGES);
+export const TRANSITIONS = merge(SPEC_EDGES, RETURN_EDGES, LIVE_EDGES);
 
 export const isScreen = (value: unknown): value is Screen =>
   typeof value === 'string' && (SCREENS as readonly string[]).includes(value);

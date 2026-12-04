@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   IllegalTransition,
+  LIVE_EDGES,
   RETURN_EDGES,
   SCREENS,
   SPEC_EDGES,
@@ -41,7 +42,7 @@ describe('screen state machine', () => {
     const named = new Set([...specDiagramEdges()].flatMap((edge) => edge.split('->')));
     named.add('Loading');
     for (const screen of named) assert.ok((SCREENS as readonly string[]).includes(screen), screen);
-    assert.equal(SCREENS.length, 13);
+    assert.equal(SCREENS.length, 16);
   });
 
   it('adds return edges only out of screens the diagram leaves as dead ends', () => {
@@ -49,6 +50,21 @@ describe('screen state machine', () => {
       assert.equal(SPEC_EDGES[from], undefined, `${from} already has spec exits`);
     }
     for (const edge of edgesOf(RETURN_EDGES)) assert.ok(!specDiagramEdges().has(edge));
+  });
+
+  it('keeps every live edge (D-037) touching a live screen', () => {
+    const live = new Set(['Lobby', 'LivePlaying', 'LiveResults']);
+    for (const edge of edgesOf(LIVE_EDGES)) {
+      const [from, to] = edge.split('->');
+      assert.ok(live.has(from!) || live.has(to!), edge);
+      assert.ok(!specDiagramEdges().has(edge));
+    }
+  });
+
+  it('walks a live race and joins the next round from the results', () => {
+    const machine = new ScreenMachine<Payloads>('boot');
+    for (const screen of ['Launch', 'Lobby', 'LivePlaying', 'LiveResults', 'Lobby', 'Launch'] as Screen[]) machine.go(screen, screen);
+    assert.ok(!machine.can('LivePlaying'), 'only through the lobby');
   });
 
   it('leaves no dead ends and reaches every screen from Loading', () => {
@@ -68,7 +84,7 @@ describe('screen state machine', () => {
   });
 
   it('agrees with the transition table for every pair', () => {
-    const legal = new Set([...edgesOf(SPEC_EDGES), ...edgesOf(RETURN_EDGES)]);
+    const legal = new Set([...edgesOf(SPEC_EDGES), ...edgesOf(RETURN_EDGES), ...edgesOf(LIVE_EDGES)]);
     for (const from of SCREENS) {
       for (const to of SCREENS) assert.equal(canTransition(from, to), legal.has(`${from}->${to}`), `${from}->${to}`);
     }
