@@ -8,7 +8,17 @@
   </head>
   <body>
     <main id="app" class="splash" aria-busy="true">
-      <p role="status" class="splash-boot">Loading today’s river…</p>
+      <!-- The card's skeleton, painted before any script runs: the same layout the launch card mounts with. -->
+      <article class="card" data-loading aria-labelledby="bb-title">
+        <header class="brand"><span class="icon icon-beaver"></span><span class="brand-name">Beaver Breakaway</span></header>
+        <p class="day"><span class="icon icon-calendar"></span><span>Daily challenge</span></p>
+        <h1 id="bb-title" class="card-title">Today’s river</h1>
+        <div class="preview-wrap"><span class="preview-skeleton"></span></div>
+        <p class="twist">Haul logs home before the minute runs out.</p>
+        <div class="status"><span class="mode-badge"><span class="icon icon-leaf"></span><span>Practice</span></span><span class="status-text" role="status">Checking today’s river…</span></div>
+        <div class="actions"><span class="btn btn-primary play sk-chip"><span class="icon icon-play"></span><span>Play</span></span></div>
+        <div class="card-foot"><p class="next sk-chip"><span class="icon icon-clock"></span><span>New river in </span><time>15h 00m</time></p><span class="btn btn-quiet ranks sk-chip"><span class="icon icon-podium"></span><span>Ranks</span></span></div>
+      </article>
     </main>
     <script type="module" src="splash.ts"></script>
   </body>

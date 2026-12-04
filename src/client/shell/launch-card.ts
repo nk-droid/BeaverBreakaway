@@ -30,7 +30,9 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
   const dayText = h('span', { text: reference ? formatDay(reference.dayKey) : 'Daily challenge' });
   const title = h('h1', { id: 'bb-title', class: 'card-title', text: 'Today’s river' });
   const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'Map preview loading', hidden: true });
-  const previewWrap = h('div', { class: 'preview-wrap' }, canvas);
+  // A diorama-shaped placeholder holds the map's place until the first draw.
+  const skeleton = h('span', { class: 'preview-skeleton' });
+  const previewWrap = h('div', { class: 'preview-wrap' }, skeleton, canvas);
   const twist = h('p', { class: 'twist', text: 'Haul logs home before the minute runs out.' });
   const badge = h('span', { class: 'mode-badge', data: { mode: 'practice' } }, icon('leaf'), h('span', { text: 'Practice' }));
   const statusText = h('span', { class: 'status-text', role: 'status', text: 'Checking today’s river…' });
@@ -72,7 +74,8 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
 
   const card = h(
     'article',
-    { class: 'card', attrs: { 'aria-labelledby': 'bb-title' } },
+    // `data-loading` (until bootstrap answers) shimmers the parts the server fills in, as splash.html's skeleton does.
+    { class: 'card', data: { loading: '' }, attrs: { 'aria-labelledby': 'bb-title', 'aria-busy': 'true' } },
     h('header', { class: 'brand' }, icon('beaver'), h('span', { class: 'brand-name', text: 'Beaver Breakaway' })),
     h('p', { class: 'day' }, icon('calendar'), dayText),
     title,
@@ -100,14 +103,21 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     drawnSize = size;
     drawMapPreview(canvas, manifest, size, { showCosts: size >= 120 });
     canvas.hidden = false;
+    skeleton.remove();
   };
   const observer = new ResizeObserver(() => {
     if (frame === 0) frame = requestAnimationFrame(redraw);
   });
   observer.observe(previewWrap);
 
+  const loaded = (): void => {
+    delete card.dataset.loading;
+    card.removeAttribute('aria-busy');
+  };
+
   const render = (): void => {
     if (!boot) return;
+    loaded();
     const challenge = boot.challenge;
     if (challenge) {
       const { manifest, competition } = challenge;
@@ -181,6 +191,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     try {
       boot = await api.bootstrap();
     } catch {
+      loaded();
       status.dataset.tone = 'unavailable';
       badge.replaceChildren(icon('alert'), h('span', { text: 'Offline' }));
       badge.dataset.mode = 'practice';
