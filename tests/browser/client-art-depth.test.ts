@@ -145,29 +145,69 @@ describe('3/4 depth art in the browser', { skip, concurrency: true }, () => {
       });
       for (let view = 0; view < 8; view += 1) for (let pose = 0; pose < 7; pose += 1) assert.ok(frames.includes(`b${view}-${pose}`), `frame b${view}-${pose} painted`);
 
-      const views = new Set<number>();
-      const poses = new Set<number>();
-      let hammered = false;
-      const caustics = new Set<number>();
-      const deadline = Date.now() + 20_000;
-      while (Date.now() < deadline) {
-        const s = await sample(page);
-        const { view, pose } = parseFrame(s.frame);
-        views.add(view);
-        poses.add(pose);
-        if (s.constructing && (pose === 5 || pose === 6)) hammered = true;
-        caustics.add(Math.round(s.caustic * 1000));
-        assert.ok(Math.abs(s.beaverDepth - (10 + s.beaverY / 1536) - 0.001) < 1e-6, 'the beaver sorts by its ground point');
-        for (const t of s.sorted) assert.ok(Math.abs(t.depth - (10 + t.y / 1536)) < 1e-9, 'props sort by their ground point');
-        for (const r of s.trainRotations) assert.ok(r > -Math.PI / 2 - 1e-9 && r <= Math.PI / 2 + 1e-9, 'carried logs keep their lit side up');
-        assert.ok(s.trainShadowed, 'every carried log casts a shadow');
-        if (views.size >= 4 && hammered && [0, 1, 2, 3].every((p) => poses.has(p))) break;
-        await page.waitForTimeout(40);
-      }
-      assert.ok(views.size >= 4, `several facings drawn (${[...views].join(',')})`);
-      assert.ok([0, 1, 2, 3].every((p) => poses.has(p)), `all four walk frames (${[...poses].join(',')})`);
-      assert.ok(hammered, 'a hammering pose while the bridge is built');
-      assert.ok(caustics.size > 3, 'caustics shimmer');
+      // Record every rendered frame inside the page, so a slow test runner never
+      // misses the half-second build: the round is held still for a moment
+      // when construction starts, then resumed.
+      await page.evaluate(() => {
+        type Img = { y: number; depth: number; rotation: number; visible: boolean; alpha: number; frame: { name: string } };
+        const g = globalThis as unknown as {
+          __bbScene: { beaver: Img; talls: { img: Img; y: number }[]; caustics: { a: Img }[]; train: { img: Img; shadow: Img }[] };
+          __bbRuntime: { setPaused(paused: boolean): boolean; driver: { game: { state: { construction: unknown } } } };
+          __artRec: { views: Record<number, true>; poses: Record<number, true>; hammered: boolean; held: boolean; caustics: Record<number, true>; bad: string[] };
+        };
+        const rec = { views: {}, poses: {}, hammered: false, held: false, caustics: {}, bad: [] as string[] };
+        g.__artRec = rec;
+        const flag = (message: string): void => {
+          if (rec.bad.length < 5 && !rec.bad.includes(message)) rec.bad.push(message);
+        };
+        const loop = (): void => {
+          const s = g.__bbScene;
+          const rt = g.__bbRuntime;
+          const match = /^b(\d)-(\d)$/.exec(s.beaver.frame.name);
+          if (!match) flag(`unexpected frame ${s.beaver.frame.name}`);
+          const view = Number(match?.[1]);
+          const pose = Number(match?.[2]);
+          rec.views = { ...rec.views, [view]: true };
+          rec.poses = { ...rec.poses, [pose]: true };
+          const building = rt.driver.game.state.construction !== null;
+          if (building && !rec.held) {
+            rec.held = true;
+            rt.setPaused(true);
+            setTimeout(() => rt.setPaused(false), 700);
+          }
+          if (building && (pose === 5 || pose === 6)) rec.hammered = true;
+          rec.caustics = { ...rec.caustics, [Math.round((s.caustics[0]?.a.alpha ?? 0) * 1000)]: true };
+          if (Math.abs(s.beaver.depth - (10 + s.beaver.y / 1536) - 0.001) > 1e-6) flag('the beaver sorts by its ground point');
+          for (const t of s.talls) if (Math.abs(t.img.depth - (10 + t.y / 1536)) > 1e-9) flag('props sort by their ground point');
+          for (const t of s.train) {
+            if (!t.img.visible) continue;
+            if (!(t.img.rotation > -Math.PI / 2 - 1e-9 && t.img.rotation <= Math.PI / 2 + 1e-9)) flag('carried logs keep their lit side up');
+            if (!t.shadow.visible) flag('every carried log casts a shadow');
+          }
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      });
+      await page
+        .waitForFunction(
+          () => {
+            const rec = (globalThis as unknown as { __artRec: { views: object; poses: Record<number, true>; hammered: boolean } }).__artRec;
+            return Object.keys(rec.views).length >= 4 && rec.hammered && [0, 1, 2, 3].every((p) => rec.poses[p]);
+          },
+          null,
+          { timeout: 40_000 }
+        )
+        .catch(() => undefined);
+      const rec = await page.evaluate(
+        () => (globalThis as unknown as { __artRec: { views: object; poses: object; hammered: boolean; caustics: object; bad: string[] } }).__artRec
+      );
+      const views = Object.keys(rec.views);
+      const poses = Object.keys(rec.poses).map(Number);
+      assert.deepEqual(rec.bad, [], 'depth, rotation and shadow invariants hold on every frame');
+      assert.ok(views.length >= 4, `several facings drawn (${views.join(',')})`);
+      assert.ok([0, 1, 2, 3].every((p) => poses.includes(p)), `all four walk frames (${poses.join(',')})`);
+      assert.ok(rec.hammered, 'a hammering pose while the bridge is built');
+      assert.ok(Object.keys(rec.caustics).length > 3, 'caustics shimmer');
       assert.deepEqual(errors, []);
     } finally {
       await close();
