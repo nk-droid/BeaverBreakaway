@@ -244,7 +244,13 @@ export type LiveMatchRecord = {
 /** Records expire this long after the match finishes (the result stays on the best record). */
 export const LIVE_RETENTION_MS = 2 * 86_400_000;
 
-export const liveChannel = (matchId: string): string => `bb-live-${matchId.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+/**
+ * Realtime channel for a match. Devvit's connectRealtime accepts only
+ * letters, digits and underscores (anything else throws), so every other
+ * character becomes an underscore. Server send and client connect must
+ * both use this helper.
+ */
+export const liveChannel = (matchId: string): string => `bb_live_${matchId.replace(/[^a-zA-Z0-9_]/g, '_')}`;
 
 /** The next round start at or after `nowMs + joinCloseMs`, on the cadence. */
 export const nextRoundStart = (nowMs: number): number => {

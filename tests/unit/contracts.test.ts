@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   CONTRACT_VERSION,
+  liveChannel,
+  nextRoundStart,
+  sampleDeadline,
   Compass,
   DIRECTIONS_V1,
   Keys,
@@ -236,5 +239,19 @@ describe('storage keys', () => {
     assert.equal(Keys.leaderboard('2026-12-05'), 'bb:v1:lb:2026-12-05');
     assert.equal(Keys.buckets('2026-12-05'), 'bb:v1:buckets:2026-12-05');
     assert.equal(Keys.publish('2026-12-05'), 'bb:v1:publish:2026-12-05');
+  });
+});
+
+describe('live contract helpers', () => {
+  it('builds realtime channel names Devvit accepts (letters, digits, underscores only)', () => {
+    for (const id of ['2026-12-05-1764892800000-0', 'a.b:c/d e', 'plain_id']) {
+      assert.match(liveChannel(id), /^[a-zA-Z0-9_]+$/);
+    }
+    assert.notEqual(liveChannel('2026-12-05-1-0'), liveChannel('2026-12-05-1-1'));
+  });
+  it('schedules rounds on the minute after the join window and sample deadlines with grace', () => {
+    assert.equal(nextRoundStart(Date.parse('2026-12-05T10:00:56.000Z')), Date.parse('2026-12-05T10:01:00.000Z'));
+    assert.equal(nextRoundStart(Date.parse('2026-12-05T10:00:57.001Z')), Date.parse('2026-12-05T10:02:00.000Z'));
+    assert.equal(sampleDeadline(1_000_000, 10), 1_000_000 + 1_000 + 600);
   });
 });
