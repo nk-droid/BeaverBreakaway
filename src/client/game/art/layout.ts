@@ -152,15 +152,17 @@ export const layoutDecorations = (manifest: DailyManifest): Decoration[] => {
     const tx = i % n;
     const ty = Math.floor(i / n);
     if (tile !== Tile.GRASS || keepClear.has(i) || tx < 2 || ty < 2 || tx > n - 3 || ty > n - 3) return;
-    let nearBlocker = false;
+    // Bushes gather at the feet of trees and rocks, sparser along the water.
+    let near = 0.03;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const t = at(tx + dx, ty + dy);
-      if (t === Tile.TREE || t === Tile.ROCK || t === Tile.WATER) nearBlocker = true;
+      if (t === Tile.TREE || t === Tile.ROCK) near = 0.32;
+      else if (t === Tile.WATER) near = Math.max(near, 0.1);
     }
     const r = rand();
     const x = tx * T + 12 + rand() * (T - 24);
     const y = ty * T + 18 + rand() * (T - 26);
-    if (bushes < n && r < (nearBlocker ? 0.3 : 0.03)) {
+    if (bushes < n && r < near) {
       bushes += 1;
       out.push({ kind: 'bush', x, y, variant: rand() < 0.35 ? 1 : 0, scale: 0.75 + rand() * 0.3 });
     } else if (flowers < n && r > 0.95) {
