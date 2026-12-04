@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import fc from 'fast-check';
+import { InputBatcher } from '../../src/client/live/batcher.ts';
+import { liveEngine } from '../../src/client/live/engine.ts';
+import { InputTable, SAMPLES } from '../../src/client/live/inputs.ts';
+import { LiveSimulation } from '../../src/client/live/rollback.ts';
+import type { InputSample } from '../../src/shared/contracts/engine.ts';
+import { LIVE_RULES, sampleDeadline } from '../../src/shared/contracts/live.ts';
+import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
+
+const MANIFEST = JSON.parse(readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
+const START = 1_000_000;
+const at = (sample: number): number => START + sample * 100 + 34;
+const ack = (accepted: number[], late: number[] = []) => ({ accepted, late, serverNow: new Date(START).toISOString() });
+
+describe('input batcher (D-037)', () => {
+  it('sends at most every inputBatchMs, covering every pending sample', () => {
+    const batcher = new InputBatcher('m1', START);
+    batcher.record(0, 0, false);
+    const first = batcher.take(at(0));
+    assert.deepEqual(first, { matchId: 'm1', from: 0, directions: [0], builds: [] });
+    batcher.ack(first!, ack([0]));
+    batcher.record(1, 64, false);
+    assert.equal(batcher.take(at(1)), null, 'not due 100 ms after the last batch');
+    batcher.record(2, 64, true);
+    const second = batcher.take(at(2));
+    assert.deepEqual(second, { matchId: 'm1', from: 1, directions: [64, 64], builds: [2] }, 'acknowledged samples are not resent');
+  });
+
+  it('over a steady second it sends five batches, each sample once', () => {
+    const batcher = new InputBatcher('m1', START);
+    const batches: { from: number; n: number }[] = [];
+    for (let k = 0; k < 10; k += 1) {
+      batcher.record(k, 128, false);
+      for (let ms = 0; ms < 100; ms += 16) {
+        const batch = batcher.take(at(k) + ms);
+        if (batch) {
+          batches.push({ from: batch.from, n: batch.directions.length });
+          batcher.ack(batch, ack(batch.directions.map((_, i) => batch.from + i)));
+        }
+      }
+    }
+    assert.equal(batches.length, 5);
+    assert.equal(batches.reduce((n, b) => n + b.n, 0), 9, 'samples 0..8, each sent once');
+    assert.deepEqual(batches.map((b) => b.from), [0, 1, 3, 5, 7]);
+    const last = batcher.take(at(9) + 100);
+    assert.deepEqual([last?.from, last?.directions.length], [9, 1], 'the tenth goes out with the next batch');
+  });
+
+  it('resends unacknowledged samples until their deadline, then reports them once as final', () => {
+    const batcher = new InputBatcher('m1', START);
+    batcher.record(0, 0, true);
+    const lost = batcher.take(at(0))!;
+    batcher.failed(lost);
+    batcher.record(1, 0, false);
+    batcher.record(2, 0, false);
+    const retry = batcher.take(at(2))!;
+    assert.equal(retry.from, 0, 'the lost sample goes out again');
+    assert.deepEqual(retry.builds, [0]);
+    batcher.failed(retry);
+    const deadline0 = sampleDeadline(START, 0);
+    assert.equal(deadline0, START + LIVE_RULES.inputGraceMs);
+    const after = batcher.take(deadline0 + 1)!;
+    assert.equal(after.from, 1, 'a sample past its deadline is not sent again');
+    assert.deepEqual(batcher.expire(deadline0 + 1), [0]);
+    assert.deepEqual(batcher.expire(deadline0 + 50), [], 'reported once');
+    assert.equal(batcher.state(0), 'expired');
+  });
+
+  it('treats samples the server calls late as final and never resends them', () => {
+    const batcher = new InputBatcher('m1', START);
+    for (let k = 0; k < 3; k += 1) batcher.record(k, 32, false);
+    const batch = batcher.take(at(2))!;
+    const { late } = batcher.ack(batch, ack([1, 2], [0]));
+    assert.deepEqual(late, [0]);
+    assert.equal(batcher.state(0), 'late');
+    assert.equal(batcher.state(2), 'acked');
+    batcher.record(3, 32, false);
+    assert.equal(batcher.take(at(5))!.from, 3);
+  });
+
+  it('limits open requests, and a forced flush skips the cadence (page hiding)', () => {
+    const batcher = new InputBatcher('m1', START, { maxInFlight: 1 });
+    batcher.record(0, 0, false);
+    batcher.take(at(0));
+    batcher.record(1, 0, false);
+    assert.equal(batcher.take(at(0) + 500), null, 'one request open');
+    assert.equal(batcher.take(at(0) + 10, true)?.from, 0, 'forced');
+  });
+});
+
+describe('input table', () => {
+  it('keeps the first value, lets the server overwrite, and marks the earliest change', () => {
+    const table = new InputTable(2);
+    assert.equal(table.sampleFor(1, 5), null, 'unknown is predicted as repeat-previous');
+    assert.ok(table.set(1, 5, 64, true));
+    assert.ok(!table.set(1, 5, 0, false), 'first value wins');
+    assert.deepEqual(table.sampleFor(1, 5), { sample: 5, direction: 64, build: true });
+    assert.ok(table.set(1, 5, null, false, true), 'authoritative correction');
+    assert.equal(table.cell(1, 5), 'missing');
+    table.set(0, 9, 0, false);
+    assert.equal(table.takeDirty(), 5);
+    assert.equal(table.takeDirty(), Number.POSITIVE_INFINITY);
+  });
+
+  it('finalizing unknown samples as missing needs no correction, and tracks the confirmed point and gaps', () => {
+    const table = new InputTable(2);
+    table.apply(0, { from: 0, directions: [0, 0, 0], builds: [] });
+    table.apply(1, { from: 0, directions: [128], builds: [] });
+    assert.equal(table.confirmedBelow(), 1);
+    table.takeDirty();
+    table.finalizeThrough(2);
+    assert.equal(table.takeDirty(), Number.POSITIVE_INFINITY, 'missing equals the prediction');
+    assert.equal(table.confirmedBelow(), 3);
+    table.apply(1, { from: 6, directions: [128], builds: [] });
+    assert.ok(table.hasGap(), 'slot 1 skipped 3..5');
+    table.apply(1, { from: 3, directions: [128, 128, 128], builds: [] });
+    assert.ok(!table.hasGap());
+  });
+});
+
+/** Random but plausible inputs: held directions that change now and then, rare builds, some missing samples. */
+const arbitraryMatch = (players: number) =>
+  fc.array(
+    fc.array(fc.record({ change: fc.integer({ min: 0, max: 9 }), direction: fc.constantFrom(0, 32, 64, 96, 128, 160, 192, 224, 256), build: fc.integer({ min: 0, max: 40 }), missing: fc.integer({ min: 0, max: 30 }) }), {
+      minLength: SAMPLES / 20,
+      maxLength: SAMPLES / 20,
+    }),
+    { minLength: players, maxLength: players }
+  );
+
+type Spec = { change: number; direction: number; build: number; missing: number }[][];
+const expand = (spec: Spec): (InputSample | null)[][] =>
+  spec.map((blocks) => {
+    const out: (InputSample | null)[] = [];
+    let direction = 256;
+    for (const block of blocks) {
+      if (block.change < 4) direction = block.direction;
+      for (let i = 0; i < 20; i += 1) {
+        const sample = out.length;
+        out.push(block.missing === 0 && i > 15 ? null : { sample, direction, build: block.build === 0 && i === 3 });
+      }
+    }
+    return out;
+  });
+
+/** Plays the match through the rollback simulation, delivering every sample with the given delay and order. */
+const playWithArrival = (frames: (InputSample | null)[][], delays: (slot: number, sample: number) => number, shuffleSeed: number): LiveSimulation => {
+  const players = frames.length;
+  const table = new InputTable(players);
+  const sim = new LiveSimulation(liveEngine, MANIFEST, players, table);
+  const inbox: { due: number; slot: number; sample: number; order: number }[] = [];
+  let order = shuffleSeed;
+  for (let slot = 0; slot < players; slot += 1) {
+    for (let sample = 0; sample < SAMPLES; sample += 1) {
+      order = (order * 1103515245 + 12345) % 2147483648;
+      if (frames[slot]![sample] !== null) inbox.push({ due: sample + delays(slot, sample), slot, sample, order });
+    }
+  }
+  inbox.sort((a, b) => a.due - b.due || a.order - b.order);
+  let next = 0;
+  for (let now = 0; now < SAMPLES + 12; now += 1) {
+    while (next < inbox.length && inbox[next]!.due <= now) {
+      const { slot, sample } = inbox[next]!;
+      const frame = frames[slot]![sample]!;
+      table.set(slot, sample, frame.direction, frame.build);
+      next += 1;
+    }
+    // The deadline: six samples later every slot's sample is final.
+    table.finalizeThrough(now - 7);
+    sim.advanceTo(Math.min(1800, (now + 1) * 3));
+  }
+  return sim;
+};
+
+describe('rollback simulation', () => {
+  it('in-order arrival matches the server replay exactly', () => {
+    const frames = expand(fc.sample(arbitraryMatch(3), { numRuns: 1, seed: 7 })[0]!);
+    const reference = liveEngine.replayLiveMatch(MANIFEST, frames);
+    assert.ok(reference.ok);
+    const sim = playWithArrival(frames, () => 0, 1);
+    assert.equal(sim.game.state.tick, 1800);
+    assert.equal(sim.hash(), reference.finalStateHash);
+    assert.equal(sim.rollbacks, 0, 'nothing was ever wrong');
+  });
+
+  it('shuffled and late arrival gives the same final hash as in-order arrival (property)', () => {
+    fc.assert(
+      fc.property(arbitraryMatch(4), fc.integer({ min: 1, max: 1_000_000 }), fc.integer({ min: 0, max: 6 }), (spec, seed, maxDelay) => {
+        const frames = expand(spec as Spec);
+        const reference = liveEngine.replayLiveMatch(MANIFEST, frames);
+        assert.ok(reference.ok);
+        const delay = (slot: number, sample: number): number => (slot === 0 ? 0 : ((sample * 7 + slot * 13 + seed) % (maxDelay + 1)));
+        const sim = playWithArrival(frames, delay, seed);
+        assert.equal(sim.hash(), reference.finalStateHash);
+      }),
+      { numRuns: 12 }
+    );
+  });
+
+  it('predicts a silent slot as repeat-previous and corrects it when the real sample lands', () => {
+    const table = new InputTable(2);
+    const sim = new LiveSimulation(liveEngine, MANIFEST, 2, table);
+    for (let k = 0; k < 10; k += 1) {
+      table.set(0, k, 256, false);
+      table.set(1, k, 0, false);
+    }
+    sim.advanceTo(30);
+    const x10 = sim.game.state.beavers[1]!.playerX;
+    for (let k = 10; k < 20; k += 1) table.set(0, k, 256, false);
+    sim.advanceTo(60);
+    const predicted = sim.game.state.beavers[1]!.playerX;
+    assert.ok(predicted > x10, 'still walking east while unheard');
+    for (let k = 10; k < 20; k += 1) table.set(1, k, 256, false);
+    sim.advanceTo(60);
+    assert.equal(sim.rollbacks, 1);
+    assert.equal(sim.game.state.beavers[1]!.playerX, x10, 'corrected: it stopped at sample 10');
+    const frames = [0, 1].map((slot) => Array.from({ length: SAMPLES }, (_, k) => (k < 20 ? { sample: k, direction: slot === 1 && k < 10 ? 0 : 256, build: false } : null)));
+    const replay = liveEngine.replayLiveMatch(MANIFEST, frames);
+    assert.ok(replay.ok);
+    const fresh = new LiveSimulation(liveEngine, MANIFEST, 2, (() => {
+      const t = new InputTable(2);
+      frames.forEach((list, slot) => list.forEach((f, k) => f && t.set(slot, k, f.direction, f.build)));
+      return t;
+    })());
+    fresh.advanceTo(60);
+    assert.equal(fresh.hash(), sim.hash(), 'the corrected state is the in-order state');
+  });
+
+  it('re-simulates a full 8-beaver minute in milliseconds', () => {
+    const frames = expand(fc.sample(arbitraryMatch(8), { numRuns: 1, seed: 3 })[0]!);
+    const table = new InputTable(8);
+    frames.forEach((list, slot) => list.forEach((f, k) => f && table.set(slot, k, f.direction, f.build)));
+    const sim = new LiveSimulation(liveEngine, MANIFEST, 8, table);
+    sim.advanceTo(1800);
+    const started = performance.now();
+    table.set(3, 0, 64, true, true);
+    sim.advanceTo(1800);
+    const ms = performance.now() - started;
+    assert.equal(sim.resimulated, 1800);
+    assert.ok(ms < 250, `full re-simulation took ${ms.toFixed(1)} ms`);
+  });
+});

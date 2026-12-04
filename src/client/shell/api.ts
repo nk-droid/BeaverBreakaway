@@ -15,6 +15,14 @@ import {
   type RunSubmission,
   type VerifiedReceipt,
 } from '../../shared/contracts/api.ts';
+import type {
+  LiveInputAck,
+  LiveInputBatch,
+  LiveJoinResponse,
+  LiveLeaveRequest,
+  LiveMatchSnapshot,
+  LiveResultResponse,
+} from '../../shared/contracts/live.ts';
 import type { DayKey } from '../../shared/contracts/time.ts';
 
 /**
@@ -314,6 +322,49 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
     /** GET /api/archive: bounded past challenge summaries. */
     archive: (call?: CallOptions) =>
       request<ArchiveResponse>({ method: 'GET', path: '/archive', idempotent: true, expect: ['entries'] }, call),
+
+    // ------------------------------------------------------------ live (C7, D-037)
+
+    /** POST /api/live/join: the next round, or the caller's current one. Not repeated blindly (a lost join is recovered by joining again). */
+    liveJoin: (call?: CallOptions) =>
+      request<LiveJoinResponse>(
+        { method: 'POST', path: '/live/join', body: json({}), idempotent: false, expect: ['matchId', 'slot', 'channel', 'startAt', 'players'] },
+        call
+      ),
+
+    /** POST /api/live/leave: only before the round starts. */
+    liveLeave: (matchId: string, call?: CallOptions) =>
+      request<{ ok?: boolean }>(
+        { method: 'POST', path: '/live/leave', body: json({ matchId } satisfies LiveLeaveRequest), idempotent: true, expect: [] },
+        call
+      ),
+
+    /** POST /api/live/inputs: one batch of our samples; safe to resend (the server keeps the first value). */
+    liveInputs: (batch: LiveInputBatch, call?: CallOptions) =>
+      request<LiveInputAck>(
+        { method: 'POST', path: '/live/inputs', body: json(batch), idempotent: true, timeoutMs: 2_000, expect: ['accepted', 'late'] },
+        call
+      ),
+
+    /** GET /api/live/match/:matchId?since=N: phase, roster and every slot's inputs from sample N. */
+    liveMatch: (matchId: string, since = 0, call?: CallOptions) =>
+      request<LiveMatchSnapshot>(
+        {
+          method: 'GET',
+          path: `/live/match/${encodeURIComponent(matchId)}?since=${Math.max(0, Math.floor(since))}`,
+          idempotent: true,
+          timeoutMs: 4_000,
+          expect: ['phase', 'players', 'inputs', 'confirmedThrough'],
+        },
+        call
+      ),
+
+    /** POST /api/live/result: the server's replay of the match (computed once, after resultAt). */
+    liveResult: (matchId: string, call?: CallOptions) =>
+      request<LiveResultResponse>(
+        { method: 'POST', path: '/live/result', body: json({ matchId }), idempotent: true, expect: ['matchId', 'standings'] },
+        call
+      ),
 
     /** POST /api/profile/delete after explicit confirmation in the UI. */
     deleteProfile: (call?: CallOptions) =>
