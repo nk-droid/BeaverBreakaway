@@ -871,18 +871,42 @@
   font-weight: 700;
 }
 
+/* The state as a stamp: an icon and a word, with a short line only when there is something to know. */
 .result-status {
   grid-area: status;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 2px 8px;
-  padding: 6px 12px;
+  justify-self: center;
+  gap: 2px 6px;
+  padding: 4px 14px 4px 10px;
   border: 2px solid currentColor;
-  border-radius: var(--radius);
-  font-size: 13px;
+  border-radius: 999px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
   text-align: center;
+}
+
+.result-status > b {
+  text-transform: uppercase;
+}
+
+.result-status .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.result-status-detail {
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.result-status:has(.result-status-detail) {
+  justify-self: stretch;
+  border-radius: var(--radius);
 }
 
 .result-status[data-tone='verified'] {
@@ -1025,9 +1049,19 @@
 }
 
 .replay-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   color: var(--ink-soft);
   font-size: 12px;
+  font-weight: 700;
   text-align: center;
+}
+
+.replay-note .icon {
+  width: 16px;
+  height: 16px;
 }
 
 /* The score and the cards. */
@@ -1193,13 +1227,18 @@
 
 .result-note {
   grid-area: note;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  justify-self: center;
   gap: 5px;
+  padding: 2px 10px 2px 7px;
+  border: 2px dashed currentColor;
+  border-radius: 999px;
+  background: var(--danger-100);
   color: var(--danger);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 800;
   text-align: center;
 }
 
@@ -1333,6 +1372,56 @@
   font-size: 17px;
 }
 
+/* Secondary actions as tiles: an icon over one word. */
+.results-actions .btn:not(.btn-primary) {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+  min-height: 56px;
+  padding: 6px 6px;
+  border-radius: 14px;
+  font-size: 13px;
+}
+
+.results-actions .btn:not(.btn-primary) .icon {
+  width: 22px;
+  height: 22px;
+}
+
+/* Short screens: the tiles lay their icon beside the word to save height. */
+@media (max-height: 700px) {
+  .results-actions .btn:not(.btn-primary) {
+    flex-direction: row;
+    gap: 5px;
+    min-height: var(--tap);
+  }
+
+  .results-actions .btn:not(.btn-primary) .icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* The shared rank as a medal with the participant count. */
+.result-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px 2px 4px;
+  border: 2px solid var(--cream-3);
+  border-radius: 999px;
+  background: #fffaf0;
+  color: var(--wood-900);
+  font-size: 14px;
+}
+
+.result-rank .medal[data-tier='gold'],
+.result-rank .medal[data-tier='silver'],
+.result-rank .medal[data-tier='bronze'] {
+  margin-top: 8px;
+}
+
 .result-loading,
 .result-retry,
 .share-status {
@@ -1440,9 +1529,14 @@
   }
 
   .results-actions .btn {
-    min-height: 42px;
+    min-height: var(--tap);
     padding: 4px 10px;
     font-size: 13px;
+  }
+
+  .results-actions .btn:not(.btn-primary) {
+    min-height: 50px;
+    padding: 4px;
   }
 
   .results-actions .btn-primary {
@@ -1604,10 +1698,6 @@
   .results-head h1 {
     justify-content: flex-start;
     font-size: 30px;
-  }
-
-  .results-actions .btn-primary {
-    flex-basis: auto;
   }
 
   .result-status {
@@ -1777,8 +1867,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--wood-900);
-  font-size: 24px;
+  font-size: 22px;
 }
 
 .board-tabs {
@@ -1819,8 +1908,11 @@
 }
 
 .board-summary {
-  display: grid;
-  gap: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
 }
 
 .board-day,
@@ -1937,27 +2029,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.board-row[data-podium='true'] .board-rank b {
-  background: var(--gold);
-}
-
 .board-rank {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-self: start;
   line-height: 1;
 }
 
-.board-rank b {
-  display: inline-grid;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  place-items: center;
-  border: 2px solid var(--wood-700);
-  border-radius: 999px;
-  background: var(--cream);
-  font-size: 14px;
+.board-rank .medal {
+  width: 32px;
+  height: 32px;
 }
 
 .board-tied {
@@ -1994,13 +2076,68 @@
   font-weight: 800;
 }
 
+.board-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .board-score b {
   font-size: 17px;
 }
 
-.board-score span {
+.board-score .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--wood-700);
+}
+
+/* The caller's own row: You, a medal, the count and the score. */
+.board-me[data-state='ranked'] {
+  gap: 8px;
+}
+
+.board-me[data-state='ranked'] > span:not(.icon) {
+  flex: none;
+}
+
+.board-me[data-state='ranked'] .icon,
+.board-count .icon,
+.board-fresh .icon {
+  align-self: center;
+  margin-top: 0;
+}
+
+.board-count b {
+  color: var(--wood-900);
+  font-size: 15px;
+}
+
+.board-me .medal {
+  width: 32px;
+  height: 32px;
+}
+
+.board-me-of {
   color: var(--ink-soft);
-  font-size: 12px;
+  font-weight: 700;
+}
+
+.board-me-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 17px;
+}
+
+.board-next .icon {
+  transform: rotate(180deg);
+}
+
+.board-empty .icon {
+  width: 22px;
+  height: 22px;
 }
 
 .board-pager {
@@ -3563,6 +3700,43 @@ dialog.settings {
   text-transform: uppercase;
 }
 
+.live-table th .icon {
+  width: 20px;
+  height: 20px;
+  color: var(--wood-700);
+}
+
+.live-table td.live-place {
+  width: 46px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.live-place .medal {
+  width: 30px;
+  height: 30px;
+}
+
+.page-live-results .results-head h1 {
+  gap: 10px;
+  font-size: 28px;
+}
+
+.page-live-results .results-head h1 .medal {
+  width: 44px;
+  height: 44px;
+}
+
+.page-live-results .results-head h1 .medal-num {
+  font-size: 20px;
+}
+
+.page-live-results .results-day {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .live-table td {
   padding: 6px;
   border-top: 1px solid var(--cream-3);
@@ -3602,10 +3776,21 @@ dialog.settings {
 }
 
 .live-best {
-  padding: 1px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 2px 10px 2px 7px;
+  border: 2px solid var(--wood-900);
   border-radius: 999px;
   background: var(--gold);
   color: var(--wood-900);
+  font-size: 14px;
+}
+
+.live-best .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .live-next {
