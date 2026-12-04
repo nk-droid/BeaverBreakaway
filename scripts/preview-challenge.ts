@@ -48,7 +48,7 @@
  * messages reach pages through the hub in preview-live.ts (an injected shim
  * makes `connectRealtime` work over EventSource). While the server's live
  * scorer is still the pending one, POST /api/live/result is answered by the
- * same server route module with the client's stand-in engine, so results
+ * same server route module scored with the shared live engine, so results
  * work end to end. Extra controls:
  *   liveNext=<ms>      shift the server clock so the next live round starts that soon
  *                      (set it before opening pages: they sync their clocks on load)
@@ -72,6 +72,7 @@ import { parseManifest, postDataFor, withContentHash, type DailyManifest, type D
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
 import { Keys, type BestRecord, type ChallengeRecord, type PostRecord, type PublicationRecord, type Settings } from '../src/shared/contracts/storage.ts';
 import { LIVE_RULES } from '../src/shared/contracts/live.ts';
+import { replayLiveMatch } from '../src/shared/game/live/index.ts';
 import { createRealtimeHub, realtimeShim } from './preview-live.ts';
 import {
   DAY_MS,
@@ -131,13 +132,12 @@ const deps: Deps = {
 };
 const game = createApp(deps);
 /**
- * Until the shared live engine lands the server's scorer refuses, so results
- * come from the same route module scored with the client's stand-in engine
- * (loaded by URL: the scripts project does not compile client code).
+ * While the server's live scorer binding is still the pending one, results
+ * come from the same route module scored with the shared live engine, so
+ * the harness can show real results. Once the binding is switched this is unused.
  */
-const STUB_ENGINE_URL = new URL('../src/client/live/stub-engine.ts', import.meta.url).href;
-const stubScorer = defaultLiveEngine === pendingLiveEngine ? ((await import(STUB_ENGINE_URL)) as LiveScorer) : null;
-const liveResults = stubScorer ? createLiveRoutes(deps, { replayLiveMatch: stubScorer.replayLiveMatch }) : null;
+const harnessScorer: LiveScorer | null = defaultLiveEngine === pendingLiveEngine ? { replayLiveMatch } : null;
+const liveResults = harnessScorer ? createLiveRoutes(deps, harnessScorer) : null;
 
 type User = { id: string; name: string } | null;
 const userFrom = (cookie: string | undefined): User => {
@@ -429,7 +429,7 @@ app.get('/__ctl', (c) => {
     c.json({
       ...ctl,
       ...hub.status(),
-      liveScorer: stubScorer ? 'stand-in' : 'server',
+      liveScorer: harnessScorer ? 'harness (shared engine)' : 'server',
       nextLiveRoundAt: new Date(Math.ceil((now() + LIVE_RULES.joinCloseMs) / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs).toISOString(),
       mockApi: MOCK_API,
       redditCreateCalls: platform.reddit.createCalls,

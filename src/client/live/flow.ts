@@ -409,6 +409,8 @@ export class LiveFlow {
         if (match !== this.match) return;
         match.result = result;
         remember(null);
+        const debug = globalThis as unknown as { __bbDebug?: boolean; __bbLiveResult?: unknown };
+        if (debug.__bbDebug) debug.__bbLiveResult = { server: result, local: match.local };
         this.results?.confirm(result);
         match.net.stop();
         return;
