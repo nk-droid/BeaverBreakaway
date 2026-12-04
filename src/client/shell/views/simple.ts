@@ -1,7 +1,7 @@
 import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
 import { h, icon, type Child } from '../dom.ts';
 import type { ErrorInfo } from '../errors.ts';
-import { drawMapPreview } from '../map-preview.ts';
+import { describeMap, drawMapPreview, practiceMap, practiceTag } from '../map-preview.ts';
 import { pageClass, type View } from './view.ts';
 
 /** Loading and recoverable-error screens. */
@@ -67,9 +67,20 @@ export const errorView = (info: ErrorInfo, actions: ErrorActions, canGoBack: boo
   if (extra) buttons.push(extra);
   let preview: HTMLElement | null = null;
   if (info.training) {
+    // The preview shows what the primary button plays: the past day when one is
+    // offered (the training river stands in until its map arrives).
     const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'The training river map' });
+    const caption = h('span', { text: 'Training river · practice only' });
     drawMapPreview(canvas, TRAINING_RIVER, 132, { showStart: true });
-    preview = h('figure', { class: 'error-preview' }, canvas, h('figcaption', {}, icon('leaf'), h('span', { text: 'Training river · practice only' })));
+    preview = h('figure', { class: 'error-preview' }, canvas, h('figcaption', {}, icon('leaf'), caption));
+    if (info.alternative) {
+      void practiceMap(info.alternative.dayKey).then((manifest) => {
+        if (!manifest) return;
+        caption.textContent = practiceTag(manifest.dayKey);
+        canvas.setAttribute('aria-label', describeMap(manifest));
+        drawMapPreview(canvas, manifest, 132, { showStart: true });
+      });
+    }
   }
   const el = h(
     'section',

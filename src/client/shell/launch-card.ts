@@ -5,7 +5,8 @@ import { ServerClock } from './clock.ts';
 import { h, icon, setText } from './dom.ts';
 import { TRAINING_RIVER } from '../game/trainingRiver.ts';
 import { formatDay, formatDuration, noDailyCopy, playLabel, statusLine } from './format.ts';
-import { describeMap, drawMapPreview } from './map-preview.ts';
+import { describeMap, drawMapPreview, practiceMap, practiceTag } from './map-preview.ts';
+import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { openExpanded, postReference, promptSignIn } from './platform.ts';
 import { writeRoute } from './storage.ts';
 
@@ -85,11 +86,13 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
   root.removeAttribute('aria-busy');
 
   let boot: BootstrapResponse | null = null;
+  /** No daily: the past day the primary button practices, once its map has loaded. */
+  let alternativeMap: DailyManifest | null = null;
   let drawnSize = 0;
   let frame = 0;
   const redraw = (): void => {
     frame = 0;
-    const manifest = boot?.challenge?.manifest ?? (boot ? TRAINING_RIVER : null);
+    const manifest = boot?.challenge?.manifest ?? alternativeMap ?? (boot ? TRAINING_RIVER : null);
     if (!manifest) return;
     const rect = previewWrap.getBoundingClientRect();
     const size = Math.floor(Math.min(rect.width, rect.height, 420));
@@ -120,12 +123,24 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
       setText(dayText, 'Practice while you wait');
       setText(title, copy.title);
       setText(twist, copy.detail);
-      canvas.setAttribute('aria-label', 'The training river map');
-      if (!previewWrap.querySelector('.preview-tag')) {
-        previewWrap.replaceChildren(h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), h('span', { text: 'Training river' }))));
-      }
+      // The preview shows what the primary button plays: the past day when one
+      // is offered (the training river stands in until its map arrives).
+      const tagText = h('span', { text: practiceTag(alternativeMap ? alternativeMap.dayKey : null) });
+      canvas.setAttribute('aria-label', alternativeMap ? describeMap(alternativeMap) : 'The training river map');
+      previewWrap.replaceChildren(h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), tagText)));
       drawnSize = 0;
       redraw();
+      const alternative = boot.practiceAlternative;
+      if (alternative && !alternativeMap) {
+        void practiceMap(alternative.dayKey, (day) => api.archiveChallenge(day, { attempts: 2 })).then((manifest) => {
+          if (!manifest || boot?.practiceAlternative?.dayKey !== manifest.dayKey) return;
+          alternativeMap = manifest;
+          setText(tagText, practiceTag(manifest.dayKey));
+          canvas.setAttribute('aria-label', describeMap(manifest));
+          drawnSize = 0;
+          redraw();
+        });
+      }
     }
     const line = statusLine(boot, clock.now());
     badge.dataset.mode = line.mode;

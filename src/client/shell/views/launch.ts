@@ -5,7 +5,7 @@ import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
 import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
 import { formatDay, formatDuration, noDailyCopy, plural, rankedAvailability, statusLine, type PlayMode } from '../format.ts';
-import { describeMap, drawMapPreview } from '../map-preview.ts';
+import { describeMap, drawMapPreview, practiceMap, practiceTag } from '../map-preview.ts';
 import { moderatorEntry } from '../../moderator/entry.ts';
 import { pageClass, type View } from './view.ts';
 
@@ -51,11 +51,8 @@ const livePreview = (wrap: HTMLElement, canvas: HTMLCanvasElement, draw: (size: 
 const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions, notice?: HTMLElement): View => {
   const copy = noDailyCopy(boot);
   const canvas = h('canvas', { class: 'map-preview', role: 'img', label: 'The training river map' });
-  const mapWrap = h(
-    'div',
-    { class: 'launch-map' },
-    h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), h('span', { text: 'Training river' })))
-  );
+  const tagText = h('span', { text: practiceTag(null) });
+  const mapWrap = h('div', { class: 'launch-map' }, h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), tagText)));
   const alternative = boot.practiceAlternative;
   const training = h('button', { class: `btn ${alternative ? '' : 'btn-primary'} launch-play`.trim(), onClick: () => actions.practiceTraining() }, icon('leaf'), h('span', { text: 'Practice on the training river' }));
   let primary: HTMLButtonElement = training;
@@ -96,7 +93,21 @@ const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: Launc
       h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime)
     )
   );
-  const stop = livePreview(mapWrap, canvas, (size) => drawMapPreview(canvas, TRAINING_RIVER, size, { showStart: true }));
+  // The preview shows what the primary button plays: the past day when one is
+  // offered (the training river stands in until its map arrives).
+  let shown = TRAINING_RIVER;
+  let alive = true;
+  const stop = livePreview(mapWrap, canvas, (size) => drawMapPreview(canvas, shown, size, { showStart: true }));
+  if (alternative) {
+    void practiceMap(alternative.dayKey).then((manifest) => {
+      if (!manifest || !alive) return;
+      shown = manifest;
+      setText(tagText, practiceTag(manifest.dayKey));
+      canvas.setAttribute('aria-label', describeMap(manifest));
+      const size = parseFloat(canvas.style.width);
+      if (size > 0) drawMapPreview(canvas, manifest, size, { showStart: true });
+    });
+  }
   const nextDay = parseIso(boot.nextDayAt);
   const tick = (): void => setText(nextTime, nextDay === null ? '—' : formatDuration(nextDay - clock.now()));
   tick();
@@ -105,6 +116,7 @@ const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: Launc
     el,
     focus: primary,
     destroy: () => {
+      alive = false;
       stop();
       window.clearInterval(timer);
     },

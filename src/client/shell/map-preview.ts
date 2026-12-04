@@ -1,5 +1,7 @@
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { Tile } from '../../shared/contracts/rules.ts';
+import { createApiClient } from './api.ts';
+import { formatDay } from './format.ts';
 
 /**
  * A small static picture of a challenge map, drawn from the manifest with
@@ -304,6 +306,27 @@ const drawFlat = (ctx: CanvasRenderingContext2D, manifest: DailyManifest, px: nu
   }
   ctx.restore();
 };
+
+const practiceMaps = new Map<string, Promise<DailyManifest | null>>();
+
+/**
+ * A past day's own map for a practice preview (GET /api/archive/:dayKey),
+ * fetched once per day; null when it can't be loaded (the caller keeps its
+ * training-river preview).
+ */
+export const practiceMap = (dayKey: string, load = (day: string) => createApiClient().archiveChallenge(day, { attempts: 2 })): Promise<DailyManifest | null> => {
+  let pending = practiceMaps.get(dayKey);
+  if (!pending) {
+    pending = load(dayKey)
+      .then((detail) => detail.manifest)
+      .catch(() => null);
+    practiceMaps.set(dayKey, pending);
+  }
+  return pending;
+};
+
+/** The tag on a practice preview: the day it comes from, or the training river. */
+export const practiceTag = (dayKey: string | null): string => (dayKey ? `${formatDay(dayKey)} · practice only` : 'Training river');
 
 // Start fetching the diorama right away (it never blocks the first paint).
 if (typeof document !== 'undefined') void loadDiorama();
