@@ -258,8 +258,15 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     try {
       const start = await probe(page);
       assert.equal(start.minimap.logs, String(start.worldLogs));
-      assert.match(start.minimap.label, new RegExp(`^Map: ${start.worldLogs} logs left, (you are home|home to the (north|south|east|west|north-east|north-west|south-east|south-west))`));
       assert.equal(await page.textContent('.minimap-count'), `${start.worldLogs}left`);
+      // The name is refreshed a few times a second, so it may trail a pickup briefly.
+      const nameMatchesCount = (): Promise<unknown> =>
+        page.waitForFunction(() => {
+          const map = document.querySelector<HTMLElement>('.minimap');
+          const label = map?.getAttribute('aria-label') ?? '';
+          return new RegExp(`^Map: ${map?.dataset.logs} logs? left, (you are home|home to the (north|south|east|west|north-east|north-west|south-east|south-west))`).test(label);
+        }, null, { timeout: 2_000 });
+      await nameMatchesCount();
       await page.waitForFunction(
         (n) => (globalThis as unknown as { __bbRuntime: { driver: { game: { state: { worldLogs: string[] } } } } }).__bbRuntime.driver.game.state.worldLogs.length < n,
         start.worldLogs,
@@ -269,9 +276,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
       const later = await probe(page);
       assert.ok(later.worldLogs < start.worldLogs);
       assert.equal(later.minimap.logs, String(later.worldLogs), 'the map follows the engine');
-      await page.waitForTimeout(400);
-      const named = await probe(page);
-      assert.ok(named.minimap.label.startsWith(`Map: ${named.worldLogs} log`), `its name follows too (${named.minimap.label})`);
+      await nameMatchesCount();
       // Walking away from the lodge, the name gives the way home in words.
       await page.waitForFunction(() => /home to the /.test(document.querySelector('.minimap')?.getAttribute('aria-label') ?? ''), null, { timeout: 20_000 });
       assert.deepEqual(errors, []);
