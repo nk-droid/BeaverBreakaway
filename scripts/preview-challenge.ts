@@ -37,6 +37,15 @@
  *   participants=<n>                             (mock mode) participant count
  * Reply: the current controls plus recorded fake-Reddit calls.
  *
+ * Demo levels (demo/motion-depth only): the eight reviewed dailies (the m0
+ * fixture and the seven launch dailies in content/dailies) as playable levels.
+ *   GET /__levels       { current, levels: [{ n, label, detail }] }
+ *   GET /__level?n=1..8 serves level n as today's daily post on a fresh
+ *                       in-memory platform (no ranked, practice or live state
+ *                       carried over), then answers like /__levels
+ * Both send Access-Control-Allow-Origin: * for the demo page. Level 1 is the
+ * default on start.
+ *
  * Splash buttons emit Devvit effects; the page records them in
  * `globalThis.__fx` and follows expanded-mode requests to the game page
  * (add `?nav=0` to stay on the card). Pages also get `__bbDebug = true`,
@@ -96,6 +105,8 @@ const ctl = {
   unavailable: false,
   participants: 14,
   map: mapArg,
+  /** The demo level (1..8) the map was chosen through, or null when chosen by --map or /__ctl. */
+  level: null as number | null,
   post: 'daily' as 'daily' | 'probe',
   dropSubmitFor: null as string | null,
   failSubmitFor: null as string | null,
@@ -104,7 +115,7 @@ const now = (): number => Date.now() + ctl.offset;
 
 // ---------------------------------------------------------------- platform
 
-const platform = createTestPlatform(now());
+let platform = createTestPlatform(now());
 const contextStore = new AsyncLocalStorage<RequestContext>();
 const anonymous: RequestContext = {
   userId: undefined,
@@ -114,18 +125,18 @@ const anonymous: RequestContext = {
   postData: undefined,
 };
 const hub = createRealtimeHub();
-const deps: Deps = {
-  ...platform,
+const depsFor = (p: typeof platform): Deps => ({
+  ...p,
   // Recorded by the fake as before, and delivered to subscribed pages.
   realtime: {
     send: async (channel, message) => {
-      await platform.realtime.send(channel, message);
+      await p.realtime.send(channel, message);
       hub.publish(channel, message);
     },
   },
   context: () => contextStore.getStore() ?? anonymous,
-};
-const game = createApp(deps);
+});
+let game = createApp(depsFor(platform));
 
 
 type User = { id: string; name: string } | null;
@@ -151,13 +162,45 @@ const loadMap = (name: string): DailyManifest => {
   return JSON.parse(readFileSync(new URL(file, DAILIES), 'utf8')) as DailyManifest;
 };
 
+/** Demo levels: the eight reviewed dailies, in launch order, each with a short fact for the picker. */
+const LEVELS: readonly { map: string; detail: string }[] = [
+  { map: 'm0', detail: 'Three-log bridge halves the walk' },
+  { map: 'mill-creek', detail: 'Footbridge or the long pond loop' },
+  { map: 'hearth-meadow', detail: 'Timber all round the lodge' },
+  { map: 'beaver-fork', detail: 'River forks around your lodge' },
+  { map: 'oxbow-bend', detail: 'Long loop or a paid crossing' },
+  { map: 'far-grove', detail: 'Best timber behind five logs' },
+  { map: 'split-rock', detail: 'Two branches, two bridge prices' },
+  { map: 'stepping-stones', detail: 'Island first, then the far bank' },
+];
+const levelTitles = LEVELS.map((level) => loadMap(level.map).title);
+
+const levelsReply = (): { current: number; levels: { n: number; label: string; detail: string }[] } => ({
+  current: ctl.level ?? LEVELS.findIndex((level) => level.map === ctl.map) + 1,
+  levels: LEVELS.map((level, i) => ({ n: i + 1, label: `Day ${i + 1} · ${levelTitles[i]}`, detail: level.detail })),
+});
+
+/** Switches to level `n` on a fresh in-memory platform: nobody has played it, ranked or practice, live or solo. */
+const useLevel = async (n: number): Promise<void> => {
+  ctl.map = LEVELS[n - 1]!.map;
+  ctl.level = n;
+  platform = createTestPlatform(now());
+  game = createApp(depsFor(platform));
+  seed = null;
+  seededPlayers.clear();
+  archiveSeeded = '';
+  await seedToday();
+};
+
 /** The chosen map as today's open challenge, written exactly as the server stores one. */
 const seedToday = async (): Promise<Seed> => {
   const day = dayKeyOf(now());
   if (seed?.manifest.dayKey === day && seed.map === ctl.map) return seed;
   const window = dayWindow(day);
   const { contentHash: _old, ...body } = loadMap(ctl.map);
-  const manifest = withContentHash({ ...body, dayKey: day, opensAt: isoOf(window.opensAt), closesAt: isoOf(window.closesAt) });
+  // A demo level is numbered as its day in the level list.
+  const dailyNumber = ctl.level ?? body.dailyNumber;
+  const manifest = withContentHash({ ...body, dailyNumber, dayKey: day, opensAt: isoOf(window.opensAt), closesAt: isoOf(window.closesAt) });
   const parsed = parseManifest(JSON.parse(JSON.stringify(manifest)) as unknown);
   if (!parsed.ok) throw new Error(`Seed manifest invalid: ${JSON.stringify(parsed.errors)}`);
   const at = now();
@@ -386,6 +429,7 @@ app.get('/__ctl', (c) => {
   if (q.map !== undefined && /^[a-z0-9-]{1,40}$/.test(q.map)) {
     loadMap(q.map);
     ctl.map = q.map;
+    ctl.level = null;
   }
   const seeds: Promise<void>[] = [];
   const userParam = (v: string | undefined): string | null => (v && /^[A-Za-z0-9_-]{1,20}$/.test(v) && v !== 'none' ? v : null);
@@ -428,6 +472,15 @@ app.get('/__ctl', (c) => {
       seededPlayers: seededPlayers.size,
     })
   );
+});
+
+const CORS = { 'Access-Control-Allow-Origin': '*' };
+app.get('/__levels', (c) => c.json(levelsReply(), 200, CORS));
+app.get('/__level', async (c) => {
+  const n = Number(c.req.query('n'));
+  if (!Number.isInteger(n) || n < 1 || n > LEVELS.length) return c.json({ error: `n must be 1..${LEVELS.length}`, ...levelsReply() }, 400, CORS);
+  await useLevel(n);
+  return c.json(levelsReply(), 200, CORS);
 });
 
 app.all('/api/*', async (c) => {
