@@ -14,6 +14,9 @@ import { LIVE_RULES, sampleDeadline, type LiveInputAck, type LiveInputBatch } fr
  */
 
 type OwnState = 'pending' | 'acked' | 'late' | 'expired';
+
+/** Samples per request accepted by POST /api/live/inputs. */
+export const MAX_BATCH = 10;
 type Own = { direction: number; build: boolean; state: OwnState };
 
 export type BatcherOptions = { batchMs?: number; maxInFlight?: number };
@@ -73,7 +76,8 @@ export class InputBatcher {
     this.own.forEach((own, sample) => {
       if (own?.state !== 'pending' || now > this.deadline(sample)) return;
       if (from < 0) from = sample;
-      to = sample;
+      // The server takes 1-10 samples per batch; the rest go out with the next one.
+      if (sample - from < MAX_BATCH) to = sample;
     });
     if (from < 0) return null;
     const directions: number[] = [];

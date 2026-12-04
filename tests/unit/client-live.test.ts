@@ -81,6 +81,16 @@ describe('input batcher (D-037)', () => {
     assert.equal(batcher.take(at(5))!.from, 3);
   });
 
+  it('never sends more than ten samples in one batch (server limit)', () => {
+    const batcher = new InputBatcher('m1', START);
+    for (let k = 0; k < 14; k += 1) batcher.record(k, 0, false);
+    const batch = batcher.take(at(5))!;
+    assert.equal(batch.from, 0);
+    assert.equal(batch.directions.length, 10);
+    batcher.ack(batch, ack(batch.directions.map((_, i) => i)));
+    assert.deepEqual(batcher.take(at(5) + 200)?.from, 10);
+  });
+
   it('limits open requests, and a forced flush skips the cadence (page hiding)', () => {
     const batcher = new InputBatcher('m1', START, { maxInFlight: 1 });
     batcher.record(0, 0, false);
