@@ -2666,6 +2666,18 @@ dialog.settings h2 {
   font-weight: 700;
 }
 
+.countdown-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.countdown-chips .chip {
+  border-color: var(--cream-3);
+}
+
 .hud-home {
   position: absolute;
   bottom: 8px;
@@ -3198,27 +3210,97 @@ dialog.settings {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px 10px;
+  gap: 6px 8px;
   color: var(--ink-soft);
   font-size: 14px;
   font-weight: 700;
 }
 
+.lobby-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 10px 2px 8px;
+  border: 2px solid #b3382a;
+  border-radius: 999px;
+  background: #fde6df;
+  color: #8f2a1f;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.lobby-live .live-dot {
+  width: 10px;
+  height: 10px;
+}
+
+.lobby-map {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--wood-900);
+}
+
 .lobby-title {
-  display: grid;
-  gap: 2px;
   margin: 0;
   color: var(--wood-900);
   font-family: var(--font-display);
 }
 
 .lobby-lead {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
 }
 
+/* The countdown inside a ring that empties as the start nears. */
+.lobby-timer {
+  --left: 1;
+  position: relative;
+  display: grid;
+  width: clamp(120px, 34vmin, 168px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  place-items: center;
+}
+
+.lobby-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.lobby-ring circle {
+  fill: none;
+  stroke-width: 11;
+}
+
+.lobby-ring-track {
+  fill: var(--cream-2) !important;
+  stroke: var(--cream-3);
+}
+
+.lobby-ring-fill {
+  stroke: var(--gold);
+  stroke-dasharray: calc(var(--left) * 100) 100;
+  stroke-linecap: round;
+  transition: stroke-dasharray 250ms linear;
+}
+
+.lobby-timer[data-phase='starting'] .lobby-ring-fill {
+  stroke: var(--moss-600);
+  stroke-dasharray: 100 100;
+}
+
 .lobby-countdown {
-  font-size: clamp(44px, 12vmin, 72px);
+  position: relative;
+  color: var(--wood-900);
+  font-family: var(--font-display);
+  font-size: clamp(34px, 10vmin, 52px);
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -3227,49 +3309,82 @@ dialog.settings {
   color: var(--moss-800);
 }
 
-.lobby-note,
-.lobby-count,
-.lobby-status,
 .live-next {
   margin: 0;
   color: var(--ink-soft);
   font-size: 14px;
 }
 
-.lobby-count {
-  color: var(--ink);
-  font-weight: 700;
+/* Eight seats: the beavers who joined, then empty stumps. */
+.lobby-seats {
+  display: grid;
+  gap: 6px;
 }
 
-.lobby-status[data-status='reconnecting'] {
-  color: var(--danger);
-  font-weight: 700;
+.lobby-seats-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--wood-900);
+  font-size: 15px;
+}
+
+.lobby-seats-head .icon {
+  color: var(--wood-700);
 }
 
 .lobby-roster {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  min-height: 34px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.lobby-beaver {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border: 2px solid var(--cream-3);
-  border-radius: 999px;
-  background: var(--cream-2);
-  font-weight: 700;
+.lobby-beaver,
+.lobby-empty {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
 }
 
-.lobby-beaver[data-me='true'] {
+.lobby-stump {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 3px solid var(--wood-700);
+  border-radius: 50%;
+  background: radial-gradient(circle, #f3d6a4 0 30%, #dcb179 31% 45%, #f0cd96 46% 60%, #c99159 61%);
+  box-shadow: 0 3px 0 var(--wood-900);
+}
+
+.lobby-stump .slot-dot {
+  font-size: 20px;
+}
+
+.lobby-beaver[data-me='true'] .lobby-stump {
   border-color: var(--gold-deep);
+  box-shadow: 0 0 0 3px var(--gold), 0 3px 0 var(--wood-900);
+}
+
+.lobby-empty .lobby-stump {
+  border-style: dashed;
+  border-color: var(--cream-3);
+  background: transparent;
+  box-shadow: none;
+}
+
+.lobby-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lobby-you {
@@ -3282,28 +3397,76 @@ dialog.settings {
   text-transform: uppercase;
 }
 
+/* Three picture tips in a row. */
 .lobby-tips {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: rgb(255 255 255 / 55%);
+  padding: 0;
   list-style: none;
-  font-size: 14px;
-  text-align: left;
 }
 
-.lobby-tips li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
+.lobby-tips .tip {
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 55%);
+  font-size: 13px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.lobby-tips .tip .icon {
+  width: 26px;
+  height: 26px;
 }
 
 .lobby-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: 8px 14px;
+}
+
+.lobby-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--moss-800);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.lobby-status .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.lobby-status[data-status='reconnecting'],
+.lobby-status[data-status='connecting'] {
+  color: var(--danger);
+}
+
+/* Short screens: a smaller ring and tighter seats. */
+@media (max-height: 700px) {
+  .lobby-card {
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .lobby-timer {
+    width: clamp(96px, 24vmin, 132px);
+  }
+
+  .lobby-stump {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 /* Results */
