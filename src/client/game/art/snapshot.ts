@@ -20,6 +20,17 @@ import { drawProps, paintGround } from './terrain.ts';
  * texture thins out.
  */
 
+/** A played route, in world units, as the results screen draws it. */
+export type RouteArt = {
+  /** Positions along the route with the number of logs carried there. */
+  samples: readonly { x: number; y: number; carried: number }[];
+  deposits: readonly { x: number; y: number; count: number }[];
+  builds: readonly { x: number; y: number }[];
+  start: { x: number; y: number };
+  /** Where the round ended (the beaver is drawn there), with its engine facing. */
+  finish: { x: number; y: number; facing: number };
+};
+
 export type SnapshotOptions = {
   /** Draw the beaver at its start position. */
   showStart?: boolean;
@@ -27,14 +38,92 @@ export type SnapshotOptions = {
   showCosts?: boolean;
   /** Bridges drawn built (results route) instead of as a dashed, costed site. */
   openBridges?: ReadonlySet<string>;
+  /** Logs drawn faded (picked up on the route). */
+  fadedLogs?: ReadonlySet<string>;
+  /** Leave the logs out entirely (the replay draws them itself). */
+  hideLogs?: boolean;
+  /** A played route drawn over the map, ending at the beaver. */
+  route?: RouteArt;
 };
 
-type Kit = ArtKit & { log: HTMLCanvasElement; stake: HTMLCanvasElement; beaver: HTMLCanvasElement; badges: Map<number, HTMLCanvasElement>; bridges: Map<string, BridgeArt> };
+type Kit = ArtKit & {
+  log: HTMLCanvasElement;
+  stake: HTMLCanvasElement;
+  beavers: Map<string, HTMLCanvasElement>;
+  badges: Map<number, HTMLCanvasElement>;
+  bridges: Map<string, BridgeArt>;
+};
 
 let kit: Kit | null = null;
 const getKit = (): Kit => {
-  kit ??= { ...paintArtKit(), log: paintLog(), stake: paintStake(), beaver: paintBeaverFrame(2, 4), badges: new Map(), bridges: new Map() };
+  kit ??= { ...paintArtKit(), log: paintLog(), stake: paintStake(), beavers: new Map(), badges: new Map(), bridges: new Map() };
   return kit;
+};
+
+/** One beaver frame (view 0-7, pose 0-6), painted on first use. */
+export const beaverSprite = (view: number, pose: number): HTMLCanvasElement => {
+  const k = getKit();
+  const key = `${view}:${pose}`;
+  let frame = k.beavers.get(key);
+  if (!frame) {
+    frame = paintBeaverFrame(view, pose);
+    k.beavers.set(key, frame);
+  }
+  return frame;
+};
+
+/** A bridge deck (and front rail) for a span, painted on first use. */
+export const bridgeSprite = (length: number, horizontal: boolean): BridgeArt => {
+  const k = getKit();
+  const key = `${length}:${horizontal ? 'h' : 'v'}`;
+  let art = k.bridges.get(key);
+  if (!art) {
+    art = paintBridge(length, horizontal);
+    k.bridges.set(key, art);
+  }
+  return art;
+};
+
+/** Sizes for one snapshot: world-to-device scale and how much the key pieces are enlarged. */
+export type SnapshotScale = { scale: number; css: number; boost: number; logScale: number; beaverScale: number; unit: number };
+
+export const snapshotScale = (manifest: DailyManifest, px: number, cssSize: number): SnapshotScale => {
+  const world = manifest.world.widthTiles * TILE_PX;
+  const css = cssSize / world;
+  const boost = Math.min(2.2, Math.max(1, (PHONE_SCALE / css) ** 0.5));
+  return {
+    scale: px / world,
+    css,
+    boost,
+    logScale: SCENE.log * Math.min(boost, 1.9),
+    beaverScale: SCENE.beaver * Math.min(boost, 2),
+    unit: TILE_PX / manifest.world.tileSizeUnits,
+  };
+};
+
+/** The angle a map log lies at (the same rule as the game). */
+export const logAngle = (id: string): number => ((((id.charCodeAt(id.length - 1) * 37) % 60) - 30) * Math.PI) / 180;
+
+/** A log lying at (x, y) world px, with its shadow unless faded. */
+export const drawLogAt = (ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, logScale: number, boost: number, alpha = 1, lift = 0): void => {
+  const k = getKit();
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (alpha > 0.6) softShadow(ctx, x + 3 * boost, y + 5 * boost, 20 * logScale, 6 * logScale, 0.5, angle);
+  ctx.translate(x, y - lift);
+  ctx.rotate(angle);
+  const w = LOG.w * logScale;
+  const h = LOG.h * logScale;
+  ctx.drawImage(k.log, -w / 2, -h / 2, w, h);
+  ctx.restore();
+};
+
+/** The beaver standing at (x, y) world px, facing an engine direction, with its shadow. */
+export const drawBeaverAt = (ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, pose: number, beaverScale: number): void => {
+  const view = (((Math.round(facing / 32) % 8) + 8) % 8) as number;
+  softShadow(ctx, x + 4, y + 3, 20 * beaverScale, 12 * beaverScale, 0.55);
+  const frame = beaverSprite(view, pose);
+  ctx.drawImage(frame, x - BEAVER.ox * beaverScale, y - BEAVER.oy * beaverScale, BEAVER.w * beaverScale, BEAVER.h * beaverScale);
 };
 
 /** The game draws these at its phone scale (CSS px per world px); smaller snapshots enlarge the key pieces. */
@@ -62,11 +151,8 @@ export const paintSnapshot = (ctx: CanvasRenderingContext2D, manifest: DailyMani
   const k = getKit();
   const n = manifest.world.widthTiles;
   const world = n * TILE_PX;
-  const scale = px / world;
-  const css = cssSize / world;
-  const boost = Math.min(2.2, Math.max(1, (PHONE_SCALE / css) ** 0.5));
+  const { scale, boost, logScale, beaverScale, unit } = snapshotScale(manifest, px, cssSize);
   const detail = Math.min(1, Math.max(0.12, (cssSize - 50) / 420));
-  const unit = TILE_PX / manifest.world.tileSizeUnits;
   const props = layoutProps(manifest);
   const decorations = layoutDecorations(manifest);
   const base = lodgeBase(manifest);
@@ -111,12 +197,7 @@ export const paintSnapshot = (ctx: CanvasRenderingContext2D, manifest: DailyMani
     const b = box(bridge, n);
     const length = b.horizontal ? b.w : b.h;
     if (options.openBridges?.has(bridge.id)) {
-      const key = `${length}:${b.horizontal ? 'h' : 'v'}`;
-      let art = k.bridges.get(key);
-      if (!art) {
-        art = paintBridge(length, b.horizontal);
-        k.bridges.set(key, art);
-      }
+      const art = bridgeSprite(length, b.horizontal);
       ctx.drawImage(art.deck, b.x - art.ox, b.y - art.oy);
       const rail = art.rail;
       if (rail) sorted.push({ y: b.y + b.h - 8, draw: () => ctx.drawImage(rail, b.x - art.ox, b.y - art.oy) });
@@ -158,41 +239,28 @@ export const paintSnapshot = (ctx: CanvasRenderingContext2D, manifest: DailyMani
       ctx.drawImage(k.lodge.canvas, base.x - k.lodge.ox * s, base.y - k.lodge.oy * s, k.lodge.canvas.width * s, k.lodge.canvas.height * s);
     },
   });
-  const logScale = SCENE.log * Math.min(boost, 1.9);
-  for (const log of manifest.logs) {
-    const x = log.positionX * unit;
-    const y = log.positionY * unit;
-    const angle = ((((log.id.charCodeAt(log.id.length - 1) * 37) % 60) - 30) * Math.PI) / 180;
-    sorted.push({
-      y,
-      draw: () => {
-        softShadow(ctx, x + 3 * boost, y + 5 * boost, 20 * logScale, 6 * logScale, 0.5, angle);
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(angle);
-        const w = LOG.w * logScale;
-        const h = LOG.h * logScale;
-        ctx.drawImage(k.log, -w / 2, -h / 2, w, h);
-        ctx.restore();
-      },
-    });
+  if (!options.hideLogs) {
+    for (const log of manifest.logs) {
+      const x = log.positionX * unit;
+      const y = log.positionY * unit;
+      const faded = options.fadedLogs?.has(log.id) ?? false;
+      sorted.push({ y, draw: () => drawLogAt(ctx, x, y, logAngle(log.id), logScale, boost, faded ? 0.3 : 1) });
+    }
   }
-  if (options.showStart) {
-    const x = manifest.playerStart.positionX * unit;
-    const y = manifest.playerStart.positionY * unit;
-    const s = SCENE.beaver * Math.min(boost, 2);
-    sorted.push({
-      y,
-      draw: () => {
-        softShadow(ctx, x + 4, y + 3, 20 * s, 12 * s, 0.55);
-        const w = BEAVER.w * s;
-        const h = BEAVER.h * s;
-        ctx.drawImage(k.beaver, x - BEAVER.ox * s, y - BEAVER.oy * s, w, h);
-      },
-    });
+  const finish = options.route?.finish;
+  if (options.showStart || finish) {
+    const x = finish ? finish.x * unit : manifest.playerStart.positionX * unit;
+    const y = finish ? finish.y * unit : manifest.playerStart.positionY * unit;
+    // Drawn after the route so it stands on top of its own line.
+    if (!options.route) sorted.push({ y, draw: () => drawBeaverAt(ctx, x, y, finish?.facing ?? 64, 4, beaverScale) });
   }
   sorted.sort((a, b) => a.y - b.y);
   for (const d of sorted) d.draw();
+  if (options.route) {
+    paintRoute(ctx, options.route, unit, 1 / snapshotScale(manifest, px, cssSize).css);
+    const f = options.route.finish;
+    drawBeaverAt(ctx, f.x * unit, f.y * unit, f.facing, 4, beaverScale);
+  }
 
   // Cost badges on top, never hidden.
   for (const b of badges) {
@@ -205,6 +273,128 @@ export const paintSnapshot = (ctx: CanvasRenderingContext2D, manifest: DailyMani
     ctx.drawImage(art, b.x - (art.width / 2) * s, b.y - (art.height / 2) * s, art.width * s, art.height * s);
   }
   ctx.restore();
+  ctx.restore();
+};
+
+const WARM_FROM = [255, 214, 110];
+const WARM_TO = [226, 98, 43];
+
+/** The line for a load: thin, light and dashed when empty; thicker and warmer the more logs are carried. */
+export const routeStyle = (carried: number): { color: string; width: number; dash: number } => {
+  if (carried <= 0) return { color: 'rgba(255, 246, 227, 0.9)', width: 1.3, dash: 3 };
+  const t = Math.min(1, (carried - 1) / 11);
+  const c = WARM_FROM.map((v, i) => Math.round(v + (WARM_TO[i]! - v) * t));
+  return { color: `rgb(${c[0]}, ${c[1]}, ${c[2]})`, width: 1.8 + carried * 0.22, dash: 0 };
+};
+
+/**
+ * The played route over the map: smooth runs coloured by the load carried
+ * (with a dark edge so they read on grass and water), a flag at the start,
+ * a hammer where a bridge was built and a "+N" pill at every deposit.
+ * `cssPx` is world pixels per CSS pixel, so line widths stay the same on
+ * screen at any size.
+ */
+const paintRoute = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number, cssPx: number): void => {
+  const pts = route.samples.map((p) => ({ x: p.x * unit, y: p.y * unit, c: p.carried }));
+  if (pts.length < 2) return;
+  const runs: { from: number; to: number; c: number }[] = [];
+  let from = 0;
+  for (let i = 1; i < pts.length; i += 1) {
+    if (pts[i]!.c !== pts[from]!.c || i === pts.length - 1) {
+      runs.push({ from, to: i, c: pts[from]!.c });
+      from = i;
+    }
+  }
+  const trace = (run: { from: number; to: number }): void => {
+    ctx.beginPath();
+    ctx.moveTo(pts[run.from]!.x, pts[run.from]!.y);
+    for (let i = run.from + 1; i < run.to; i += 1) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      ctx.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    }
+    ctx.lineTo(pts[run.to]!.x, pts[run.to]!.y);
+  };
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const run of runs) {
+    const style = routeStyle(run.c);
+    trace(run);
+    ctx.strokeStyle = 'rgba(43, 26, 14, 0.45)';
+    ctx.lineWidth = (style.width + 1.6) * cssPx;
+    ctx.setLineDash([]);
+    ctx.stroke();
+  }
+  for (const run of runs) {
+    const style = routeStyle(run.c);
+    trace(run);
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.width * cssPx;
+    ctx.setLineDash(style.dash ? [style.dash * cssPx, style.dash * 1.1 * cssPx] : []);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // Start: a little flag.
+  const sx = route.start.x * unit;
+  const sy = route.start.y * unit;
+  ctx.lineWidth = 1.6 * cssPx;
+  ctx.strokeStyle = '#2b1a0e';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx, sy - 14 * cssPx);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(sx, sy - 14 * cssPx);
+  ctx.lineTo(sx + 9 * cssPx, sy - 11 * cssPx);
+  ctx.lineTo(sx, sy - 8 * cssPx);
+  ctx.closePath();
+  ctx.fillStyle = '#fff6e3';
+  ctx.fill();
+  ctx.stroke();
+  // Builds: a hammer in a cream disc.
+  for (const b of route.builds) {
+    const x = b.x * unit + 10 * cssPx;
+    const y = b.y * unit - 12 * cssPx;
+    ctx.beginPath();
+    ctx.arc(x, y, 8 * cssPx, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff6e3';
+    ctx.fill();
+    ctx.lineWidth = 1.4 * cssPx;
+    ctx.strokeStyle = '#2b1a0e';
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.7);
+    ctx.fillStyle = '#8a5a32';
+    ctx.fillRect(-0.9 * cssPx, -1 * cssPx, 1.8 * cssPx, 7 * cssPx);
+    ctx.fillStyle = '#5c5e58';
+    ctx.fillRect(-4 * cssPx, -4.5 * cssPx, 8 * cssPx, 3.6 * cssPx);
+    ctx.restore();
+  }
+  // Deposits: "+N" pills, stacked where several land together.
+  const placed: { x: number; y: number }[] = [];
+  ctx.font = `800 ${11 * cssPx}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const d of route.deposits) {
+    let x = d.x * unit;
+    let y = d.y * unit - 16 * cssPx;
+    while (placed.some((p) => Math.abs(p.x - x) < 30 * cssPx && Math.abs(p.y - y) < 15 * cssPx)) y -= 15 * cssPx;
+    placed.push({ x, y });
+    const label = `+${d.count}`;
+    const w = ctx.measureText(label).width + 10 * cssPx;
+    const h = 15 * cssPx;
+    x = Math.max(w / 2 + 2 * cssPx, x);
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, h / 2);
+    ctx.fillStyle = '#f6b94f';
+    ctx.fill();
+    ctx.lineWidth = 1.4 * cssPx;
+    ctx.strokeStyle = '#3a2313';
+    ctx.stroke();
+    ctx.fillStyle = '#3a2313';
+    ctx.fillText(label, x, y + 0.5 * cssPx);
+  }
   ctx.restore();
 };
 

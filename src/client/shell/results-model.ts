@@ -87,3 +87,76 @@ export const resultNumbers = (
   const s = model.result.summary;
   return { score: s?.score ?? null, bestHaul: s?.bestHaul ?? null, bridgesBuilt: s?.bridgesBuilt ?? null, receipt: null };
 };
+
+/** The engine's per-tick view of a played round (from `traceRoute`), as far as the stats need it. */
+export type TraceFacts = {
+  ticks: number;
+  deposits: readonly { tick: number; count: number }[];
+  builds: readonly { tick: number }[];
+  pickups: readonly unknown[];
+  carriedAtEnd: number;
+};
+
+export type ResultDetails = {
+  score: number | null;
+  bestHaul: number | null;
+  /** Deposits made (trips banked). */
+  trips: number;
+  bridgesBuilt: number | null;
+  logsSpent: number;
+  /** Elapsed round time of the first deposit, or null when nothing was banked. */
+  firstDepositMs: number | null;
+  collected: number;
+  totalLogs: number;
+  carriedAtEnd: number;
+  /** An honest line when logs were still carried at the end, else null. */
+  carriedNote: string | null;
+  /** The haul timeline: each deposit and bridge build at its round time. */
+  timeline: { deposits: { atMs: number; count: number }[]; builds: { atMs: number }[]; durationMs: number };
+};
+
+const TICK_MS = 1000 / 30;
+const ROUND_MS = 60_000;
+const atMs = (tick: number): number => Math.round((tick + 1) * TICK_MS);
+
+/** Round time as m:ss (0:04, 1:00). */
+export const formatClock = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/**
+ * Everything the results cards and timeline say, from the local engine
+ * replay of the transcript (the same for practice and verified rounds); only
+ * the score, best haul and bridges come from the receipt when verified.
+ */
+export const resultDetails = (model: ResultsModel, trace: TraceFacts | null): ResultDetails => {
+  const numbers = resultNumbers(model);
+  const summary = model.result.summary;
+  const totalLogs = model.result.session.manifest.logs.length;
+  const collected = summary?.pickups ?? trace?.pickups.length ?? 0;
+  const banked = summary?.score ?? 0;
+  const spent = summary?.spentLogs ?? 0;
+  const carriedAtEnd = trace ? trace.carriedAtEnd : Math.max(0, collected - banked - spent);
+  const when = model.result.endedEarly ? 'when the round ended' : 'when time ran out';
+  const carriedNote =
+    carriedAtEnd > 0 ? `${carriedAtEnd} ${carriedAtEnd === 1 ? 'log was' : 'logs were'} still on your back ${when}` : null;
+  const firstTick = summary?.firstDepositTick ?? trace?.deposits[0]?.tick ?? null;
+  return {
+    score: numbers.score,
+    bestHaul: numbers.bestHaul,
+    trips: summary?.deposits ?? trace?.deposits.length ?? 0,
+    bridgesBuilt: numbers.bridgesBuilt,
+    logsSpent: spent,
+    firstDepositMs: firstTick === null ? null : atMs(firstTick),
+    collected,
+    totalLogs,
+    carriedAtEnd,
+    carriedNote,
+    timeline: {
+      deposits: (trace?.deposits ?? []).map((d) => ({ atMs: atMs(d.tick), count: d.count })),
+      builds: (trace?.builds ?? []).map((b) => ({ atMs: atMs(b.tick) })),
+      durationMs: ROUND_MS,
+    },
+  };
+};

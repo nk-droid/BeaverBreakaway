@@ -44,14 +44,19 @@ export type PreviewOptions = {
   showCosts?: boolean;
   /** Bridges drawn as built planks instead of a dashed, costed site. */
   openBridges?: ReadonlySet<string>;
+  /** Logs drawn faded (the ones a played route picked up). */
+  fadedLogs?: ReadonlySet<string>;
+  /** A played route for the diorama to draw (results). */
+  route?: RouteArt;
   /**
-   * Drawn on top after each paint (flat and diorama), in device pixels;
-   * `scale` is device pixels per world unit.
+   * Drawn on top after each paint, in device pixels; `scale` is device
+   * pixels per world unit and `rich` says whether the diorama was painted.
    */
-  overlay?: (ctx: CanvasRenderingContext2D, scale: number) => void;
+  overlay?: (ctx: CanvasRenderingContext2D, scale: number, rich: boolean) => void;
 };
 
 type Diorama = typeof import('../game/art/snapshot.ts');
+type RouteArt = import('../game/art/snapshot.ts').RouteArt;
 let diorama: Diorama | null = null;
 let loading: Promise<Diorama | null> | null = null;
 
@@ -76,6 +81,8 @@ const paintDiorama = (module: Diorama, target: CanvasRenderingContext2D, manifes
       showStart: options.showStart ?? false,
       showCosts: options.showCosts !== false,
       ...(options.openBridges ? { openBridges: options.openBridges } : {}),
+      ...(options.fadedLogs ? { fadedLogs: options.fadedLogs } : {}),
+      ...(options.route ? { route: options.route } : {}),
     });
     target.clearRect(0, 0, px, px);
     target.drawImage(picture, 0, 0);
@@ -117,15 +124,15 @@ export const drawMapPreview = (
   requests.set(canvas, request);
   const scale = px / (n * manifest.world.tileSizeUnits);
   if (diorama && paintDiorama(diorama, ctx, manifest, px, cssSize, options)) {
-    options.overlay?.(ctx, scale);
+    options.overlay?.(ctx, scale, true);
     return;
   }
   drawFlat(ctx, manifest, px, options, dpr);
   canvas.dataset.art = 'flat';
-  options.overlay?.(ctx, scale);
+  options.overlay?.(ctx, scale, false);
   void loadDiorama().then((module) => {
     if (!module || requests.get(canvas) !== request) return;
-    if (paintDiorama(module, ctx, manifest, px, cssSize, options)) options.overlay?.(ctx, scale);
+    if (paintDiorama(module, ctx, manifest, px, cssSize, options)) options.overlay?.(ctx, scale, true);
   });
 };
 
