@@ -107,7 +107,7 @@ describe('POST /api/live/join', () => {
     const first = replies[0]!.body;
     assert.deepEqual(
       [first.joinClosesAt, first.startAt, first.finishAt, first.resultAt, first.rulesVersion, first.contentHash],
-      [isoOf(start - 3_000), isoOf(start), isoOf(start + 60_000), isoOf(start + 61_000), 'bb-live-1', w.today.manifest.contentHash]
+      [isoOf(start - 3_000), isoOf(start), isoOf(start + 60_000), isoOf(start + 62_000), 'bb-live-1', w.today.manifest.contentHash]
     );
     assert.equal(first.channel, liveChannel(first.matchId));
     assert.match(first.channel, /^[A-Za-z0-9_]+$/);
@@ -352,9 +352,9 @@ describe('POST /api/live/result', () => {
     const slotOf = new Map(joined.map((r, i) => [ids[i]!, r.body.slot]));
     await play(w, apps, matchId, { t2_a: 7, t2_b: 7, t2_c: 3 }, start);
 
-    w.p.clock.set(start + 61_000 - 1);
+    w.p.clock.set(start + 62_000 - 1);
     assert.equal((await result(apps.get('t2_a')!, matchId)).body.code, 'RUN_TOO_EARLY');
-    w.p.clock.set(start + 61_000);
+    w.p.clock.set(start + 62_000);
     stubEngine.calls = 0;
     w.p.realtime.sent.length = 0;
     const replies = await Promise.all(ids.map((id) => result(apps.get(id)!, matchId)));
@@ -395,9 +395,9 @@ describe('POST /api/live/result', () => {
       const matchId = joined[0]!.body.matchId;
       const start = ms(joined[0]!.body.startAt);
       await play(w, apps, matchId, round, start);
-      w.p.clock.set(start + 61_000);
+      w.p.clock.set(start + 62_000);
       assert.equal((await result(apps.get('t2_a')!, matchId)).status, 200);
-      w.p.clock.set(start + 61_000 + 1_000);
+      w.p.clock.set(start + 62_000 + 1_000);
     }
     w.p.as({ postId: w.today.postId, postData: w.today.postData });
     const board = await call<LeaderboardResponse>(createApp(w.p), 'GET', '/api/leaderboard');
@@ -415,7 +415,7 @@ describe('POST /api/live/result', () => {
     const start = ms(joined[0]!.body.startAt);
     await excludePlayer(w.p, TODAY, 't2_x', 'review', 't2_mod');
     await play(w, apps, matchId, { t2_a: 2, t2_x: 9 }, start);
-    w.p.clock.set(start + 61_000);
+    w.p.clock.set(start + 62_000);
     const res = await result(apps.get('t2_x')!, matchId);
     assert.equal(res.body.standings[0]?.score, 9);
     assert.deepEqual([res.body.me?.dailyRank, res.body.me?.improved], [null, false]);
@@ -431,7 +431,7 @@ describe('POST /api/live/result', () => {
     const start = ms(joined.body.startAt);
     assert.equal(start, closesAt - 60_000);
     await play(w, apps, joined.body.matchId, { t2_a: 6 }, start);
-    w.p.clock.set(closesAt + 1_000);
+    w.p.clock.set(closesAt + 2_000);
     const res = await result(apps.get('t2_a')!, joined.body.matchId);
     assert.deepEqual([res.body.dayKey, res.body.me?.score, res.body.me?.dailyRank], [TODAY, 6, 1]);
     assert.equal(await w.p.redis.zScore(Keys.leaderboard(TODAY), 't2_a'), 6);
@@ -443,7 +443,7 @@ describe('POST /api/live/result', () => {
     const joined = await Promise.all([...apps.values()].map((app) => join(app)));
     const start = ms(joined[0]!.body.startAt);
     await play(w, apps, joined[0]!.body.matchId, { t2_a: 3, t2_b: 5 }, start);
-    w.p.clock.set(start + 61_000 + 240_000);
+    w.p.clock.set(start + 62_000 + 240_000);
     assert.deepEqual(await settleFinishedRounds(w.p, stubEngine, w.p.clock.now()), { matches: 1, failed: 0 });
     assert.equal(await w.p.redis.zScore(Keys.leaderboard(TODAY), 't2_b'), 5);
     assert.deepEqual(await settleFinishedRounds(w.p, stubEngine, w.p.clock.now()), { matches: 1, failed: 0 }, 'repeatable');

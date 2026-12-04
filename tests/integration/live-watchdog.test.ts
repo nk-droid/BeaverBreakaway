@@ -62,7 +62,7 @@ describe('watchdog live settlement', () => {
   it('ranks finished rounds nobody asked a result for, and repeated runs change nothing', async () => {
     const w = await world();
     const { matchId, start } = await unclaimedMatch(w);
-    w.p.clock.set(start + 61_000 + 30_000);
+    w.p.clock.set(start + 62_000 + 30_000);
 
     const first = await runWatchdog(w.p, stubEngine);
     assert.deepEqual(first.live, { matches: 1, failed: 0 });

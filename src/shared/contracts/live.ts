@@ -26,12 +26,19 @@ export const LIVE_RULES = {
   inputBatchMs: 200,
   /**
    * Sample k of a match is accepted until roundStart + k*100 ms + this.
-   * After its deadline a missing sample is final: the beaver repeats its
-   * previous direction and does not build.
+   * A sample still missing at sampleFinalAt (deadline + commitMarginMs) is
+   * final: the beaver repeats its previous direction and does not build.
    */
   inputGraceMs: 600,
-  /** Results are computed once the last sample's deadline has passed. */
-  resultDelayMs: 1_000,
+  /**
+   * A sample is final this long after its deadline (D-042): an accepted
+   * write can still be landing just after the deadline, so nothing may treat
+   * a sample as missing until sampleFinalAt. The server drops a write whose
+   * commit would start later than half this margin after the deadline.
+   */
+  commitMarginMs: 1_000,
+  /** Results are computed this long after the finish, once every sample is final (D-042). */
+  resultDelayMs: 2_000,
   /** Logs knocked loose from each carrying beaver in a bump. */
   bumpScatter: 3,
   /** Ticks after a bump during which neither beaver can bump again. */
@@ -267,3 +274,11 @@ export const nextRoundStart = (nowMs: number): number => {
 /** Deadline for sample k of a match starting at startMs. */
 export const sampleDeadline = (startMs: number, sample: number): number =>
   startMs + sample * 100 + LIVE_RULES.inputGraceMs;
+
+/**
+ * When sample k is final everywhere (D-042): its deadline plus the commit
+ * margin. Only after this may a device or the server treat a missing
+ * sample as "no input".
+ */
+export const sampleFinalAt = (startMs: number, sample: number): number =>
+  sampleDeadline(startMs, sample) + LIVE_RULES.commitMarginMs;

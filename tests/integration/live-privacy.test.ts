@@ -120,7 +120,7 @@ describe('delete my data reaches live play', () => {
     assert.deepEqual(snap.body.players.map((p) => p.displayName), [LIVE_TOMBSTONE_NAME, 'name_t2_bob']);
     assert.equal(snap.body.inputs[0]?.directions.length, 10, 'the seat keeps replaying its stored inputs');
 
-    w.p.clock.set(start + 61_000);
+    w.p.clock.set(start + 62_000);
     const result = await call<LiveResultResponse>(bob, 'POST', '/api/live/result', { matchId });
     assert.deepEqual(
       result.body.standings.map((s) => [s.slot, s.displayName, s.score, s.place]),
@@ -143,7 +143,7 @@ describe('delete my data reaches live play', () => {
     w.p.clock.set(start);
     await send(alice, matchId, 0, [0, 1, 2]);
     await send(bob, matchId, 0, [0, 1, 2, 3, 4]);
-    w.p.clock.set(start + 61_000);
+    w.p.clock.set(start + 62_000);
     const before = await call<LiveResultResponse>(alice, 'POST', '/api/live/result', { matchId });
     assert.deepEqual(before.body.standings.map((s) => s.displayName), ['name_t2_bob', ALICE_NAME]);
     assert.equal(await w.p.redis.zScore(Keys.leaderboard(TODAY), ALICE), 3);
@@ -171,7 +171,7 @@ describe('delete my data reaches live play', () => {
   it('skips a score record that a deletion overtakes mid-transaction', async () => {
     const w = await world();
     const { matchId, start } = await twoSeats(w);
-    w.p.clock.set(start + 61_000);
+    w.p.clock.set(start + 62_000);
     const watch = w.p.redis.watch;
     let raced = false;
     w.p.redis.watch = async (...keys) => {
