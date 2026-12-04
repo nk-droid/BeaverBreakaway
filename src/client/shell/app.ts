@@ -77,8 +77,11 @@ type Prepared = { session: GameSession; stage: PlayStage; handle: GameHandle };
 /**
  * How long the first load may wait, after bootstrap, for the game chunk and
  * today's textures before showing Launch anyway (Starting then finishes them).
+ * Kept short so a slow Phaser download never pushes a usable Launch past the
+ * spec's 3 s cold target (D-041); on a normal connection everything is ready
+ * well inside it.
  */
-const GAME_WAIT_MS = 4000;
+const GAME_WAIT_MS = 750;
 
 const RESULT_SCREENS: ReadonlySet<Screen> = new Set(['ResultsLocal', 'Submitting', 'SubmissionRetry', 'ResultsVerified', 'ResultsUnranked']);
 
