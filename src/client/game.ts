@@ -1,5 +1,6 @@
 import './styles/base.css';
 import './styles/shell.css';
+import './styles/depth.css';
 import { ShellApp } from './shell/app.ts';
 
 /**

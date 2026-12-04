@@ -5,6 +5,7 @@ import { modeBadge, soundToggle } from './controls.ts';
 import { controlScheme, controlsOverride, currentEnv, deviceClass, playLayout } from './device.ts';
 import { h, icon, setText } from './dom.ts';
 import type { PlayMode } from './format.ts';
+import { counter, pop } from './motion.ts';
 import type { HudController, HudState, HudToast } from './session.ts';
 import type { SettingsStore } from './settings.ts';
 
@@ -246,14 +247,25 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
 
   const state: HudState = { score: 0, carried: 0, capacity: 12, timeLeftMs: 60_000, returnHome: false };
   let toastTimer = 0;
+  // The banked count ticks up to each deposit; the carried count and the final seconds pop as they change.
+  const showBanked = counter(banked.value);
+  let shownCarried = -1;
+  let shownClock = '';
   const hud: HudController = {
     update: (patch) => {
       Object.assign(state, patch);
-      setText(time.value, formatClock(state.timeLeftMs));
+      const clock = formatClock(state.timeLeftMs);
+      if (clock !== shownClock) {
+        if (shownClock !== '' && state.timeLeftMs <= 10_000 && state.timeLeftMs > 0) pop(time.value, 1.18, 320);
+        shownClock = clock;
+      }
+      setText(time.value, clock);
       time.el.dataset.warn = String(state.timeLeftMs <= 10_000);
       // The clock face empties with the minute (a timer ring around the icon).
       time.el.style.setProperty('--left', Math.max(0, Math.min(1, state.timeLeftMs / 60_000)).toFixed(3));
-      setText(banked.value, String(state.score));
+      showBanked(state.score);
+      if (shownCarried >= 0 && state.carried > shownCarried) pop(carried.value);
+      shownCarried = state.carried;
       setText(carried.value, `${state.carried}/${state.capacity}`);
       carried.el.dataset.full = String(state.carried >= state.capacity);
       if (pips.childElementCount !== state.capacity) pips.replaceChildren(...Array.from({ length: state.capacity }, () => h('i')));

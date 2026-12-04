@@ -23,6 +23,7 @@ import { liveLobbyView, type LobbyModel } from '../shell/views/live-lobby.ts';
 import { liveResultsView } from '../shell/views/live-results.ts';
 import { loadingView } from '../shell/views/loading.ts';
 import type { View } from '../shell/views/view.ts';
+import { dropIn } from '../shell/motion.ts';
 import { slotMark } from './colours.ts';
 import { LiveNet, type NetStatus, type RealtimeConnector } from './net.ts';
 import type { LiveLocalResult, LiveRuntime, StandingRow } from './runtime.ts';
@@ -429,7 +430,9 @@ export class LiveFlow {
         stage.field.focus({ preventScroll: true });
         return;
       }
-      setText(number, String(Math.ceil(left / 1000)));
+      const shown = String(Math.ceil(left / 1000));
+      if (number.textContent !== shown) dropIn(number);
+      setText(number, shown);
       match.timers.push(window.setTimeout(tick, Math.min(100, left)));
     };
     if (match.startAtMs > this.deps.clock.now()) stage.overlay.replaceChildren(box);

@@ -110,12 +110,16 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
     leave.toggleAttribute('disabled', closed || model.phase === 'joining');
   };
 
+  // Beavers already seated are redrawn as they are; a newcomer pops onto its stump.
+  let seated: Set<number> | null = null;
   const update = (next: LobbyModel): void => {
     model = next;
+    const before = seated;
+    seated = new Set(model.players.map((p) => p.slot));
     const seats: HTMLElement[] = model.players.map((p) =>
       h(
         'li',
-        { class: 'lobby-beaver', data: { me: String(p.isMe) } },
+        { class: 'lobby-beaver', data: { me: String(p.isMe), new: String(before !== null && !before.has(p.slot)) } },
         h('span', { class: 'lobby-stump' }, slotMark(p.slot)),
         h('span', { class: 'lobby-name', text: p.displayName }),
         p.isMe ? h('span', { class: 'lobby-you', text: 'you' }) : null

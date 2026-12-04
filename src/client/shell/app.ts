@@ -42,6 +42,7 @@ import { takeRoute, type LaunchRoute } from './storage.ts';
 import { createTopBar, type TopBar } from './topbar.ts';
 import { helpView } from './views/help.ts';
 import { launchView } from './views/launch.ts';
+import { dropIn } from './motion.ts';
 import { mountLeaderboard } from './views/leaderboard.ts';
 import { mountResults } from './views/results.ts';
 import { findBootScene, loadingView, type LoadingView } from './views/loading.ts';
@@ -625,6 +626,7 @@ export class ShellApp {
       if (number.textContent !== shown) {
         number.textContent = shown;
         number.dataset.tick = shown;
+        dropIn(number);
       }
       this.later(tick, Math.min(100, left));
     };

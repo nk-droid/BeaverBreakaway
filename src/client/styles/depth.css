@@ -1,0 +1,323 @@
+/*
+ * Depth and motion for the DOM, layered over base, shell and splash styles
+ * (the feed card and the expanded shell both load it last). Panels sit up
+ * off the valley on a soft two-part shadow; buttons are planks with a lit
+ * top edge and a thick bottom edge that press down (and lift a little under
+ * a mouse); the HUD's chips are set into the wooden bar; the playfield gets
+ * low sun from the top left and a gentle vignette; screens, toasts and
+ * counters ease in rather than snapping. Shadows and bevels stay under
+ * reduced motion; the base styles already collapse every animation and
+ * transition to 1 ms there.
+ */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --ease-pop: cubic-bezier(0.34, 1.5, 0.64, 1);
+  --bevel: inset 0 1px 0 rgb(255 255 255 / 70%), inset 0 -2px 0 rgb(58 35 19 / 8%);
+  --drop: 0 10px 16px -10px rgb(58 35 19 / 55%);
+  --drop-low: 0 3px 5px -3px rgb(58 35 19 / 45%);
+  --elevation:
+    0 2px 0 rgb(58 35 19 / 32%),
+    0 1px 0 rgb(255 255 255 / 85%) inset,
+    0 -3px 0 rgb(58 35 19 / 6%) inset,
+    0 22px 36px -18px rgb(43 26 14 / 55%),
+    0 6px 14px -6px rgb(43 26 14 / 22%);
+}
+
+/* ------------------------------------------------------------ panels and cards */
+
+.panel,
+.launch-info,
+.page-error,
+.page-results,
+.page-board,
+.help-step,
+.card {
+  box-shadow: var(--elevation);
+}
+
+/* The map previews stand up off the page like a small board. */
+.map-preview {
+  box-shadow:
+    0 3px 0 rgb(58 35 19 / 40%),
+    0 16px 26px -12px rgb(43 26 14 / 55%);
+}
+
+/* ------------------------------------------------------------ buttons: planks that press down */
+
+.btn {
+  box-shadow: 0 4px 0 var(--wood-700), var(--drop), var(--bevel);
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    background-color 140ms ease;
+}
+
+.btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--wood-700), var(--drop-low), var(--bevel);
+  transition-duration: 60ms;
+}
+
+.btn-primary {
+  box-shadow: 0 5px 0 var(--wood-900), var(--drop), inset 0 2px 0 rgb(255 255 255 / 60%), inset 0 -3px 0 rgb(176 104 30 / 35%);
+}
+
+.btn-primary:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 var(--wood-900), var(--drop-low), inset 0 2px 0 rgb(255 255 255 / 60%), inset 0 -2px 0 rgb(176 104 30 / 30%);
+}
+
+.btn-chip {
+  box-shadow: 0 3px 0 var(--wood-900), var(--drop-low), var(--bevel);
+}
+
+.btn-chip:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--wood-900), var(--bevel);
+}
+
+.btn-quiet,
+.btn-quiet:active {
+  box-shadow: none;
+}
+
+.btn[disabled],
+.btn[disabled]:active {
+  transform: none;
+}
+
+/* Under a mouse, a plank lifts a little as it is hovered. */
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(.btn-quiet):not([disabled]):hover {
+    transform: translateY(-1px);
+  }
+
+  .btn:not(.btn-quiet):not([disabled]):hover:active {
+    transform: translateY(3px);
+  }
+
+  .btn-primary:not([disabled]):hover:active {
+    transform: translateY(4px);
+  }
+}
+
+.build-btn {
+  box-shadow: 0 6px 0 var(--wood-900), 0 14px 18px -12px rgb(43 26 14 / 60%), inset 0 2px 0 rgb(255 255 255 / 55%), inset 0 -3px 0 rgb(176 104 30 / 30%);
+  transition:
+    transform 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    background-color 200ms ease;
+}
+
+.build-btn[data-state='none'],
+.build-btn[data-state='short'],
+.build-btn[data-state='building'] {
+  box-shadow: 0 6px 0 var(--wood-900), 0 14px 18px -12px rgb(43 26 14 / 60%), inset 0 2px 0 rgb(255 255 255 / 70%);
+}
+
+.build-btn[data-pressed='true'],
+.build-btn:active {
+  transform: translateY(5px);
+  box-shadow: 0 1px 0 var(--wood-900), 0 3px 5px -3px rgb(43 26 14 / 50%), inset 0 2px 0 rgb(255 255 255 / 45%);
+  transition-duration: 60ms;
+}
+
+/* ------------------------------------------------------------ the play screen */
+
+.play-hud {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    inset 0 1px 0 rgb(255 226 180 / 35%),
+    0 6px 12px -6px rgb(43 26 14 / 60%);
+}
+
+/* The chips are set into the wooden bar. */
+.hud-stat {
+  box-shadow:
+    inset 0 2px 4px rgb(20 10 2 / 38%),
+    0 1px 0 rgb(255 226 180 / 22%);
+}
+
+.hud-value {
+  display: inline-block;
+  transform-origin: 50% 60%;
+}
+
+.hud-value.is-bumped {
+  animation: bb-bump 380ms var(--ease-pop);
+}
+
+@keyframes bb-bump {
+  0% {
+    transform: scale(1);
+  }
+
+  35% {
+    transform: scale(1.22);
+    color: #fff3c8;
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+.hud-pips i {
+  transform: scaleY(0.67);
+  transition:
+    background-color 180ms ease,
+    transform 300ms var(--ease-pop);
+}
+
+.hud-pips i.is-on {
+  transform: scaleY(1);
+  box-shadow: 0 0 4px rgb(246 185 79 / 55%);
+}
+
+.play-field {
+  box-shadow:
+    0 4px 0 rgb(43 26 14 / 45%),
+    0 22px 34px -16px rgb(43 26 14 / 55%),
+    0 8px 14px -8px rgb(43 26 14 / 30%);
+}
+
+.play-field:focus-visible {
+  box-shadow:
+    0 4px 0 rgb(43 26 14 / 45%),
+    0 22px 34px -16px rgb(43 26 14 / 55%),
+    0 8px 14px -8px rgb(43 26 14 / 30%);
+}
+
+/* Low sun from the top left and a soft vignette over the river (static: painted once, composited). */
+.play-game::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(110% 80% at 8% -6%, rgb(255 224 160 / 30%), rgb(255 224 160 / 0%) 60%),
+    radial-gradient(140% 105% at 50% 42%, rgb(32 22 10 / 0%) 58%, rgb(32 22 10 / 34%) 100%);
+  box-shadow:
+    inset 0 3px 10px rgb(20 12 4 / 40%),
+    inset 0 0 0 1px rgb(255 246 227 / 10%);
+}
+
+.play-game .minimap {
+  z-index: 2;
+}
+
+.play-toast {
+  box-shadow: 0 8px 14px -8px rgb(20 10 2 / 60%);
+  transform: translate(-50%, 8px) scale(0.92);
+  transition:
+    opacity 180ms ease,
+    transform 340ms var(--ease-pop);
+}
+
+.play-toast[data-show='true'] {
+  transform: translate(-50%, 0) scale(1);
+}
+
+.hud-home {
+  box-shadow: 0 4px 0 var(--wood-900), 0 12px 16px -10px rgb(20 10 2 / 60%);
+  animation: bb-rise-pop 380ms var(--ease-pop) both;
+}
+
+@keyframes bb-rise-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.85);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.countdown,
+.pause-card {
+  box-shadow:
+    inset 0 1px 0 rgb(255 246 227 / 25%),
+    0 18px 30px -14px rgb(10 5 0 / 70%);
+}
+
+.countdown-number {
+  display: inline-block;
+}
+
+/* ------------------------------------------------------------ screens ease in */
+
+.stage > * {
+  animation: bb-enter 280ms var(--ease-out) both;
+}
+
+@keyframes bb-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Results and lobby pieces arrive one after another. */
+.result-cards > * {
+  animation: bb-rise 340ms var(--ease-out) both;
+}
+
+.result-cards > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.result-cards > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.result-cards > :nth-child(4) {
+  animation-delay: 180ms;
+}
+
+@keyframes bb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lobby-stump {
+  box-shadow: 0 3px 0 var(--wood-900), 0 8px 10px -6px rgb(43 26 14 / 55%), inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+
+.lobby-beaver[data-new='true'] {
+  animation: bb-seat 420ms var(--ease-pop) both;
+}
+
+@keyframes bb-seat {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.7);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------ the feed card */
+
+.card:not([data-loading]) .preview-wrap > * {
+  animation: bb-enter 320ms var(--ease-out) both;
+}
