@@ -1,0 +1,266 @@
+/**
+ * Live daily races in the real page (D-037), run by `npm run test:browser`.
+ * The preview harness runs the real app with its /api/live routes on a free
+ * port (stopped by PID); realtime reaches the pages through the harness hub
+ * and an injected shim, so `connectRealtime` runs unchanged. Each test moves
+ * the server clock to just before a round (`/__ctl?liveNext=`) before opening
+ * pages, which then sync their clocks on load.
+ *
+ *  - Leaving the lobby before joining closes takes you off the roster.
+ *  - Two players (ann and bob, on the deterministic `livepilot=chase`) join
+ *    the same round, see each other move, bump so logs scatter, and get the
+ *    same server result, which equals both devices' rollback predictions.
+ *  - With realtime refused the match runs on polling (ann on `livepilot=patrol`); the keyboard steers;
+ *    a dropped connection shows "Reconnecting…"; reopening mid-match resumes.
+ */
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const skip = existsSync(CHROME) ? false : `system Chrome not found at ${CHROME}`;
+
+let harness: ChildProcess | null = null;
+let base = '';
+let browser: Browser | null = null;
+
+const startHarness = async (): Promise<void> => {
+  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', 'scripts/preview-challenge.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, PORT: '0' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  harness = child;
+  base = await new Promise<string>((resolve, reject) => {
+    let out = '';
+    const timer = setTimeout(() => reject(new Error(`harness did not start:\n${out}`)), 20_000);
+    child.stdout?.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+      const match = /http:\/\/localhost:(\d+)\/splash\.html/.exec(out);
+      if (match) {
+        clearTimeout(timer);
+        resolve(`http://localhost:${match[1]}`);
+      }
+    });
+    child.stderr?.on('data', (chunk: Buffer) => {
+      out += chunk.toString();
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error(`harness exited (${code}):\n${out}`));
+    });
+  });
+};
+
+const stopHarness = async (): Promise<void> => {
+  const child = harness;
+  harness = null;
+  if (!child?.pid || child.exitCode !== null) return;
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  process.kill(child.pid, 'SIGTERM');
+  await exited;
+};
+
+const control = async (query: string): Promise<Record<string, unknown>> => (await fetch(`${base}/__ctl?${query}`)).json() as Promise<Record<string, unknown>>;
+
+type Player = { context: BrowserContext; page: Page; errors: string[] };
+
+const open = async (user: string, query: string, size = { width: 390, height: 844 }, context?: BrowserContext): Promise<Player> => {
+  if (!browser) throw new Error('no browser');
+  const ctx = context ?? (await browser.newContext({ viewport: size, deviceScaleFactor: 1 }));
+  if (!context) {
+    await ctx.addCookies([{ name: 'u', value: user, url: base }]);
+    await ctx.addInitScript(() => {
+      try {
+        if (!localStorage.getItem('bb:settings')) localStorage.setItem('bb:settings', JSON.stringify({ sound: false, reducedMotion: true, helpSeen: true }));
+      } catch {
+        // Defaults apply.
+      }
+    });
+  }
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  // A page that resumes a match polls at once, so the network never goes idle there.
+  await page.goto(`${base}/game.html?touch=0&${query}`, { waitUntil: context ? 'domcontentloaded' : 'networkidle' });
+  return { context: ctx, page, errors };
+};
+
+const screen = (page: Page): Promise<string> => page.evaluate(() => document.getElementById('app')?.dataset.screen ?? '');
+const waitScreen = (page: Page, name: string, timeout = 20_000): Promise<unknown> =>
+  page.waitForFunction((want) => document.getElementById('app')?.dataset.screen === want, name, { timeout });
+
+type Beaver = { slot: number; x: number; y: number; carried: number; score: number; bumps: number; logsLost: number };
+type LiveDebug = { tick: number; mySlot: number; players: number; beavers: Beaver[]; net: { status: string; realtime: boolean; polls: number; messages: number } | null; hash: string; rollbacks: number };
+const live = (page: Page): Promise<LiveDebug> => page.evaluate(() => (globalThis as unknown as { __bbLive: { debugState(): LiveDebug } }).__bbLive.debugState());
+
+const otherOf = (d: LiveDebug): Beaver => d.beavers.find((b) => b.slot !== d.mySlot)!;
+
+/** How far (world units, along x) the other beaver ranges over `ms`, as this page sees it. */
+const otherSpread = async (page: Page, ms: number): Promise<number> => {
+  const xs: number[] = [];
+  for (let t = 0; t < ms; t += 150) {
+    xs.push(otherOf(await live(page)).x);
+    await page.waitForTimeout(150);
+  }
+  return Math.max(...xs) - Math.min(...xs);
+};
+
+describe('live daily races in the browser', { skip, concurrency: false }, () => {
+  before(async () => {
+    await startHarness();
+    browser = await chromium.launch({ executablePath: CHROME, headless: true });
+  });
+
+  after(async () => {
+    await browser?.close();
+    await stopHarness();
+  });
+
+  it('shows the lobby as the ranked daily and leaving takes you off the roster', async () => {
+    await control('liveNext=25000');
+    const ann = await open('lobbyann', '');
+    const bob = await open('lobbybob', '');
+    try {
+      assert.match((await ann.page.textContent('.launch-play')) ?? '', /Join the live race/);
+      await ann.page.click('.launch-play');
+      await bob.page.click('.launch-play');
+      await waitScreen(ann.page, 'Lobby');
+      await ann.page.waitForFunction(() => document.querySelectorAll('.lobby-beaver').length === 2, null, { timeout: 10_000 });
+      assert.match((await ann.page.textContent('.lobby-card')) ?? '', /ranked daily/);
+      assert.match((await ann.page.textContent('.lobby-countdown')) ?? '', /^0:\d\d$/);
+      assert.equal(await ann.page.textContent('.lobby-beaver[data-me="true"] .lobby-name'), 'lobbyann');
+      await bob.page.click('.lobby-leave');
+      await waitScreen(bob.page, 'Launch');
+      await ann.page.waitForFunction(() => document.querySelectorAll('.lobby-beaver').length === 1, null, { timeout: 10_000 });
+      await ann.page.click('.lobby-leave');
+      await waitScreen(ann.page, 'Launch');
+      assert.deepEqual([...ann.errors, ...bob.errors], []);
+    } finally {
+      await ann.context.close();
+      await bob.context.close();
+    }
+  });
+
+  it('races two players in one round: they see each other, a bump scatters logs, and both get the same server result', async () => {
+    await control('liveNext=16000');
+    const ann = await open('ann', 'livepilot=chase', { width: 1280, height: 800 });
+    const bob = await open('bob', 'livepilot=chase', { width: 390, height: 844 });
+    try {
+      for (const p of [ann, bob]) {
+        await waitScreen(p.page, 'Launch');
+        await p.page.click('.launch-play');
+        await waitScreen(p.page, 'Lobby');
+      }
+      // A slow start can miss this round's join and land in the next one, a minute later.
+      await waitScreen(ann.page, 'LivePlaying', 90_000);
+      await waitScreen(bob.page, 'LivePlaying', 90_000);
+      // Under way: each sees the other move.
+      await ann.page.waitForFunction(() => ((globalThis as unknown as { __bbLive?: { debugState(): { tick: number } } }).__bbLive?.debugState().tick ?? 0) > 60, null, { timeout: 20_000 });
+      const a1 = await live(ann.page);
+      const b1 = await live(bob.page);
+      assert.equal(a1.players, 2);
+      assert.notEqual(a1.mySlot, b1.mySlot);
+      await ann.page.waitForTimeout(1_000);
+      const a2 = await live(ann.page);
+      const b2 = await live(bob.page);
+      assert.ok(Math.abs(otherOf(a2).x - otherOf(a1).x) + Math.abs(otherOf(a2).y - otherOf(a1).y) > 200, 'ann sees bob move');
+      assert.ok(Math.abs(otherOf(b2).x - otherOf(b1).x) + Math.abs(otherOf(b2).y - otherOf(b1).y) > 200, 'bob sees ann move');
+      assert.equal(a2.net?.realtime, true, 'realtime connected');
+      assert.ok((a2.net?.messages ?? 0) > 0, 'inputs arrive over realtime');
+      // The chase pilots meet at a rally point carrying logs: a bump scatters them, drawn on both screens.
+      for (const p of [ann, bob]) {
+        await p.page.waitForFunction(
+          () => {
+            const g = globalThis as unknown as { __bbLiveView?: { drawnBumps: number; drawnScatter: number } };
+            return (g.__bbLiveView?.drawnBumps ?? 0) >= 1 && (g.__bbLiveView?.drawnScatter ?? 0) >= 1;
+          },
+          null,
+          { timeout: 30_000 }
+        );
+      }
+      const bumped = await live(ann.page);
+      assert.ok(bumped.beavers.some((b) => b.logsLost > 0), 'logs were knocked loose');
+      assert.equal(await ann.page.locator('.live-chip').count(), 2, 'live standings in the HUD');
+      // Results: the server's replay, identical for both, and equal to each device's own rollback.
+      for (const p of [ann, bob]) {
+        await waitScreen(p.page, 'LiveResults', 75_000);
+        await p.page.waitForSelector('.page-live-results[data-state="confirmed"]', { timeout: 20_000 });
+      }
+      type Result = { server: { finalStateHash: string; standings: { slot: number; score: number; place: number; bumps: number; logsLost: number }[] }; local: { finalStateHash: string } };
+      const ra = await ann.page.evaluate(() => (globalThis as unknown as { __bbLiveResult: Result }).__bbLiveResult);
+      const rb = await bob.page.evaluate(() => (globalThis as unknown as { __bbLiveResult: Result }).__bbLiveResult);
+      assert.equal(ra.server.finalStateHash, rb.server.finalStateHash, 'one server result');
+      assert.deepEqual(ra.server.standings, rb.server.standings);
+      assert.equal(ra.local.finalStateHash, ra.server.finalStateHash, "ann's prediction converged on the server's replay");
+      assert.equal(rb.local.finalStateHash, rb.server.finalStateHash, "bob's prediction converged on the server's replay");
+      assert.ok(ra.server.standings.some((s) => s.bumps > 0 && s.logsLost > 0));
+      assert.equal(await ann.page.locator('.live-table tbody tr').count(), 2);
+      assert.match((await ann.page.textContent('.live-standing')) ?? '', /Your best today/);
+      assert.match((await ann.page.textContent('.live-next')) ?? '', /Next round you can join starts in \d:\d\d/);
+      assert.match((await ann.page.textContent('.live-again')) ?? '', /Join next round/);
+      assert.deepEqual([...ann.errors, ...bob.errors], []);
+    } finally {
+      await ann.context.close();
+      await bob.context.close();
+    }
+  });
+
+  it('plays on polling without realtime, steers by keyboard, shows reconnecting and resumes after reopening', async () => {
+    await control('liveNext=16000&realtime=0');
+    const ann = await open('pollann', 'livepilot=patrol', { width: 390, height: 844 });
+    const bob = await open('pollbob', '', { width: 1280, height: 800 });
+    try {
+      for (const p of [ann, bob]) {
+        await waitScreen(p.page, 'Launch');
+        await p.page.click('.launch-play');
+      }
+      await waitScreen(bob.page, 'LivePlaying', 90_000);
+      await waitScreen(ann.page, 'LivePlaying', 90_000);
+      await bob.page.waitForFunction(() => ((globalThis as unknown as { __bbLive?: { debugState(): { tick: number } } }).__bbLive?.debugState().tick ?? 0) > 45, null, { timeout: 20_000 });
+      const b0 = await live(bob.page);
+      assert.equal(b0.net?.realtime, false);
+      assert.equal(b0.net?.status, 'polling');
+      // Bob holds a key; ann (east pilot) moves on her own. Each sees the other through polling.
+      await bob.page.keyboard.down('ArrowDown');
+      await bob.page.waitForTimeout(1_500);
+      await bob.page.keyboard.up('ArrowDown');
+      await bob.page.waitForTimeout(1_200);
+      const a1 = await live(ann.page);
+      const b1 = await live(bob.page);
+      assert.ok(b1.beavers[b1.mySlot]!.y > b0.beavers[b0.mySlot]!.y + 1_000, 'the keyboard steered bob south');
+      assert.ok(Math.abs(otherOf(a1).y - b1.beavers[b1.mySlot]!.y) < 400, 'ann sees bob where bob is');
+      assert.ok((await otherSpread(bob.page, 2_000)) > 1_500, 'bob sees ann patrol east and west');
+
+      // A dropped connection: every request fails for a moment.
+      await control('fail=1');
+      await bob.page.waitForSelector('.live-banner:not([hidden])', { timeout: 8_000 });
+      await control('fail=0');
+      await bob.page.waitForSelector('.live-banner[hidden]', { state: 'attached', timeout: 8_000 });
+
+      // Reopen mid-match: same device storage, straight back into the running race.
+      const before = await live(bob.page);
+      await bob.page.close();
+      const again = await open('pollbob', '', { width: 1280, height: 800 }, bob.context);
+      await waitScreen(again.page, 'LivePlaying', 20_000);
+      await again.page.waitForTimeout(800);
+      const resumed = await live(again.page);
+      assert.equal(resumed.mySlot, before.mySlot);
+      assert.ok(resumed.tick > before.tick, `resumed at tick ${resumed.tick}, past ${before.tick}`);
+      assert.ok(resumed.beavers[resumed.mySlot]!.y > b0.beavers[b0.mySlot]!.y + 1_000, 'the samples sent before reopening still count');
+      assert.equal(await screen(ann.page), 'LivePlaying');
+      assert.deepEqual([...ann.errors, ...again.errors].filter((e) => !/503|unavailable/i.test(e)), []);
+    } finally {
+      await control('realtime=1&fail=0');
+      await ann.context.close();
+      await bob.context.close();
+    }
+  });
+});

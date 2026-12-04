@@ -199,7 +199,8 @@ describe('loading screens in the browser', { skip, concurrency: false }, () => {
     });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     try {
-      await page.goto(`${base}/game.html?touch=0`, { waitUntil: 'commit' });
+      // The solo ranked start (the harness switch): today's ranked play is otherwise a live race (D-037).
+      await page.goto(`${base}/game.html?touch=0&ranked=solo`, { waitUntil: 'commit' });
       await screen(page, 'Loading');
       await page.waitForFunction(() => (globalThis as unknown as { __boot: { beaverStart: number | null } }).__boot.beaverStart !== null);
       const during = await page.evaluate(() => {
