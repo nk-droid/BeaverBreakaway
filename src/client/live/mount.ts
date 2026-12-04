@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import { debugParam } from '../game/runtime.ts';
 import { RiverScene } from '../game/scene.ts';
 import { LiveBeaversView } from './beavers.ts';
-import type { LiveRuntime } from './runtime.ts';
+import type { LiveNet } from './net.ts';
+import { createPilot } from './pilot.ts';
+import { LiveRuntime, type LiveHooks, type LiveSession } from './runtime.ts';
 
 /**
  * Mounts a live match's Phaser canvas (loaded lazily with the game chunk).
@@ -13,9 +15,26 @@ import type { LiveRuntime } from './runtime.ts';
 
 const pixelRatio = (): number => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
 
-export type LiveMount = { resize(): void; destroy(): void; view: LiveBeaversView };
+export type LiveMount = { runtime: LiveRuntime; resize(): void; destroy(): void; view: LiveBeaversView };
 
-export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, reducedMotion: () => boolean): LiveMount => {
+/** Builds the match runtime (lazily, with the engine) and its canvas. */
+export const mountLiveMatch = (
+  container: HTMLElement,
+  session: LiveSession,
+  hooks: LiveHooks,
+  net: LiveNet,
+  options: { reducedMotion: () => boolean; pilot: string | null }
+): LiveMount => {
+  const runtime = new LiveRuntime(session, hooks, net, { pilot: options.pilot ? createPilot(options.pilot, session.manifest) : null });
+  try {
+    return { runtime, ...mountLiveGame(container, runtime, options.reducedMotion) };
+  } catch (error) {
+    runtime.destroy();
+    throw error;
+  }
+};
+
+export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, reducedMotion: () => boolean): Omit<LiveMount, 'runtime'> => {
   const view = new LiveBeaversView({
     state: () => runtime.sim.game.state,
     mySlot: runtime.mySlot,

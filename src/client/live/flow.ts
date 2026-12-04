@@ -1,0 +1,501 @@
+import { connectRealtime, disconnectRealtime } from '@devvit/web/client';
+import type { DailyManifest } from '../../shared/contracts/manifest.ts';
+import {
+  nextRoundStart,
+  type LiveJoinResponse,
+  type LiveMatchSnapshot,
+  type LivePlayer,
+  type LiveRealtimeMessage,
+  type LiveResultResponse,
+} from '../../shared/contracts/live.ts';
+import { parseIso } from '../../shared/contracts/time.ts';
+import { InputController } from '../input/controller.ts';
+import { isApiRequestError, type ApiClient } from '../shell/api.ts';
+import type { ServerClock } from '../shell/clock.ts';
+import { harnessParam } from '../shell/debug.ts';
+import { h, icon, setText } from '../shell/dom.ts';
+import { createPlayStage, type PlayStage } from '../shell/play-layout.ts';
+import type { GameModule } from '../shell/session.ts';
+import type { SettingsStore } from '../shell/settings.ts';
+import { liveLobbyView, type LobbyModel } from '../shell/views/live-lobby.ts';
+import { liveResultsView } from '../shell/views/live-results.ts';
+import type { View } from '../shell/views/view.ts';
+import { slotColour } from './colours.ts';
+import { LiveNet, type NetStatus, type RealtimeConnector } from './net.ts';
+import type { LiveLocalResult, LiveRuntime, StandingRow } from './runtime.ts';
+import type { LiveMount } from './mount.ts';
+
+/**
+ * The live daily's screens (D-037): Lobby -> LivePlaying -> LiveResults.
+ * One match at a time lives here across those screens (its net connection,
+ * runtime, stage and canvas); leaving them for any other screen tears it
+ * down. Today's ranked play joins a live round; if this server has no live
+ * routes the shell falls back to the solo ranked run.
+ */
+
+export const LIVE_SCREENS = ['Lobby', 'LivePlaying', 'LiveResults'] as const;
+export type LiveScreen = (typeof LIVE_SCREENS)[number];
+
+type Go = (screen: LiveScreen | 'Launch' | 'Leaderboard', payload?: unknown) => boolean;
+
+export type LiveFlowDeps = {
+  main: HTMLElement;
+  api: ApiClient;
+  clock: ServerClock;
+  settings: SettingsStore;
+  manifest(): DailyManifest | null;
+  loadGame(): Promise<GameModule>;
+  /** tryGo on the shell's machine. */
+  go: Go;
+  screen(): string;
+  /** No live routes on this server: play the solo ranked run instead. */
+  soloRanked(): void;
+  signIn(): void;
+  /** A join failure worth a full error screen (offline, rate limited). */
+  fail(error: unknown): void;
+};
+
+type Match = {
+  join: LiveJoinResponse;
+  net: LiveNet;
+  players: LivePlayer[];
+  myName: string;
+  startAtMs: number;
+  joinClosesAtMs: number;
+  finishAtMs: number;
+  resultAtMs: number;
+  status: NetStatus;
+  runtime: LiveRuntime | null;
+  stage: PlayStage | null;
+  mount: LiveMount | null;
+  input: InputController | null;
+  local: LiveLocalResult | null;
+  result: LiveResultResponse | null;
+  resultTried: boolean;
+  timers: number[];
+  starting: boolean;
+};
+
+const STORE_KEY = 'bb:live';
+
+const remember = (match: { matchId: string; finishAtMs: number } | null): void => {
+  try {
+    if (match) localStorage.setItem(STORE_KEY, JSON.stringify(match));
+    else localStorage.removeItem(STORE_KEY);
+  } catch {
+    // Storage unavailable: reopening mid-match just joins the next round instead.
+  }
+};
+
+const remembered = (): { matchId: string; finishAtMs: number } | null => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { matchId?: unknown; finishAtMs?: unknown } | null;
+    if (raw && typeof raw.matchId === 'string' && typeof raw.finishAtMs === 'number') return { matchId: raw.matchId, finishAtMs: raw.finishAtMs };
+  } catch {
+    // Ignore.
+  }
+  return null;
+};
+
+const isMessage = (value: unknown): value is LiveRealtimeMessage => {
+  if (typeof value !== 'object' || value === null) return false;
+  const m = value as Record<string, unknown>;
+  if (m.t === 'inputs') return Number.isInteger(m.slot) && Number.isInteger(m.from) && Array.isArray(m.d) && Array.isArray(m.b);
+  if (m.t === 'roster') return m.players === undefined || Array.isArray(m.players);
+  return m.t === 'result' && typeof m.matchId === 'string';
+};
+
+/** Devvit realtime, with messages checked before they reach the netcode. */
+export const devvitRealtime: RealtimeConnector = ({ channel, onMessage, onConnect, onDisconnect }) => {
+  connectRealtime({
+    channel,
+    onMessage: (data) => {
+      if (isMessage(data)) onMessage(data);
+    },
+    onConnect: () => onConnect(),
+    onDisconnect: () => onDisconnect(),
+  });
+  return { disconnect: () => disconnectRealtime(channel) };
+};
+
+export class LiveFlow {
+  private readonly deps: LiveFlowDeps;
+  private match: Match | null = null;
+  private lobby: (View & { update(model: LobbyModel): void }) | null = null;
+  private results: ReturnType<typeof liveResultsView> | null = null;
+  private token = 0;
+  /** Set when the server has no live routes: today's ranked play stays solo. */
+  unavailable = false;
+
+  constructor(deps: LiveFlowDeps) {
+    this.deps = deps;
+  }
+
+  /** A match from this device that is still running (the page was reopened mid-match). */
+  resumable(): boolean {
+    const saved = remembered();
+    return saved !== null && saved.finishAtMs > this.deps.clock.now();
+  }
+
+  /** The machine left the live screens: drop the match entirely. */
+  leftLiveScreens(): void {
+    this.teardown();
+  }
+
+  // ---------------------------------------------------------------- join
+
+  /** Launch's primary button, "Join next round" on results, or a resume: shows the lobby and joins. */
+  join(): void {
+    this.teardown();
+    if (!this.deps.go('Lobby', {})) return;
+    const token = ++this.token;
+    void this.doJoin(token);
+  }
+
+  private async doJoin(token: number): Promise<void> {
+    let join: LiveJoinResponse;
+    const sentAt = performance.now();
+    try {
+      join = await this.deps.api.liveJoin({ attempts: 2 });
+    } catch (error) {
+      if (token !== this.token) return;
+      if (isApiRequestError(error) && error.status === 404 && error.code === 'NOT_FOUND') {
+        this.unavailable = true;
+        this.deps.soloRanked();
+        return;
+      }
+      if (isApiRequestError(error) && error.code === 'AUTH_REQUIRED') {
+        this.deps.go('Launch');
+        this.deps.signIn();
+        return;
+      }
+      this.deps.fail(error);
+      return;
+    }
+    if (token !== this.token) return;
+    this.deps.clock.sync(join.serverNow, sentAt, performance.now());
+    const me = join.players.find((p) => p.isMe);
+    const match: Match = {
+      join,
+      players: join.players,
+      myName: me?.displayName ?? '',
+      startAtMs: parseIso(join.startAt) ?? 0,
+      joinClosesAtMs: parseIso(join.joinClosesAt) ?? 0,
+      finishAtMs: parseIso(join.finishAt) ?? 0,
+      resultAtMs: parseIso(join.resultAt) ?? 0,
+      status: 'connecting',
+      net: null as unknown as LiveNet,
+      runtime: null,
+      stage: null,
+      mount: null,
+      input: null,
+      local: null,
+      result: null,
+      resultTried: false,
+      timers: [],
+      starting: false,
+    };
+    const realtime = harnessParam('realtime') === '0' ? null : devvitRealtime;
+    match.net = new LiveNet({
+      api: { liveInputs: (batch) => this.deps.api.liveInputs(batch, { attempts: 1 }), liveMatch: (id, since) => this.deps.api.liveMatch(id, since, { attempts: 1 }) },
+      clock: this.deps.clock,
+      join,
+      connect: realtime,
+      events: {
+        roster: (players) => this.onRoster(match, players),
+        snapshot: (snapshot) => this.onSnapshot(match, snapshot),
+        status: (status) => this.onStatus(match, status),
+        result: () => void this.fetchResult(match, true),
+      },
+    });
+    this.match = match;
+    remember({ matchId: join.matchId, finishAtMs: match.finishAtMs });
+    match.net.start();
+    this.renderLobby();
+    const now = this.deps.clock.now();
+    // Load the game chunk while waiting; then go in once joining closes (or at once when resuming).
+    const manifest = this.deps.manifest();
+    if (manifest) void this.deps.loadGame().then((module) => module.prepare?.(manifest)).catch(() => undefined);
+    const enterAt = Math.max(0, match.joinClosesAtMs + 150 - now);
+    match.timers.push(window.setTimeout(() => void this.enterPlay(match), enterAt));
+  }
+
+  private onRoster(match: Match, players: { slot: number; displayName: string }[] | undefined): void {
+    if (!players) {
+      void match.net.poll();
+      return;
+    }
+    if (match.starting) return;
+    match.players = players.map((p) => ({ ...p, isMe: p.displayName === match.myName }));
+    this.renderLobby();
+  }
+
+  private onSnapshot(match: Match, snapshot: LiveMatchSnapshot): void {
+    if (!match.starting) {
+      match.players = snapshot.players;
+      this.renderLobby();
+    }
+    if (snapshot.phase === 'FINISHED' && this.deps.screen() === 'LiveResults') void this.fetchResult(match, false);
+  }
+
+  private onStatus(match: Match, status: NetStatus): void {
+    match.status = status;
+    this.renderLobby();
+    this.renderBanner(match);
+  }
+
+  private lobbyModel(): LobbyModel {
+    const match = this.match;
+    if (!match) return { phase: 'joining', startAtMs: null, joinClosesAtMs: null, players: [], status: null };
+    return {
+      phase: match.starting ? 'starting' : 'waiting',
+      startAtMs: match.startAtMs,
+      joinClosesAtMs: match.joinClosesAtMs,
+      players: match.players,
+      status: match.status,
+    };
+  }
+
+  private renderLobby(): void {
+    this.lobby?.update(this.lobbyModel());
+  }
+
+  leave(): void {
+    const match = this.match;
+    if (match && this.deps.clock.now() < match.joinClosesAtMs) void this.deps.api.liveLeave(match.join.matchId, { attempts: 2 }).catch(() => undefined);
+    remember(null);
+    this.teardown();
+    this.deps.go('Launch');
+  }
+
+  // ---------------------------------------------------------------- play
+
+  private async enterPlay(match: Match): Promise<void> {
+    if (match !== this.match || match.starting) return;
+    match.starting = true;
+    this.renderLobby();
+    // The roster is final once joining closes; the snapshot says which slot is ours.
+    const snapshot = await match.net.poll();
+    if (match !== this.match) return;
+    const players = snapshot?.players ?? match.players;
+    const mine = players.find((p) => p.isMe) ?? players.find((p) => p.displayName === match.myName);
+    const manifest = this.deps.manifest();
+    if (!mine || !manifest || manifest.contentHash !== match.join.contentHash) {
+      remember(null);
+      this.deps.fail(new Error('This race is not for this post’s river.'));
+      return;
+    }
+    let module: GameModule;
+    let mountLive: typeof import('./mount.ts').mountLiveMatch;
+    try {
+      module = await this.deps.loadGame();
+      await module.prepare?.(manifest);
+      mountLive = (await import('./mount.ts')).mountLiveMatch;
+    } catch (error) {
+      if (match === this.match) this.deps.fail(error);
+      return;
+    }
+    if (match !== this.match) return;
+    const input = new InputController();
+    match.input = input;
+    const stage = createPlayStage({ mode: 'ranked', input, settings: this.deps.settings, onResize: () => match.mount?.resize() });
+    match.stage = stage;
+    stage.hud.update({ timeLeftMs: match.finishAtMs - match.startAtMs });
+    const session = {
+      matchId: match.join.matchId,
+      manifest,
+      players,
+      mySlot: mine.slot,
+      startAtMs: match.startAtMs,
+      finishAtMs: match.finishAtMs,
+      resultAtMs: match.resultAtMs,
+      clock: this.deps.clock,
+      input,
+      settings: this.deps.settings,
+    };
+    const hooks = {
+      hud: stage.hud,
+      standings: (rows: StandingRow[]) => this.renderStandings(match, rows),
+      status: (status: NetStatus) => this.onStatus(match, status),
+      onFinish: (local: LiveLocalResult) => {
+        match.local = local;
+        window.setTimeout(() => this.deps.go('LiveResults', { matchId: match.join.matchId }), 0);
+      },
+    };
+    this.deps.main.append(stage.root);
+    stage.root.hidden = true;
+    stage.root.classList.add('live-play');
+    try {
+      match.mount = mountLive(stage.gameHost, session, hooks, match.net, {
+        reducedMotion: () => this.deps.settings.reducedMotion(),
+        pilot: harnessParam('livepilot'),
+      });
+    } catch (error) {
+      this.deps.fail(error);
+      return;
+    }
+    match.runtime = match.mount.runtime;
+    // Fill in everything the server already holds (a resumed match catches up here).
+    void match.net.poll();
+    this.addOverlays(match);
+    if (!this.deps.go('LivePlaying', { matchId: match.join.matchId })) return;
+  }
+
+  private addOverlays(match: Match): void {
+    const stage = match.stage!;
+    const standings = h('ol', { class: 'live-standings', label: 'Live standings' });
+    const banner = h('p', { class: 'live-banner', role: 'status', hidden: true }, icon('refresh'), h('span', { text: 'Reconnecting…' }));
+    stage.field.append(standings, banner);
+    this.renderStandings(match, match.runtime?.standings() ?? []);
+  }
+
+  private renderStandings(match: Match, rows: StandingRow[]): void {
+    const list = match.stage?.field.querySelector('.live-standings');
+    if (!list) return;
+    list.replaceChildren(
+      ...rows.map((row) =>
+        h(
+          'li',
+          { class: 'live-chip', data: { me: String(row.me), slot: String(row.slot) }, label: `${row.place}. ${row.me ? 'You' : row.name}: ${row.score}` },
+          h('span', { class: 'slot-dot', attrs: { style: `--slot:${slotColour(row.slot).css}`, 'aria-hidden': 'true' } }),
+          h('span', { class: 'live-chip-name', text: row.me ? 'You' : row.name }),
+          h('b', { class: 'live-chip-score', text: String(row.score) })
+        )
+      )
+    );
+  }
+
+  private renderBanner(match: Match): void {
+    const banner = match.stage?.field.querySelector<HTMLElement>('.live-banner');
+    if (banner) banner.hidden = match.status !== 'reconnecting';
+  }
+
+  /** Countdown over the field until the start, then the round runs on the clock. */
+  private countdown(match: Match): void {
+    const stage = match.stage;
+    const runtime = match.runtime;
+    if (!stage || !runtime) return;
+    const number = h('b', { class: 'countdown-number' });
+    const note = h('p', { class: 'countdown-note', text: `Live race: ${match.players.length} ${match.players.length === 1 ? 'beaver' : 'beavers'}. Ranked daily.` });
+    const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
+    const tick = (): void => {
+      if (match !== this.match) return;
+      const left = match.startAtMs - this.deps.clock.now();
+      if (left <= 0) {
+        box.remove();
+        runtime.start();
+        stage.field.focus({ preventScroll: true });
+        return;
+      }
+      setText(number, String(Math.ceil(left / 1000)));
+      match.timers.push(window.setTimeout(tick, Math.min(100, left)));
+    };
+    if (match.startAtMs > this.deps.clock.now()) stage.overlay.replaceChildren(box);
+    tick();
+  }
+
+  // ---------------------------------------------------------------- results
+
+  private async fetchResult(match: Match, prompted: boolean): Promise<void> {
+    if (match !== this.match || match.result || (match.resultTried && !prompted)) return;
+    match.resultTried = true;
+    const deadline = match.resultAtMs + 30_000;
+    for (let attempt = 1; match === this.match && !match.result; attempt += 1) {
+      const wait = match.resultAtMs - this.deps.clock.now();
+      if (wait > 0) await new Promise((resolve) => window.setTimeout(resolve, wait + 50));
+      if (match !== this.match) return;
+      try {
+        const result = await this.deps.api.liveResult(match.join.matchId, { attempts: 1 });
+        if (match !== this.match) return;
+        match.result = result;
+        remember(null);
+        this.results?.confirm(result);
+        match.net.stop();
+        return;
+      } catch (error) {
+        if (match !== this.match) return;
+        const code = isApiRequestError(error) ? error.code : null;
+        if (code === 'CHALLENGE_UNAVAILABLE' || code === 'NOT_FOUND') {
+          this.results?.fail('The server hasn’t scored this race yet; your device’s count is shown. Your best updates once it’s scored.');
+          return;
+        }
+        if (this.deps.clock.now() > deadline) {
+          this.results?.fail('Couldn’t reach the server to confirm this race. Your device’s count is shown.');
+          return;
+        }
+        const hint = isApiRequestError(error) ? error.retryAfterMs : null;
+        await new Promise((resolve) => window.setTimeout(resolve, Math.min(4_000, Math.max(hint ?? 0, 600 * attempt))));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  /** The shell renders a live screen. */
+  render(screen: LiveScreen): View {
+    this.lobby = null;
+    this.results = null;
+    const match = this.match;
+    const title = this.deps.manifest()?.title ?? 'today’s river';
+    if (screen === 'Lobby') {
+      this.lobby = liveLobbyView(this.deps.clock, { leave: () => this.leave() }, this.lobbyModel(), title);
+      return this.lobby;
+    }
+    if (screen === 'LivePlaying' && match?.stage) {
+      const stage = match.stage;
+      stage.root.hidden = false;
+      this.countdown(match);
+      this.renderBanner(match);
+      return { el: stage.root, focus: stage.field };
+    }
+    if (screen === 'LiveResults' && match) {
+      const local = match.local ?? match.runtime?.localResult() ?? { matchId: match.join.matchId, standings: [], finalStateHash: '', confirmed: false };
+      // The canvas is done; keep the net open for the result message.
+      match.mount?.destroy();
+      match.mount = null;
+      match.runtime?.destroy();
+      match.stage?.destroy();
+      match.stage = null;
+      match.input?.destroy();
+      const view = liveResultsView(local, match.runtime?.mySlot ?? 0, title, {
+        raceAgain: () => this.join(),
+        leaderboard: () => this.deps.go('Leaderboard', { from: 'results' }),
+        toLaunch: () => this.deps.go('Launch'),
+      });
+      this.results = view;
+      if (match.result) view.confirm(match.result);
+      else void this.fetchResult(match, false);
+      return { ...view, el: this.withNextRound(view.el) };
+    }
+    return { el: h('section', { class: 'page' }, h('p', { text: 'Loading the race…' })) };
+  }
+
+  /** Results: the next round you can join (the one right after yours closes before it ends). */
+  private withNextRound(el: HTMLElement): HTMLElement {
+    const time = h('b', { class: 'live-next-time' });
+    const line = h('p', { class: 'live-next' }, icon('clock'), h('span', { text: 'Next round you can join starts in ' }), time);
+    const update = (): void => {
+      if (!line.isConnected && this.deps.screen() !== 'LiveResults') return;
+      const left = nextRoundStart(this.deps.clock.now()) - this.deps.clock.now();
+      const total = Math.max(0, Math.ceil(left / 1000));
+      setText(time, `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`);
+      window.setTimeout(update, 250);
+    };
+    el.querySelector('.results-actions')?.before(line);
+    update();
+    return el;
+  }
+
+  private teardown(): void {
+    const match = this.match;
+    this.match = null;
+    this.token += 1;
+    if (!match) return;
+    for (const timer of match.timers) window.clearTimeout(timer);
+    match.net.stop();
+    match.mount?.destroy();
+    match.runtime?.destroy();
+    match.stage?.destroy();
+    match.input?.destroy();
+  }
+}

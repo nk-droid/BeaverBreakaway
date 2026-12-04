@@ -35,11 +35,11 @@ export const liveResultsView = (
   const status = h('p', { class: 'result-status', role: 'status' }, h('span', { class: 'spinner', attrs: { 'aria-hidden': 'true' } }), statusText);
   const body = h('tbody');
   const standing = h('p', { class: 'result-standing live-standing', hidden: true });
-  const again = h('button', { class: 'btn btn-primary live-again', onClick: () => actions.raceAgain() }, icon('play'), h('span', { text: 'Race again' }));
+  const again = h('button', { class: 'btn btn-primary live-again', onClick: () => actions.raceAgain() }, icon('play'), h('span', { text: 'Join next round' }));
 
   const el = h(
     'section',
-    { class: `${pageClass('results')} live-results`, attrs: { 'aria-labelledby': 'live-results-title' } },
+    { class: pageClass('live-results'), attrs: { 'aria-labelledby': 'live-results-title' } },
     h(
       'div',
       { class: 'panel live-results-card' },

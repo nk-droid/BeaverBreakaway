@@ -45,7 +45,7 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
   const tip = (name: 'lodge' | 'bridge' | 'log' | 'trophy', text: string): HTMLElement => h('li', {}, icon(name), h('span', { text }));
   const el = h(
     'section',
-    { class: `${pageClass('lobby')}`, attrs: { 'aria-labelledby': 'lobby-title' } },
+    { class: pageClass('lobby'), attrs: { 'aria-labelledby': 'lobby-title' } },
     h(
       'div',
       { class: 'panel lobby-card' },

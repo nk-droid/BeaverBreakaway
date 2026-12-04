@@ -18,6 +18,8 @@ export type LaunchActions = {
   practiceTraining(): void;
   /** No playable daily: practice bootstrap.practiceAlternative; false when it can't be opened. */
   practiceAlternative(): Promise<boolean>;
+  /** Today's ranked play joins a live race (D-037). */
+  live?: boolean;
 };
 
 /** Redraws a square preview whenever its box changes size. */
@@ -145,7 +147,7 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
     'button',
     { class: 'btn btn-primary launch-play', onClick: () => actions.play(mode) },
     icon('play'),
-    h('span', { text: ranked ? (player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' })
+    h('span', { text: ranked ? (actions.live ? 'Join the live race' : player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' })
   );
   const nextTime = h('time', { text: '—' });
 
@@ -167,15 +169,21 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
       h('p', { class: 'twist', text: manifest?.description ?? '' }),
       h('div', { class: 'status', data: { tone: line.tone } }, modeBadge(line.mode), h('span', { class: 'status-text', role: 'status', text: line.detail })),
       standingBits.length > 0 ? h('p', { class: 'standing' }, icon('trophy'), h('span', { text: standingBits.join(' · ') })) : null,
-      !player.signedIn && challenge?.competition.state === 'OPEN'
-        ? h('button', { class: 'btn btn-quiet sign-in', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: 'Sign in to play ranked' }))
+      !player.signedIn && challenge?.competition.state === 'OPEN' && boot.features.ranked
+        ? h('button', { class: 'btn btn-quiet sign-in', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: actions.live ? 'Sign in to race live (ranked)' : 'Sign in to play ranked' }))
         : null,
       h('div', { class: 'launch-actions' }, play),
       h(
         'p',
         { class: 'launch-note' },
         icon(ranked ? 'lock' : 'leaf'),
-        h('span', { text: ranked ? '60 seconds, no pausing. Only your best run counts.' : 'Practice runs are never ranked.' })
+        h('span', {
+          text: ranked
+            ? actions.live
+              ? 'Live race: up to 8 beavers, a new round every minute. Your best match counts.'
+              : '60 seconds, no pausing. Only your best run counts.'
+            : 'Practice runs are never ranked.',
+        })
       ),
       h(
         'div',

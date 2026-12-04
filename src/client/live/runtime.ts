@@ -1,6 +1,6 @@
 import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 import type { Game, GameEvent, GameState } from '../../shared/contracts/engine.ts';
-import type { LiveEvent, LiveGameState, LiveMatchSnapshot, LivePlayer } from '../../shared/contracts/live.ts';
+import { LIVE_RULES, type LiveEvent, type LiveGameState, type LiveMatchSnapshot, type LivePlayer } from '../../shared/contracts/live.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/rules.ts';
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
@@ -177,6 +177,10 @@ export class LiveRuntime implements SceneRuntime {
   start(): void {
     if (this.started) return;
     this.started = true;
+    // Resuming mid-match: samples past their deadline are already final on the server
+    // (whatever this device sent before, or nothing), so only later ones are ours to send.
+    const now = this.session.clock.now();
+    this.nextOwn = Math.max(this.nextOwn, Math.ceil((now - this.session.startAtMs - LIVE_RULES.inputGraceMs) / 100));
     if (!this.pilot) this.session.input.setEnabled(true);
     sfx.countdown(0);
   }

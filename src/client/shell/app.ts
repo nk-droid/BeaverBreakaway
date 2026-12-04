@@ -5,6 +5,8 @@ import { unlockAudio } from '../game/audio.ts';
 import { TRAINING_RIVER } from '../game/trainingRiver.ts';
 import { moderatorEntry } from '../moderator/entry.ts';
 import { InputController } from '../input/controller.ts';
+import { LiveFlow } from '../live/flow.ts';
+import { harnessParam } from './debug.ts';
 import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
 import { detectTouch } from './controls.ts';
@@ -60,7 +62,13 @@ export type ShellPayloads = {
   ResultsUnranked: { result: LocalRunResult; reason: UnrankedReason; message: string };
   Leaderboard: { from: 'launch' | 'results' };
   RecoverableError: ErrorInfo & { retryMode: PlayMode | null };
+  // Live daily (D-037): the match itself lives in LiveFlow.
+  Lobby: Record<string, never>;
+  LivePlaying: { matchId: string };
+  LiveResults: { matchId: string };
 };
+
+const LIVE: ReadonlySet<Screen> = new Set(['Lobby', 'LivePlaying', 'LiveResults']);
 
 export type ShellOptions = {
   api?: ApiClient;
@@ -121,6 +129,8 @@ export class ShellApp {
   /** Launch-screen notice about a ranked run recovered from this device. */
   private readonly notice = h('div', { class: 'launch-notice', role: 'status', hidden: true });
   private recovering = false;
+  /** Today's ranked play: live rounds (D-037). */
+  private readonly live: LiveFlow;
 
   constructor(root: HTMLElement, options: ShellOptions = {}) {
     this.root = root;
@@ -153,6 +163,27 @@ export class ShellApp {
     for (const node of [...root.childNodes]) if (node !== this.bootScene) node.remove();
     root.append(this.topbar.el, this.main);
     root.classList.toggle('is-booting', this.bootScene !== null);
+    this.live = new LiveFlow({
+      main: this.main,
+      api: this.api,
+      clock: this.clock,
+      settings: this.settings,
+      manifest: () => this.boot?.challenge?.manifest ?? null,
+      loadGame: this.loadGame,
+      go: (screen, payload) =>
+        screen === 'Launch'
+          ? this.boot !== null && this.machine.tryGo('Launch', { boot: this.boot })
+          : screen === 'Leaderboard'
+            ? this.machine.tryGo('Leaderboard', { from: 'results' })
+            : this.machine.tryGo(screen, (payload ?? {}) as ShellPayloads[typeof screen]),
+      screen: () => this.machine.screen,
+      soloRanked: () => {
+        this.toLaunch();
+        this.later(() => this.play('ranked'));
+      },
+      signIn: () => promptSignIn(),
+      fail: (error) => this.machine.tryGo('RecoverableError', { ...describeStartError(error), retryMode: 'ranked' }),
+    });
     this.machine.subscribe((change) => this.render(change));
   }
 
@@ -171,6 +202,7 @@ export class ShellApp {
     this.view = null;
     this.loading = null;
     if (change.to !== 'Countdown' && change.to !== 'Playing') this.teardownStage();
+    if (!LIVE.has(change.to)) this.live.leftLiveScreens();
 
     switch (change.to) {
       case 'Loading': {
@@ -201,6 +233,7 @@ export class ShellApp {
             change.payload.boot,
             this.clock,
             {
+              live: this.liveRanked,
               play: (mode) => this.play(mode),
               help: () => this.openHelp(false),
               leaderboard: () => this.machine.go('Leaderboard', { from: 'launch' }),
@@ -241,6 +274,11 @@ export class ShellApp {
       case 'Playing':
         this.enterPlaying();
         return;
+      case 'Lobby':
+      case 'LivePlaying':
+      case 'LiveResults':
+        this.show(this.live.render(change.to));
+        return;
       case 'Leaderboard':
         this.view = this.mountLeaderboardImpl(
           this.main,
@@ -278,6 +316,11 @@ export class ShellApp {
       default:
         if (RESULT_SCREENS.has(change.to)) this.showResults({ screen: change.to, ...change.payload } as ResultsModel);
     }
+  }
+
+  /** Today's ranked play is a live race, unless this server has none (or the harness asks for the solo run). */
+  private get liveRanked(): boolean {
+    return !this.live.unavailable && harnessParam('ranked') !== 'solo';
   }
 
   private show(view: View): void {
@@ -352,7 +395,9 @@ export class ShellApp {
     const route = this.route;
     this.route = 'launch';
     this.later(() => {
-      if (retryMode) this.play(retryMode);
+      // Reopened during a live race this device joined: straight back in.
+      if (boot.player.signedIn && this.live.resumable()) this.live.join();
+      else if (retryMode) this.play(retryMode);
       else if (route === 'leaderboard') this.machine.tryGo('Leaderboard', { from: 'launch' });
       else if (route === 'help' || !this.settings.get().helpSeen) this.openHelp(!this.settings.get().helpSeen);
     });
@@ -383,6 +428,11 @@ export class ShellApp {
     const fallback = mode === 'practice' && !other && !this.boot?.challenge ? { manifest: TRAINING_RIVER, label: 'the training river' } : null;
     const chosen = other ?? fallback;
     const manifest = mode === 'practice' && chosen ? chosen.manifest : this.boot?.challenge?.manifest;
+    // Today's ranked daily is live (D-037), unless this server has no live routes.
+    if (mode === 'ranked' && manifest && this.liveRanked) {
+      this.live.join();
+      return;
+    }
     if (!manifest || !this.machine.tryGo('Starting', { mode })) return;
     this.practiceOf = mode === 'practice' ? chosen : null;
     if (this.practiceOf) this.lastPractice = this.practiceOf;
