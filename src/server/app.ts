@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { Deps } from '../shared/contracts/platform.ts';
 import { createJobRoutes } from './jobs/routes.ts';
 import { createLeaderboardRoutes } from './routes/leaderboard.ts';
+import { createLiveRoutes } from './routes/live.ts';
 import { createModRoutes } from './routes/mod.ts';
 import { createProfileRoutes } from './routes/profile.ts';
 import { createSessionRoutes } from './routes/session.ts';
@@ -21,6 +22,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
   createProfileRoutes, // A60
   createModRoutes, // A70
   createJobRoutes, // A50
+  createLiveRoutes, // A31 live matches (C7)
 ];
 
 export const createApp = (deps: Deps, extra: readonly RouteModule[] = []): Hono => {
