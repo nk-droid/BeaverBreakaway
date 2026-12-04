@@ -41,7 +41,8 @@ import { helpView } from './views/help.ts';
 import { launchView } from './views/launch.ts';
 import { mountLeaderboard } from './views/leaderboard.ts';
 import { mountResults } from './views/results.ts';
-import { errorView, loadingView } from './views/simple.ts';
+import { findBootScene, loadingView, type LoadingView } from './views/loading.ts';
+import { errorView } from './views/simple.ts';
 import type { View } from './views/view.ts';
 
 /** What each screen renders from. */
@@ -73,6 +74,12 @@ export type ShellOptions = {
 
 type Prepared = { session: GameSession; stage: PlayStage; handle: GameHandle };
 
+/**
+ * How long the first load may wait, after bootstrap, for the game chunk and
+ * today's textures before showing Launch anyway (Starting then finishes them).
+ */
+const GAME_WAIT_MS = 4000;
+
 const RESULT_SCREENS: ReadonlySet<Screen> = new Set(['ResultsLocal', 'Submitting', 'SubmissionRetry', 'ResultsVerified', 'ResultsUnranked']);
 
 /**
@@ -96,6 +103,12 @@ export class ShellApp {
   private boot: BootstrapResponse | null = null;
   private view: { destroy?(): void } | null = null;
   private prepared: Prepared | null = null;
+  /** game.html's first-paint loading scene, until the first load takes it over. */
+  private bootScene: HTMLElement | null;
+  /** The loading card on screen (Loading or Starting), for its progress steps. */
+  private loading: LoadingView | null = null;
+  /** The game module, downloading from the first load on (null again after a failure). */
+  private warm: Promise<GameModule> | null = null;
   private token = 0;
   private timers: number[] = [];
   /** A practice round of another day's challenge (archive, practice alternative). */
@@ -132,7 +145,11 @@ export class ShellApp {
     });
     this.main = h('main', { class: 'stage', id: 'bb-main', attrs: { tabindex: '-1' } });
     root.classList.add('shell');
-    root.replaceChildren(this.topbar.el, this.main);
+    // game.html's loading scene stays exactly where it is (its beaver keeps walking); the chrome goes in beside it.
+    this.bootScene = findBootScene(root);
+    for (const node of [...root.childNodes]) if (node !== this.bootScene) node.remove();
+    root.append(this.topbar.el, this.main);
+    root.classList.toggle('is-booting', this.bootScene !== null);
     this.machine.subscribe((change) => this.render(change));
   }
 
@@ -149,13 +166,31 @@ export class ShellApp {
     this.timers = [];
     this.view?.destroy?.();
     this.view = null;
+    this.loading = null;
     if (change.to !== 'Countdown' && change.to !== 'Playing') this.teardownStage();
 
     switch (change.to) {
-      case 'Loading':
-        this.show(loadingView());
-        void this.load(change.payload.retryMode);
+      case 'Loading': {
+        const scene = this.bootScene;
+        this.bootScene = null;
+        const view = loadingView({ steps: ['join', 'game', 'paint'], scene });
+        if (scene) {
+          // Driven in place: nothing is re-inserted, so nothing flashes or restarts.
+          this.main.replaceChildren();
+          this.view = {
+            destroy: () => {
+              view.destroy?.();
+              this.root.classList.remove('is-booting');
+            },
+          };
+          this.main.focus({ preventScroll: true });
+        } else {
+          this.show(view);
+        }
+        this.loading = view;
+        void this.load(change.payload.retryMode, view);
         return;
+      }
       case 'Launch':
         this.boot = change.payload.boot;
         this.show(
@@ -186,9 +221,17 @@ export class ShellApp {
           })
         );
         return;
-      case 'Starting':
-        this.show(loadingView(change.payload.mode === 'ranked' ? 'Starting your ranked run…' : 'Getting the river ready…'));
+      case 'Starting': {
+        const ranked = change.payload.mode === 'ranked';
+        const view = loadingView({
+          title: ranked ? 'Starting your ranked run…' : 'Getting the river ready…',
+          steps: ranked ? ['game', 'paint', 'start'] : ['game', 'paint'],
+        });
+        view.step('game', 'active');
+        this.show(view);
+        this.loading = view;
         return;
+      }
       case 'Countdown':
         this.enterCountdown(change.payload.session);
         return;
@@ -254,9 +297,30 @@ export class ShellApp {
 
   // ---------------------------------------------------------------- loading
 
-  private async load(retryMode: PlayMode | null): Promise<void> {
+  /** The game module, loaded once and shared by the first load and every Starting (retried after a failure). */
+  private warmGame(): Promise<GameModule> {
+    if (!this.warm) {
+      const warm = this.loadGame();
+      this.warm = warm;
+      warm.catch(() => {
+        if (this.warm === warm) this.warm = null;
+      });
+    }
+    return this.warm;
+  }
+
+  private async load(retryMode: PlayMode | null, view: LoadingView): Promise<void> {
     const token = ++this.token;
-    const sentAt = performance.now();
+    const startedAt = performance.now();
+    const sentAt = startedAt;
+    view.step('join', 'active');
+    view.step('game', 'active');
+    // The game chunk downloads alongside bootstrap, so Play can start at once.
+    const game = this.warmGame().then((module) => {
+      view.step('game', 'done');
+      return module;
+    });
+    game.catch(() => undefined);
     let boot: BootstrapResponse;
     try {
       boot = await this.api.bootstrap();
@@ -265,6 +329,7 @@ export class ShellApp {
       return;
     }
     if (token !== this.token) return;
+    view.step('join', 'done');
     this.clock.sync(boot.serverNow, sentAt, performance.now());
     this.boot = boot;
     if (!boot.challenge) {
@@ -277,6 +342,8 @@ export class ShellApp {
       this.machine.tryGo('RecoverableError', { ...describeUnavailable(boot), retryMode: null });
       return;
     }
+    if (this.route !== 'leaderboard') await this.readyGame(game, boot.challenge.manifest, view, startedAt);
+    if (token !== this.token) return;
     if (!this.machine.tryGo('Launch', { boot })) return;
     if (boot.player.signedIn) void this.recover(boot);
     const route = this.route;
@@ -286,6 +353,22 @@ export class ShellApp {
       else if (route === 'leaderboard') this.machine.tryGo('Leaderboard', { from: 'launch' });
       else if (route === 'help' || !this.settings.get().helpSeen) this.openHelp(!this.settings.get().helpSeen);
     });
+  }
+
+  /**
+   * Pre-paints today's textures once the game module is in, holding Loading
+   * for at most GAME_WAIT_MS: a slow game chunk never keeps the player off
+   * the launch screen, it only moves the wait to Starting.
+   */
+  private async readyGame(game: Promise<GameModule>, manifest: DailyManifest, view: LoadingView, startedAt: number): Promise<void> {
+    const painted = game.then(async (module) => {
+      view.step('paint', 'active');
+      await module.prepare?.(manifest);
+      view.step('paint', 'done');
+    });
+    await Promise.race([painted.catch(() => undefined), new Promise((resolve) => window.setTimeout(resolve, GAME_WAIT_MS))]);
+    // A load the player watched ends on a full bar for a moment.
+    if (view.complete && performance.now() - startedAt > 600) await new Promise((resolve) => window.setTimeout(resolve, 220));
   }
 
   // ---------------------------------------------------------------- starting a round
@@ -334,10 +417,14 @@ export class ShellApp {
 
   private async prepare(mode: PlayMode, manifest: DailyManifest, token: number): Promise<void> {
     const stillStarting = (): boolean => token === this.token && this.machine.screen === 'Starting';
+    const view = this.loading;
     let module: GameModule;
     try {
-      module = await this.loadGame();
+      module = await this.warmGame();
+      view?.step('game', 'done');
+      view?.step('paint', 'active');
       await module.prepare?.(manifest);
+      view?.step('paint', 'done');
     } catch {
       if (stillStarting()) this.machine.tryGo('RecoverableError', { ...describeAssetError(), retryMode: mode });
       return;
@@ -345,7 +432,9 @@ export class ShellApp {
     let run: RunStartResponse | null = null;
     if (mode === 'ranked') {
       try {
+        view?.step('start', 'active');
         run = await this.startRanked(token);
+        view?.step('start', 'done');
       } catch (error) {
         if (stillStarting()) this.machine.tryGo('RecoverableError', { ...describeStartError(error), retryMode: mode });
         return;

@@ -2,20 +2,10 @@ import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
 import { h, icon, type Child } from '../dom.ts';
 import type { ErrorInfo } from '../errors.ts';
 import { describeMap, drawMapPreview, practiceMap, practiceTag } from '../map-preview.ts';
+import { restingHauler } from './loading.ts';
 import { pageClass, type View } from './view.ts';
 
-/** Loading and recoverable-error screens. */
-
-export const loadingView = (text = 'Loading today’s river…'): View => {
-  const el = h(
-    'section',
-    { class: pageClass('loading'), attrs: { 'aria-busy': 'true' } },
-    h('div', { class: 'loading-mark' }, icon('beaver')),
-    h('div', { class: 'spinner', attrs: { 'aria-hidden': 'true' } }),
-    h('p', { role: 'status', text })
-  );
-  return { el };
-};
+/** Recoverable-error screens (the loading card is in loading.ts). */
 
 export type ErrorActions = {
   retry(): void;
@@ -82,10 +72,13 @@ export const errorView = (info: ErrorInfo, actions: ErrorActions, canGoBack: boo
       });
     }
   }
+  // A load that failed keeps the loading card's look: the beaver, resting with its logs.
+  const hauler = info.kind === 'bootstrap' || info.kind === 'assets' ? restingHauler() : null;
+  const art = hauler ? h('div', { class: 'error-hauler' }, hauler, h('span', { class: 'error-badge' }, icon('alert'))) : null;
   const el = h(
     'section',
     { class: pageClass('error'), role: info.training ? 'region' : 'alert', data: { kind: info.kind }, attrs: { 'aria-labelledby': 'error-title' } },
-    preview ?? h('div', { class: 'error-icon' }, icon(info.kind === 'auth' ? 'signIn' : info.kind === 'closed' ? 'clock' : 'alert')),
+    preview ?? art ?? h('div', { class: 'error-icon' }, icon(info.kind === 'auth' ? 'signIn' : info.kind === 'closed' ? 'clock' : 'alert')),
     h('h1', { id: 'error-title', text: info.title }),
     h('p', { class: 'error-message', text: info.message }),
     h('div', { class: 'error-actions' }, ...buttons)
