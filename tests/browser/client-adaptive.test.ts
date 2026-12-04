@@ -210,12 +210,17 @@ const checkLayout = (s: Snapshot, kind: Kind, label: string): void => {
   }
 };
 
+/** Two rendered frames: ResizeObserver callbacks for the last resize have run (even on a loaded machine). */
+const settled = (page: Page): Promise<unknown> =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
 /** Resizes through the sizes and checks each; the round must keep running without resetting. */
 const walkSizes = async (page: Page, kind: Kind, sizes: Size[]): Promise<void> => {
   let previous = await snapshot(page);
   for (const next of sizes) {
     await page.setViewportSize(next);
     await page.waitForTimeout(350);
+    await settled(page);
     const s = await snapshot(page);
     checkLayout(s, kind, `${next.width}x${next.height}`);
     assert.ok(s.tick > previous.tick, `${next.width}x${next.height}: the round kept running (${previous.tick} -> ${s.tick})`);
@@ -289,6 +294,7 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
       assert.equal(portrait.arrange, 'below');
       await page.setViewportSize(size(1180, 820));
       await page.waitForTimeout(400);
+      await settled(page);
       const landscape = await snapshot(page);
       checkLayout(landscape, 'tablet', '1180x820');
       assert.equal(landscape.arrange, 'side');
@@ -365,6 +371,7 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
       // A narrow desktop window moves the pad and Build below the field.
       await page.setViewportSize(size(700, 800));
       await page.waitForTimeout(350);
+      await settled(page);
       const narrow = await snapshot(page);
       assert.equal(narrow.arrange, 'below');
       assert.ok(narrow.pad && inside(narrow.pad, narrow) && narrow.pad.top >= narrow.field.bottom - 1, 'pad below the field');
