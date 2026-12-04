@@ -11,6 +11,7 @@ import {
   sampleDeadline,
   type LiveInputAck,
   type LiveJoinResponse,
+  type LiveLeaveResponse,
   type LiveMatchSnapshot,
   type LiveRealtimeMessage,
   type LiveResultResponse,
@@ -64,7 +65,7 @@ const liveAs = (w: World, userId: string | undefined, post: Seeded = w.today, en
   );
 
 const join = (app: Hono) => call<LiveJoinResponse & ApiError>(app, 'POST', '/api/live/join', {});
-const leave = (app: Hono, matchId: string) => call<{ matchId: string; left: true } & ApiError>(app, 'POST', '/api/live/leave', { matchId });
+const leave = (app: Hono, matchId: string) => call<LiveLeaveResponse & ApiError>(app, 'POST', '/api/live/leave', { matchId });
 const send = (app: Hono, matchId: string, from: number, directions: number[], builds: number[] = []) =>
   call<LiveInputAck & ApiError>(app, 'POST', '/api/live/inputs', { matchId, from, directions, builds });
 const result = (app: Hono, matchId: string) => call<LiveResultResponse & ApiError>(app, 'POST', '/api/live/result', { matchId });

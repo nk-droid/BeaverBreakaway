@@ -9,6 +9,7 @@ import {
   type LiveInputAck,
   type LiveInputBatch,
   type LiveJoinResponse,
+  type LiveLeaveResponse,
   type LiveMatchPhase,
   type LiveMatchRecord,
   type LiveMatchSnapshot,
@@ -232,8 +233,6 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
 };
 
 // ------------------------------------------------------------ leave
-
-export type LiveLeaveResponse = { matchId: string; left: true };
 
 /**
  * POST /api/live/leave { matchId }. Lobby only: until joining closes. Frees

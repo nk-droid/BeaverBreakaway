@@ -175,6 +175,7 @@ export type LiveJoinResponse = LiveMatchTiming & {
 
 /** POST /api/live/leave { matchId } — only before the round starts. */
 export type LiveLeaveRequest = { matchId: string };
+export type LiveLeaveResponse = { matchId: string; left: true };
 
 /**
  * POST /api/live/inputs. directions[i] is sample from+i (0..256);
