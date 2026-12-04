@@ -43,6 +43,18 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
     ['reduce', true, 'Reduce motion'],
     ['full', false, 'Full motion'],
   ];
+  const controlChoices: [string, 'auto' | 'joystick' | 'pad', string][] = [
+    ['auto', 'auto', 'Automatic (by device)'],
+    ['joystick', 'joystick', 'Joystick (drag to steer)'],
+    ['pad', 'pad', 'Buttons (direction pad)'],
+  ];
+  const controlRadios = controlChoices.map(([value, setting, text]) => {
+    const input = h('input', { attrs: { type: 'radio', name: 'bb-controls', value } });
+    input.addEventListener('change', () => {
+      if (input.checked) settings.set({ controls: setting });
+    });
+    return { input, setting, label: h('label', { class: 'choice' }, input, h('span', { text })) };
+  });
   const radios = motionChoices.map(([value, setting, text]) => {
     const input = h('input', { attrs: { type: 'radio', name: 'bb-motion', value } });
     input.addEventListener('change', () => {
@@ -86,12 +98,20 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
       h('legend', { class: 'setting-name' }, icon('motion'), h('span', { text: 'Motion' })),
       ...radios.map((r) => r.label)
     ),
-    h('p', { class: 'setting-note', text: 'Sound starts only after you press a button, and the game never needs it.' }),
+    h(
+      'fieldset',
+      { class: 'setting setting-motion setting-controls' },
+      h('legend', { class: 'setting-name' }, icon('hand'), h('span', { text: 'Controls' })),
+      ...controlRadios.map((r) => r.label)
+    ),
+    h('p', { class: 'setting-note', text: 'Sound starts only after you press a button, and the game never needs it. Arrow keys and WASD always work.' }),
     h('div', { class: 'settings-actions' }, privacy, help, done)
   );
   const sync = (): void => {
     const current = settings.get().reducedMotion;
     for (const r of radios) r.input.checked = r.setting === current;
+    const controls = settings.get().controls;
+    for (const r of controlRadios) r.input.checked = r.setting === controls;
   };
   return {
     el,

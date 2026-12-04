@@ -1,3 +1,4 @@
+import type { ControlsSetting } from './device.ts';
 import { readJson, writeJson } from './storage.ts';
 
 /**
@@ -10,9 +11,11 @@ export type Settings = {
   reducedMotion: boolean | null;
   /** First-time help has been shown (it stays reopenable). */
   helpSeen: boolean;
+  /** On-screen controls: automatic by device (D-036), or always the joystick or the button pad. */
+  controls: ControlsSetting;
 };
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: null, helpSeen: false };
+export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto' };
 
 export const parseSettings = (value: unknown): Settings => {
   if (typeof value !== 'object' || value === null) return { ...DEFAULT_SETTINGS };
@@ -21,6 +24,7 @@ export const parseSettings = (value: unknown): Settings => {
     sound: typeof v.sound === 'boolean' ? v.sound : DEFAULT_SETTINGS.sound,
     reducedMotion: typeof v.reducedMotion === 'boolean' ? v.reducedMotion : null,
     helpSeen: v.helpSeen === true,
+    controls: v.controls === 'joystick' || v.controls === 'pad' ? v.controls : 'auto',
   };
 };
 

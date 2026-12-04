@@ -177,7 +177,7 @@ export class ShellApp {
       case 'Help':
         this.show(
           helpView({
-            touch: detectTouch(),
+            touch: detectTouch(this.settings.get().controls),
             firstTime: change.payload.firstTime,
             done: () => {
               this.settings.set({ helpSeen: true });

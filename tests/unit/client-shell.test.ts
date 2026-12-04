@@ -150,16 +150,18 @@ describe('server clock', () => {
 
 describe('device settings and routes', () => {
   it('parses stored settings defensively', () => {
-    assert.deepEqual(parseSettings(null), { sound: true, reducedMotion: null, helpSeen: false });
-    assert.deepEqual(parseSettings({ sound: false, reducedMotion: true, helpSeen: true }), {
+    assert.deepEqual(parseSettings(null), { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto' });
+    assert.deepEqual(parseSettings({ sound: false, reducedMotion: true, helpSeen: true, controls: 'pad' }), {
       sound: false,
       reducedMotion: true,
       helpSeen: true,
+      controls: 'pad',
     });
-    assert.deepEqual(parseSettings({ sound: 'no', reducedMotion: 'yes', helpSeen: 1 }), {
+    assert.deepEqual(parseSettings({ sound: 'no', reducedMotion: 'yes', helpSeen: 1, controls: 'mouse' }), {
       sound: true,
       reducedMotion: null,
       helpSeen: false,
+      controls: 'auto',
     });
   });
 

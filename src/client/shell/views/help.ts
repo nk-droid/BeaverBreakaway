@@ -13,7 +13,9 @@ export const helpSteps = (touch: boolean): HelpStep[] => [
   {
     image: '/assets/help/move.svg',
     title: 'Move',
-    text: touch ? 'Drag on the left side of the screen to steer the beaver.' : 'Steer the beaver with WASD or the arrow keys.',
+    text: touch
+      ? 'Put your thumb down on the left side and drag to steer the beaver.'
+      : 'Hold a direction on the on-screen pad, or use WASD or the arrow keys.',
   },
   {
     image: '/assets/help/bank.svg',

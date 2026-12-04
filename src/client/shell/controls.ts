@@ -1,5 +1,6 @@
 import { h, icon } from './dom.ts';
 import type { PlayMode } from './format.ts';
+import { controlScheme, controlsOverride, currentEnv, deviceClass, type ControlsSetting } from './device.ts';
 import type { SettingsStore } from './settings.ts';
 
 /** Small shared controls: the sound toggle and the ranked/practice badge. */
@@ -30,14 +31,6 @@ export const modeBadge = (mode: PlayMode): HTMLSpanElement =>
     h('span', { text: mode === 'ranked' ? 'Ranked' : 'Practice' })
   );
 
-/** Whether to show touch controls: a coarse pointer or touch points, or `?touch=1|0`. */
-export const detectTouch = (): boolean => {
-  try {
-    const forced = new URLSearchParams(location.search).get('touch');
-    if (forced === '1') return true;
-    if (forced === '0') return false;
-    return matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
-  } catch {
-    return false;
-  }
-};
+/** Whether this device steers with the touch joystick (D-036), honouring the setting and URL override. */
+export const detectTouch = (controls: ControlsSetting = 'auto'): boolean =>
+  controlScheme(deviceClass(currentEnv()), controls, controlsOverride()) === 'joystick';
