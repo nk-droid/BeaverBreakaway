@@ -2465,10 +2465,50 @@ dialog.settings h2 {
   height: clamp(18px, calc(var(--hud-h) * 0.32), 24px);
 }
 
+/* Icon and number only; the word stays for screen readers and the tooltip. */
 .hud-label {
-  font-size: clamp(12px, calc(var(--hud-h) * 0.22), 15px);
-  font-weight: 700;
-  opacity: 0.9;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The clock face empties with the minute. */
+.hud-stat[data-stat='time'] .icon {
+  --left: 1;
+  border-radius: 50%;
+  background: conic-gradient(rgb(246 185 79 / 70%) calc(var(--left) * 360deg), transparent 0);
+}
+
+.hud-stat[data-stat='time'][data-warn='true'] .icon {
+  background: conic-gradient(rgb(255 246 227 / 75%) calc(var(--left) * 360deg), transparent 0);
+}
+
+/* The train as pips along the bottom of the carrying chip. */
+.hud-stat[data-stat='carried'] {
+  position: relative;
+}
+
+.hud-pips {
+  position: absolute;
+  right: 7px;
+  bottom: 3px;
+  left: 7px;
+  display: flex;
+  gap: 2px;
+}
+
+.hud-pips i {
+  height: 3px;
+  flex: 1 1 0;
+  border-radius: 2px;
+  background: rgb(255 246 227 / 28%);
+}
+
+.hud-pips i.is-on {
+  background: var(--gold);
 }
 
 .hud-value {
@@ -2507,7 +2547,6 @@ dialog.settings h2 {
 }
 
 @media (max-width: 559px) {
-  .hud-label,
   .sound-toggle.is-compact .btn-text {
     position: absolute;
     width: 1px;
@@ -2702,8 +2741,11 @@ dialog.settings h2 {
   position: absolute;
   top: 6px;
   left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   max-width: 92%;
-  padding: 3px 12px;
+  padding: 4px 14px 4px 10px;
   border-radius: 999px;
   background: rgb(43 26 14 / 78%);
   color: var(--cream);
@@ -2722,6 +2764,17 @@ dialog.settings h2 {
 .play-toast[data-show='true'] {
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+.play-toast .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--gold);
+}
+
+.play-toast > span:not(.icon) {
+  font-size: clamp(15px, 2vmin, 19px);
+  font-weight: 800;
 }
 
 /* ---- mini-map (D-039): the whole world in the top-right corner while the camera follows. */
@@ -3009,9 +3062,17 @@ dialog.settings h2 {
 }
 
 .build-detail {
-  font-size: clamp(12px, calc(var(--build-h) * 0.12), 16px);
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(13px, calc(var(--build-h) * 0.13), 18px);
+  font-weight: 800;
   line-height: 1.2;
+}
+
+.build-btn .build-detail .icon {
+  width: 1.25em;
+  height: 1.25em;
 }
 
 .build-btn[data-state='none'] {
@@ -3043,12 +3104,27 @@ dialog.settings h2 {
 .key-hints p {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 8px 12px;
   border-radius: var(--radius);
   background: rgb(255 246 227 / 88%);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 800;
+}
+
+/* W over A S D, like the keys. */
+.key-cluster {
+  display: grid;
+  grid-template-columns: repeat(3, 26px);
+  gap: 3px;
+}
+
+.key-cluster .keycap:first-child {
+  grid-column: 2;
+}
+
+.key-cluster .keycap:nth-child(n + 2) {
+  grid-row: 2;
 }
 
 .play[data-arrange='below'] .key-hints {
@@ -3079,6 +3155,9 @@ dialog.settings h2 {
 }
 
 .pause-card b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font: 800 32px/1 var(--font-display);
 }
 

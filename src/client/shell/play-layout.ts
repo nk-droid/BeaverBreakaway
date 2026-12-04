@@ -1,10 +1,11 @@
 import { buildHintLabel, type BuildHint, type InputController } from '../input/controller.ts';
 import { PAD_CENTRE, PAD_LABELS, padCellFor } from '../input/pad.ts';
+import { keycap } from './chips.ts';
 import { modeBadge, soundToggle } from './controls.ts';
 import { controlScheme, controlsOverride, currentEnv, deviceClass, playLayout } from './device.ts';
 import { h, icon, setText } from './dom.ts';
 import type { PlayMode } from './format.ts';
-import type { HudController, HudState } from './session.ts';
+import type { HudController, HudState, HudToast } from './session.ts';
 import type { SettingsStore } from './settings.ts';
 
 /**
@@ -46,9 +47,10 @@ const formatClock = (ms: number): string => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 };
 
+/** A HUD stat: an icon and a number. The word is for screen readers (and the tooltip). */
 const stat = (name: string, iconName: 'clock' | 'lodge' | 'log', label: string): { el: HTMLElement; value: HTMLElement } => {
   const value = h('b', { class: 'hud-value' });
-  const el = h('div', { class: 'hud-stat', data: { stat: name } }, icon(iconName), h('span', { class: 'hud-label', text: label }), value);
+  const el = h('div', { class: 'hud-stat', data: { stat: name }, attrs: { title: label } }, icon(iconName), h('span', { class: 'hud-label', text: label }), value);
   return { el, value };
 };
 
@@ -57,6 +59,9 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const time = stat('time', 'clock', 'Time');
   const banked = stat('banked', 'lodge', 'Banked');
   const carried = stat('carried', 'log', 'Carrying');
+  // The train as pips under the count, one per log of capacity.
+  const pips = h('span', { class: 'hud-pips', attrs: { 'aria-hidden': 'true' } });
+  carried.el.append(pips);
   const homeChip = h('div', { class: 'hud-home', hidden: true }, icon('lodge'), h('span', { text: 'Head home!' }));
   const live = h('div', { class: 'sr-only', role: 'status', attrs: { 'aria-live': 'polite' } });
   const toast = h('div', { class: 'play-toast', attrs: { 'aria-hidden': 'true' } });
@@ -98,7 +103,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
           'div',
           { class: 'stick-zone', label: 'Steering area: put your thumb down anywhere here and drag to move' },
           base,
-          h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag here to steer' }))
+          h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag to steer' }))
         )
       : null;
   const padCells = PAD_LABELS.map((label, cell) =>
@@ -118,11 +123,24 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const buildLabel = h('span', { class: 'build-label' });
   const buildDetail = h('span', { class: 'build-detail' });
   const buildButton = h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
+  // Keycaps instead of sentences: the WASD cluster for moving, Space for building.
   const keyHints = h(
     'div',
     { class: 'key-hints' },
-    h('p', {}, icon('keyboard'), h('span', { text: scheme === 'pad' ? 'Move: hold the pad, or WASD / arrow keys' : 'Move: WASD or arrow keys' })),
-    h('p', {}, icon('bridge'), h('span', { text: 'Build: Space' }))
+    h(
+      'p',
+      { class: 'key-hint' },
+      h('span', { class: 'key-cluster', attrs: { 'aria-hidden': 'true' } }, keycap('W'), keycap('A'), keycap('S'), keycap('D')),
+      h('span', { class: 'key-word', attrs: { 'aria-hidden': 'true' }, text: 'Move' }),
+      h('span', { class: 'sr-only', text: scheme === 'pad' ? 'Move: hold the pad, or WASD / arrow keys' : 'Move: WASD or arrow keys' })
+    ),
+    h(
+      'p',
+      { class: 'key-hint' },
+      h('span', { attrs: { 'aria-hidden': 'true' } }, keycap('Space', true)),
+      h('span', { class: 'key-word', attrs: { 'aria-hidden': 'true' }, text: 'Build' }),
+      h('span', { class: 'sr-only', text: 'Build: Space' })
+    )
   );
 
   const root = h(
@@ -142,11 +160,12 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   );
 
   const renderHint = (hint: BuildHint): void => {
-    const { label, detail } = buildHintLabel(hint);
+    const { label, detail, said, icon: detailIcon } = buildHintLabel(hint);
     setText(buildLabel, label);
-    setText(buildDetail, detail);
+    buildDetail.replaceChildren(...(detailIcon ? [icon(detailIcon)] : []), detail);
+    buildDetail.hidden = detail === '' && detailIcon === null;
     buildButton.dataset.state = hint.kind;
-    buildButton.setAttribute('aria-label', `${label}: ${detail}`);
+    buildButton.setAttribute('aria-label', `${label}: ${said}`);
   };
   renderHint(input.buildHint);
   const offHint = input.onBuildHint(renderHint);
@@ -164,8 +183,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const pauseCard = h(
     'div',
     { class: 'pause-card', role: 'dialog', label: 'Paused' },
-    h('b', { text: 'Paused' }),
-    h('p', { text: 'Practice is waiting for you.' }),
+    h('b', {}, icon('pause'), h('span', { text: 'Paused' })),
     h('button', { class: 'btn btn-primary', onClick: () => togglePause(false) }, icon('play'), h('span', { text: 'Resume' }))
   );
   const togglePause = (want: boolean): void => {
@@ -233,14 +251,19 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
       Object.assign(state, patch);
       setText(time.value, formatClock(state.timeLeftMs));
       time.el.dataset.warn = String(state.timeLeftMs <= 10_000);
+      // The clock face empties with the minute (a timer ring around the icon).
+      time.el.style.setProperty('--left', Math.max(0, Math.min(1, state.timeLeftMs / 60_000)).toFixed(3));
       setText(banked.value, String(state.score));
       setText(carried.value, `${state.carried}/${state.capacity}`);
       carried.el.dataset.full = String(state.carried >= state.capacity);
+      if (pips.childElementCount !== state.capacity) pips.replaceChildren(...Array.from({ length: state.capacity }, () => h('i')));
+      [...pips.children].forEach((pip, i) => pip.classList.toggle('is-on', i < state.carried));
       homeChip.hidden = !state.returnHome;
     },
-    announce: (text) => {
+    announce: (text, visual?: HudToast | null) => {
       live.textContent = text;
-      toast.textContent = text;
+      if (visual === null) return;
+      toast.replaceChildren(...(visual ? [icon(visual.icon), h('span', { text: visual.text })] : [text]));
       toast.dataset.show = 'true';
       window.clearTimeout(toastTimer);
       toastTimer = window.setTimeout(() => delete toast.dataset.show, 1600);
