@@ -7,7 +7,9 @@ import { IDLE } from '../../src/client/input/quantize.ts';
 import { DIRECTIONS_V1 } from '../../src/shared/contracts/directions.ts';
 import { Compass } from '../../src/shared/contracts/rules.ts';
 import {
+  FULL_VIEW_FIELD,
   TABLET_MIN_SIDE,
+  ZOOMED_MAX_ASPECT,
   controlScheme,
   deviceClass,
   playLayout,
@@ -89,13 +91,40 @@ describe('play layout', () => {
     for (const [device, width, height] of expected) {
       const layout = layoutAt(width, height, device);
       if (layout.arrange === 'side') {
-        assert.ok(layout.field + 2 * layout.controls <= width, `${width}x${height} width`);
-        assert.ok(layout.hud + layout.field <= height, `${width}x${height} height`);
+        assert.ok(layout.fieldWidth + 2 * layout.controls <= width, `${width}x${height} width`);
+        assert.ok(layout.hud + layout.fieldHeight <= height, `${width}x${height} height`);
       } else {
-        assert.ok(layout.field <= width, `${width}x${height} width`);
-        assert.ok(layout.hud + layout.field + layout.controls <= height, `${width}x${height} height`);
+        assert.ok(layout.fieldWidth <= width, `${width}x${height} width`);
+        assert.ok(layout.hud + layout.fieldHeight + layout.controls <= height, `${width}x${height} height`);
       }
     }
+  });
+
+  it('fields big enough for the whole world stay square; smaller ones zoom (D-039)', () => {
+    for (const [device, width, height] of expected) {
+      const layout = layoutAt(width, height, device);
+      assert.equal(layout.zoomed, layout.field < FULL_VIEW_FIELD, `${device} ${width}x${height}`);
+      if (!layout.zoomed) assert.ok(layout.fieldWidth === layout.field && layout.fieldHeight === layout.field, `${width}x${height} square`);
+    }
+    for (const [device, width, height] of [['phone', 360, 740], ['phone', 390, 844], ['phone', 844, 390]] as const) {
+      assert.equal(layoutAt(width, height, device).zoomed, true, `${width}x${height} phones zoom`);
+    }
+    for (const [device, width, height] of [['tablet', 768, 1024], ['tablet', 820, 1180], ['desktop', 1440, 900]] as const) {
+      assert.equal(layoutAt(width, height, device).zoomed, false, `${width}x${height} keeps the whole world`);
+    }
+  });
+
+  it('a zoomed phone field grows taller in portrait and wider in landscape, leaving the controls their room', () => {
+    const portrait = layoutAt(390, 844, 'phone');
+    assert.equal(portrait.fieldWidth, portrait.field);
+    assert.ok(portrait.fieldHeight > portrait.field * 1.3, `portrait ${portrait.fieldWidth}x${portrait.fieldHeight}`);
+    assert.ok(portrait.controls >= 204, `the band holds the tools and Build (${portrait.controls})`);
+    const small = layoutAt(360, 740, 'phone');
+    assert.ok(small.fieldHeight > small.field && small.controls >= 204, `360x740: ${small.fieldWidth}x${small.fieldHeight}, band ${small.controls}`);
+    const landscape = layoutAt(844, 390, 'phone');
+    assert.equal(landscape.fieldHeight, landscape.field);
+    assert.ok(landscape.fieldWidth > landscape.field * 1.3, `landscape ${landscape.fieldWidth}x${landscape.fieldHeight}`);
+    assert.ok(landscape.controls >= 200, `columns hold the stick, tools and Build (${landscape.controls})`);
   });
 
   it('desktop side columns are wide enough for the pad (about 180 px or more)', () => {
@@ -124,13 +153,16 @@ describe('play layout', () => {
           assert.ok(layout.controls >= 0);
           const other = playLayout({ width, height, device, scheme });
           assert.deepEqual(other, layout, 'pure');
+          assert.equal(Math.min(layout.fieldWidth, layout.fieldHeight), layout.field, 'field is the short side');
+          assert.ok(Math.max(layout.fieldWidth, layout.fieldHeight) <= Math.floor(layout.field * ZOOMED_MAX_ASPECT));
+          if (!layout.zoomed) assert.equal(layout.fieldWidth, layout.fieldHeight, 'square when not zoomed');
           if (layout.field === 120) return;
           if (layout.arrange === 'side') {
-            assert.ok(layout.field + 2 * layout.controls <= width);
-            assert.ok(layout.hud + layout.field <= height);
+            assert.ok(layout.fieldWidth + 2 * layout.controls <= width);
+            assert.ok(layout.hud + layout.fieldHeight <= height);
           } else {
-            assert.ok(layout.field <= width);
-            assert.ok(layout.hud + layout.field + layout.controls <= height);
+            assert.ok(layout.fieldWidth <= width);
+            assert.ok(layout.hud + layout.fieldHeight + layout.controls <= height);
           }
         },
       ),

@@ -277,7 +277,9 @@ describe('client shell in the browser', { skip }, () => {
         const rect = (sel: string): DOMRect => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
         return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: rect('.build-btn').toJSON() };
       }) as { field: DOMRect; stick: DOMRect; build: DOMRect };
-      assert.ok(Math.abs(layout.field.width - layout.field.height) <= 1, 'playfield is square');
+      // D-039: a phone field zooms and follows the beaver, filling the free height.
+      assert.equal(await page.getAttribute('.play', 'data-zoomed'), 'true');
+      assert.ok(layout.field.height >= layout.field.width && layout.field.height <= layout.field.width * 1.61, 'portrait playfield is tall');
       assert.ok(layout.stick.top >= layout.field.bottom - 1, 'stick sits below the playfield');
       assert.ok(layout.build.top >= layout.field.bottom - 1, 'build button sits below the playfield');
       assert.ok(layout.build.height >= 44 && layout.build.width >= 44);
@@ -303,7 +305,7 @@ describe('client shell in the browser', { skip }, () => {
         const rect = (sel: string): DOMRect => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
         return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: rect('.build-btn').toJSON() };
       }) as { field: DOMRect; stick: DOMRect; build: DOMRect };
-      assert.ok(Math.abs(rotated.field.width - rotated.field.height) <= 1, 'still square after rotation');
+      assert.ok(rotated.field.width >= rotated.field.height && rotated.field.width <= rotated.field.height * 1.61, 'landscape playfield is wide');
       assert.ok(rotated.stick.right <= rotated.field.left + 1, 'stick moves beside the playfield');
       assert.ok(rotated.build.left >= rotated.field.right - 1, 'build button moves beside the playfield');
       await assertNoPageScroll(page, 'landscape play');

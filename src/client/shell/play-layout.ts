@@ -12,14 +12,15 @@ import type { SettingsStore } from './settings.ts';
  * leaves room for the controls, and the controls for the device class: a
  * floating stick and a big Build button on phones and tablets, a 3 x 3
  * movement pad, Build and key hints on desktops. `playLayout` decides
- * whether the controls go beside the field or in a band below it. Resizing
- * or rotating only recomputes sizes and reports the new field size; nothing
- * is rebuilt, so the round, the screen state and the input bindings survive.
+ * whether the controls go beside the field or in a band below it, and lets
+ * a zoomed field (D-039) grow along the free axis. Resizing or rotating
+ * only recomputes sizes and reports the new field size; nothing is rebuilt,
+ * so the round, the screen state and the input bindings survive.
  */
 
 export type PlayStage = {
   root: HTMLElement;
-  /** The square playfield; the game renders into `gameHost`. */
+  /** The playfield (square unless zoomed, D-039); the game renders into `gameHost`. */
   field: HTMLElement;
   gameHost: HTMLElement;
   /** Countdown and pause messages sit above the game. */
@@ -200,7 +201,10 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     const layout = playLayout({ width: rect.width, height: rect.height, device: nowDevice, scheme });
     root.dataset.device = nowDevice;
     root.dataset.arrange = layout.arrange;
+    root.dataset.zoomed = String(layout.zoomed);
     root.style.setProperty('--field', `${layout.field}px`);
+    root.style.setProperty('--field-w', `${layout.fieldWidth}px`);
+    root.style.setProperty('--field-h', `${layout.fieldHeight}px`);
     root.style.setProperty('--hud-h', `${layout.hud}px`);
     root.style.setProperty('--controls', `${layout.controls}px`);
   };
@@ -208,10 +212,14 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   rootObserver.observe(root);
 
   let size = 0;
+  let tall = 0;
   const observer = new ResizeObserver(() => {
-    const next = Math.floor(field.getBoundingClientRect().width);
-    if (next > 0 && next !== size) {
+    const box = field.getBoundingClientRect();
+    const next = Math.floor(box.width);
+    const nextTall = Math.floor(box.height);
+    if (next > 0 && (next !== size || nextTall !== tall)) {
       size = next;
+      tall = nextTall;
       root.style.setProperty('--field-px', `${size}px`);
       options.onResize?.(size);
     }

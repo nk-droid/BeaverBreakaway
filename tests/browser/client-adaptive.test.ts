@@ -4,8 +4,8 @@
  * Each device class plays a practice round in its own browser context
  * (phones and tablets with `hasTouch` and `isMobile`, so `(pointer: coarse)`
  * matches; desktops with a mouse) and is resized through that class's target
- * sizes mid-round. At every size: no page scroll, the whole square field in
- * view, the right control set with large enough targets, and the round
+ * sizes mid-round. At every size: no page scroll, the whole field in view
+ * (square, or longer along the free axis when the camera zooms, D-039), the right control set with large enough targets, and the round
  * still running. The controls are driven for real and read back from the
  * live transcript as Compass indexes (0 east, 64 south, 128 west, 192
  * north, 256 idle).
@@ -120,6 +120,7 @@ type Snapshot = {
   device: string;
   controls: string;
   arrange: string;
+  zoomed: boolean;
   scrollW: number;
   scrollH: number;
   innerW: number;
@@ -150,6 +151,7 @@ const snapshot = (page: Page): Promise<Snapshot> =>
       device: play?.dataset.device ?? '',
       controls: play?.dataset.controls ?? '',
       arrange: play?.dataset.arrange ?? '',
+      zoomed: play?.dataset.zoomed === 'true',
       scrollW: root.scrollWidth,
       scrollH: root.scrollHeight,
       innerW: innerWidth,
@@ -176,7 +178,14 @@ const checkLayout = (s: Snapshot, kind: Kind, label: string): void => {
   assert.equal(s.arrange, EXPECTED[label], `${label}: arrangement`);
   assert.ok(s.scrollW <= s.innerW && s.scrollH <= s.innerH, `${label}: no page scroll (${s.scrollW}x${s.scrollH})`);
   assert.ok(inside(s.field, s), `${label}: the whole field is visible`);
-  assert.ok(Math.abs(s.field.width - s.field.height) <= 1, `${label}: the field is square`);
+  if (s.zoomed) {
+    // D-039: a zoomed field follows the beaver, so it may grow along the free axis.
+    const aspect = Math.max(s.field.width, s.field.height) / Math.min(s.field.width, s.field.height);
+    assert.ok(aspect <= 1.61, `${label}: zoomed field within 1.6:1 (${s.field.width}x${s.field.height})`);
+    assert.ok(Math.min(s.field.width, s.field.height) < 672, `${label}: only small fields zoom`);
+  } else {
+    assert.ok(Math.abs(s.field.width - s.field.height) <= 1, `${label}: the field is square`);
+  }
   assert.ok(s.field.top >= s.hud.bottom - 0.5, `${label}: the field sits under the HUD`);
   assert.ok(inside(s.build, s), `${label}: Build is on screen`);
   assert.ok(!overlaps(s.build, s.field), `${label}: Build does not cover the field`);
