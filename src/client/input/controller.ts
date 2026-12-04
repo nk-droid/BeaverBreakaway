@@ -1,11 +1,13 @@
 import { KeyboardState, bindKeyboard } from './keyboard.ts';
+import { PadState, bindPad } from './pad.ts';
 import { IDLE } from './quantize.ts';
 import { JoystickState, bindBuildButton, bindJoystick } from './touch.ts';
 
 /**
- * Merges keyboard and touch into the engine's input shape. The game calls
- * `sample()` once per input sample (10 Hz); the result has exactly the
- * InputFrame fields except the sample number, which the game assigns.
+ * Merges the keyboard, the touch stick and the on-screen pad into the
+ * engine's input shape. The game calls `sample()` once per input sample;
+ * the result has exactly the InputFrame fields except the sample number,
+ * which the game assigns.
  * `build` is a one-shot latch: a press is reported by exactly one sample.
  */
 export type ControlSample = { direction: number; build: boolean };
@@ -38,13 +40,17 @@ export const buildHintLabel = (hint: BuildHint): { label: string; detail: string
 export type InputSurface = {
   window?: Window;
   stickZone?: HTMLElement | null;
+  /** The on-screen 3 x 3 movement pad. */
+  pad?: HTMLElement | null;
   buildButton?: HTMLElement | null;
 };
 
 export class InputController {
   readonly keyboard = new KeyboardState();
   readonly joystick = new JoystickState();
+  readonly pad = new PadState();
   private buttonLatched = false;
+  private readonly changeListeners = new Set<() => void>();
   private enabled = false;
   private hint: BuildHint = { kind: 'none' };
   private bindings: { destroy(): void }[] = [];
@@ -53,8 +59,10 @@ export class InputController {
   /** Wires DOM sources. Safe to call once per play layout; `destroy` undoes it. */
   attach(surface: InputSurface): void {
     const isActive = (): boolean => this.enabled;
-    this.bindings.push(bindKeyboard(this.keyboard, { ...(surface.window ? { target: surface.window } : {}), isActive }));
-    if (surface.stickZone) this.bindings.push(bindJoystick(surface.stickZone, this.joystick, { isActive }));
+    const onChange = (): void => this.changed();
+    this.bindings.push(bindKeyboard(this.keyboard, { ...(surface.window ? { target: surface.window } : {}), isActive, onChange }));
+    if (surface.stickZone) this.bindings.push(bindJoystick(surface.stickZone, this.joystick, { isActive, onChange }));
+    if (surface.pad) this.bindings.push(bindPad(surface.pad, this.pad, { isActive, onChange }));
     if (surface.buildButton) {
       this.bindings.push(bindBuildButton(surface.buildButton, { isActive, press: () => this.pressBuild() }));
     }
@@ -93,18 +101,37 @@ export class InputController {
   reset(): void {
     this.keyboard.clear();
     this.joystick.reset();
+    this.pad.reset();
     this.buttonLatched = false;
+    this.changed();
   }
 
-  /** Touch wins while the stick is deflected; otherwise the keyboard decides. */
+  /** The direction a sample would read now, without consuming a build press. */
+  currentDirection(): number {
+    const stick = this.joystick.direction();
+    if (stick !== IDLE) return stick;
+    const pad = this.pad.direction();
+    if (this.pad.active) return pad;
+    return this.keyboard.direction();
+  }
+
+  /** Called whenever held keys, the pad or the stick change (to mirror them on screen). */
+  onChange(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  private changed(): void {
+    for (const listener of this.changeListeners) listener();
+  }
+
+  /** The stick wins while deflected, then a held pad button, then the keys. */
   sample(): ControlSample {
     const keyboardBuild = this.keyboard.takeBuild();
     const buttonBuild = this.buttonLatched;
     this.buttonLatched = false;
     if (!this.enabled) return { direction: IDLE, build: false };
-    const stick = this.joystick.direction();
-    const direction = stick !== IDLE ? stick : this.keyboard.direction();
-    return { direction, build: keyboardBuild || buttonBuild };
+    return { direction: this.currentDirection(), build: keyboardBuild || buttonBuild };
   }
 
   get buildHint(): BuildHint {
@@ -126,5 +153,6 @@ export class InputController {
     this.bindings = [];
     this.hintListeners.clear();
     this.setEnabled(false);
+    this.changeListeners.clear();
   }
 }

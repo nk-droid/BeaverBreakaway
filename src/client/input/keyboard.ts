@@ -130,7 +130,7 @@ export type KeyboardBinding = { destroy(): void };
  */
 export const bindKeyboard = (
   state: KeyboardState,
-  options: { target?: Window; isActive: () => boolean }
+  options: { target?: Window; isActive: () => boolean; onChange?: () => void }
 ): KeyboardBinding => {
   const target = options.target ?? window;
   const onDown = (event: KeyboardEvent): void => {
@@ -140,12 +140,21 @@ export const bindKeyboard = (
     if (isTypingTarget(focused) || isTypingTarget(event.target instanceof Element ? event.target : null)) return;
     const code = normalizeKey(event.code, event.key);
     if (isBuildKey(code) && isActivatable(focused)) return;
-    if (state.keyDown(code, event.repeat)) event.preventDefault();
+    if (state.keyDown(code, event.repeat)) {
+      event.preventDefault();
+      if (!event.repeat) options.onChange?.();
+    }
   };
   const onUp = (event: KeyboardEvent): void => {
-    if (state.keyUp(normalizeKey(event.code, event.key)) && options.isActive()) event.preventDefault();
+    if (state.keyUp(normalizeKey(event.code, event.key))) {
+      if (options.isActive()) event.preventDefault();
+      options.onChange?.();
+    }
   };
-  const release = (): void => state.clear();
+  const release = (): void => {
+    state.clear();
+    options.onChange?.();
+  };
   const onVisibility = (): void => {
     if (target.document.hidden) state.clear();
   };

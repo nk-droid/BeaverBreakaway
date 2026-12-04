@@ -104,6 +104,8 @@ export const bindJoystick = (
   const down = (event: PointerEvent): void => {
     if (!options.isActive()) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // The stick scales with the screen, so its throw follows the drawn base.
+    if (base && base.offsetWidth > 0) state.radius = base.offsetWidth / 2;
     if (!state.begin(event.pointerId, event.clientX, event.clientY)) return;
     event.preventDefault();
     try {
