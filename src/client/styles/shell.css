@@ -2939,8 +2939,11 @@ dialog.settings {
 
 .lobby-card,
 .live-results-card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+  max-height: 100%;
+  overflow: auto;
   width: min(100%, 480px);
   padding: 16px 18px;
   text-align: center;
@@ -2948,6 +2951,11 @@ dialog.settings {
 
 .live-results-card {
   width: min(100%, 560px);
+}
+
+/* The shared results pieces carry grid areas for the solo results page; here they simply stack. */
+.live-results-card > * {
+  grid-area: auto;
 }
 
 .lobby-kind {
