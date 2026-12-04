@@ -20,6 +20,7 @@ import type {
   LiveInputBatch,
   LiveJoinResponse,
   LiveLeaveRequest,
+  LiveLeaveResponse,
   LiveMatchSnapshot,
   LiveResultResponse,
 } from '../../shared/contracts/live.ts';
@@ -334,8 +335,8 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
 
     /** POST /api/live/leave: only before the round starts. */
     liveLeave: (matchId: string, call?: CallOptions) =>
-      request<{ ok?: boolean }>(
-        { method: 'POST', path: '/live/leave', body: json({ matchId } satisfies LiveLeaveRequest), idempotent: true, expect: [] },
+      request<LiveLeaveResponse>(
+        { method: 'POST', path: '/live/leave', body: json({ matchId } satisfies LiveLeaveRequest), idempotent: true, expect: ['matchId', 'left'] },
         call
       ),
 
