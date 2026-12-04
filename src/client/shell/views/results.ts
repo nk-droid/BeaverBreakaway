@@ -270,18 +270,18 @@ export const mountResults: MountResults = (container, model, actions, context) =
   );
   const note = details.carriedNote ? h('p', { class: 'result-note' }, icon('alert'), h('span', { text: details.carriedNote })) : null;
 
-  // Verified: personal best now, rank and streak read back from the server.
+  // Verified: the personal best joins the cards; rank and streak are read back from the server.
   const standingRow = h('div', { class: 'result-standing', role: 'status' });
   let standing: Standing | null = null;
   if (verified) {
     const r = model.receipt;
-    standingRow.append(
-      statChip('trophy', 'Your best', String(r.personalBest), r.improved ? 'is-new' : ''),
-      h('p', { class: 'result-loading', text: 'Checking your rank…' })
-    );
+    const best = card('trophy', 'Your best', String(r.personalBest), r.improved ? ' New!' : undefined);
+    if (r.improved) best.classList.add('is-new');
+    cards.append(best);
+    standingRow.append(h('p', { class: 'result-loading', text: 'Checking your rank…' }));
     void actions.standing().then((s) => {
       standing = s;
-      standingRow.replaceChildren(statChip('trophy', 'Your best', String(r.personalBest), r.improved ? 'is-new' : ''));
+      standingRow.replaceChildren();
       if (s?.rank != null && s.participants > 0) standingRow.append(statChip('podium', 'Rank', `${s.rank} of ${s.participants}`));
       else standingRow.append(statChip('podium', 'Rank', 'updating'));
       if (s?.streak && s.streak.current > 0) standingRow.append(statChip('flame', 'Streak', plural(s.streak.current, 'day')));

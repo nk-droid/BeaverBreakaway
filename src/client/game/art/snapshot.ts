@@ -257,9 +257,12 @@ export const paintSnapshot = (ctx: CanvasRenderingContext2D, manifest: DailyMani
   sorted.sort((a, b) => a.y - b.y);
   for (const d of sorted) d.draw();
   if (options.route) {
-    paintRoute(ctx, options.route, unit, 1 / snapshotScale(manifest, px, cssSize).css);
+    const cssPx = 1 / snapshotScale(manifest, px, cssSize).css;
+    paintRoute(ctx, options.route, unit, cssPx, 'lines');
     const f = options.route.finish;
     drawBeaverAt(ctx, f.x * unit, f.y * unit, f.facing, 4, beaverScale);
+    // Markers last, so the beaver never hides a deposit.
+    paintRoute(ctx, options.route, unit, cssPx, 'markers');
   }
 
   // Cost badges on top, never hidden.
@@ -294,7 +297,11 @@ export const routeStyle = (carried: number): { color: string; width: number; das
  * `cssPx` is world pixels per CSS pixel, so line widths stay the same on
  * screen at any size.
  */
-const paintRoute = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number, cssPx: number): void => {
+const paintRoute = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number, cssPx: number, layer: 'lines' | 'markers'): void => {
+  if (layer === 'markers') {
+    paintMarkers(ctx, route, unit, cssPx);
+    return;
+  }
   const pts = route.samples.map((p) => ({ x: p.x * unit, y: p.y * unit, c: p.carried }));
   if (pts.length < 2) return;
   const runs: { from: number; to: number; c: number }[] = [];
@@ -335,6 +342,14 @@ const paintRoute = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  ctx.restore();
+};
+
+/** The route's markers: the start flag, a hammer per build and a "+N" pill per deposit. */
+const paintMarkers = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number, cssPx: number): void => {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   // Start: a little flag.
   const sx = route.start.x * unit;
   const sy = route.start.y * unit;
@@ -377,14 +392,22 @@ const paintRoute = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: number
   ctx.font = `800 ${11 * cssPx}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  const h = 15 * cssPx;
   for (const d of route.deposits) {
     let x = d.x * unit;
     let y = d.y * unit - 16 * cssPx;
-    while (placed.some((p) => Math.abs(p.x - x) < 30 * cssPx && Math.abs(p.y - y) < 15 * cssPx)) y -= 15 * cssPx;
+    // Stack upward; near the top edge, stack below the point instead.
+    let step = -15 * cssPx;
+    while (placed.some((p) => Math.abs(p.x - x) < 30 * cssPx && Math.abs(p.y - y) < 15 * cssPx)) {
+      y += step;
+      if (y - h / 2 < 3 * cssPx && step < 0) {
+        step = 15 * cssPx;
+        y = d.y * unit + 16 * cssPx;
+      }
+    }
     placed.push({ x, y });
     const label = `+${d.count}`;
     const w = ctx.measureText(label).width + 10 * cssPx;
-    const h = 15 * cssPx;
     x = Math.max(w / 2 + 2 * cssPx, x);
     roundRect(ctx, x - w / 2, y - h / 2, w, h, h / 2);
     ctx.fillStyle = '#f6b94f';

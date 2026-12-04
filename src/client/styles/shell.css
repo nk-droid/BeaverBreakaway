@@ -967,6 +967,16 @@
   white-space: nowrap;
 }
 
+.result-card.is-new {
+  border-color: var(--gold-deep);
+  background: #fff1c9;
+}
+
+.result-card.is-new small {
+  color: var(--gold-deep);
+  font-weight: 800;
+}
+
 .result-card-value small {
   color: var(--ink-soft);
   font-size: 12px;
