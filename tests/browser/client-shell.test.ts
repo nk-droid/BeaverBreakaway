@@ -263,7 +263,7 @@ describe('client shell in the browser', { skip }, () => {
   });
 
   it('starts a ranked round, steers with the touch stick and survives rotation without resetting', async () => {
-    const { context, page, errors } = await open('/game.html?touch=1', SIZES.portrait);
+    const { context, page, errors } = await open('/game.html?touch=1&ranked=solo', SIZES.portrait);
     try {
       await toLaunch(page);
       await page.click('.launch-play');

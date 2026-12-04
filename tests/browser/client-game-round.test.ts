@@ -153,7 +153,7 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
   });
 
   it('replays a keyboard-played ranked round identically and survives rotation (G12)', async () => {
-    const { page, errors, close } = await openGame('touch=0', 'g12player');
+    const { page, errors, close } = await openGame('touch=0&ranked=solo', 'g12player');
     try {
       await page.click('.launch-play');
       await waitForScreen(page, 'Countdown');

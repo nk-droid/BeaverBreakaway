@@ -125,7 +125,7 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
   it('verifies a ranked round with rank, and a lost submit response gets the same receipt', async () => {
     const user = 'verifier';
     await control(`dropSubmitFor=${user}`);
-    const { page, errors, close } = await openGame(user, 'touch=0&autopilot=1');
+    const { page, errors, close } = await openGame(user, 'touch=0&autopilot=1&ranked=solo');
     const submits: string[] = [];
     page.on('request', (request) => {
       if (request.method() === 'POST' && request.url().endsWith('/api/runs/submit')) submits.push(request.postData() ?? '');
@@ -164,7 +164,7 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
   it('never shows verified while saving fails, keeps the run through a reload and recovers it (R12)', async () => {
     const user = 'reloader';
     await control(`failSubmitFor=${user}`);
-    const { page, errors, close } = await openGame(user, 'touch=0&autopilot=1', { width: 844, height: 390 });
+    const { page, errors, close } = await openGame(user, 'touch=0&autopilot=1&ranked=solo', { width: 844, height: 390 });
     try {
       await page.click('.launch-play');
       await screenIs(page, ['SubmissionRetry'], 120_000);
