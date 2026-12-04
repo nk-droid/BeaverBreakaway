@@ -158,7 +158,7 @@ describe('map snapshots in the browser', { skip, concurrency: false }, () => {
     const { context, page, errors } = await open('/game.html', { width: 390, height: 844 });
     try {
       await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
-      await page.click('.launch-more .btn:has-text("Leaderboard")');
+      await page.click('.launch-more .btn:has-text("Ranks")');
       await page.click('#tab-archive');
       await page.waitForSelector('canvas.archive-thumb');
       await waitForDiorama(page, 'canvas.archive-thumb');

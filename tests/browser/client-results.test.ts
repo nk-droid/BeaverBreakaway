@@ -152,7 +152,7 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
       const board = await apiAs<LeaderboardResponse>(user, '/api/leaderboard');
       assert.equal(board.me?.score, shown);
       assert.equal(await page.evaluate(() => localStorage.getItem('bb:pending')), null, 'nothing left pending on the device');
-      await page.click('.results-actions .btn:has-text("Copy result")');
+      await page.click('.results-actions .btn:has-text("Copy")');
       await page.waitForFunction(() => (document.querySelector('.share-status')?.textContent ?? '').length > 0);
       await noPageScroll(page, 'verified results');
       assert.deepEqual(errors, []);
@@ -191,7 +191,7 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
   it('shows shared ranks, pagination, the caller’s row and the previous day', async () => {
     const { page, errors, close } = await openGame('watcher', 'touch=0', { width: 1280, height: 800 });
     try {
-      await page.click('.launch-more .btn:has-text("Leaderboard")');
+      await page.click('.launch-more .btn:has-text("Ranks")');
       await page.waitForSelector('.board-row');
       const ranks = await page.$$eval('.board-row .board-rank b', (els) => els.map((e) => Number(e.textContent)));
       assert.deepEqual(ranks.slice(0, 4), [1, 1, 3, 3], 'tied players share a rank and the next rank skips');
@@ -223,7 +223,7 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
   it('explains unplayable archive days and practices a past day’s own map (D06, D08)', async () => {
     const { page, errors, close } = await openGame('historian', 'touch=0', { width: 390, height: 844 });
     try {
-      await page.click('.launch-more .btn:has-text("Leaderboard")');
+      await page.click('.launch-more .btn:has-text("Ranks")');
       await page.click('#tab-archive');
       await page.waitForSelector('.archive-entry');
       const entries = page.locator('.archive-entry');
@@ -233,8 +233,8 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
       assert.equal(await voided.locator('button:has-text("Practice")').count(), 0);
       const unsupported = page.locator('.archive-entry[data-playable="false"]', { hasText: 'can no longer run' });
       assert.equal(await unsupported.count(), 1, 'an unsupported-rules day says so honestly');
-      const yesterday = page.locator('.archive-entry', { hasText: 'Practice this day' }).first();
-      await yesterday.locator('button:has-text("Practice this day")').click();
+      const yesterday = page.locator('.archive-entry[data-today="false"][data-playable="true"]').first();
+      await yesterday.locator('button:has-text("Practice")').click();
       await screenIs(page, ['Countdown'], 15_000);
       assert.match((await page.textContent('.countdown-note')) ?? '', /Practice: The Shortcut \(Daily #\d+\)/);
       assert.equal(await page.getAttribute('.play-hud .mode-badge', 'data-mode'), 'practice');
