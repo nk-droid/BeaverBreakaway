@@ -8,8 +8,8 @@
 export type Pose = { x: number; y: number; angle: number };
 
 /** World units between the beaver and the first log, and between logs. */
-export const TRAIN_LEAD = 640;
-export const TRAIN_SPACING = 600;
+export const TRAIN_LEAD = 820;
+export const TRAIN_SPACING = 690;
 /** The path is sampled at this spacing. */
 const STEP = 48;
 
@@ -71,3 +71,22 @@ export class TrainPath {
     this.points.push({ x, y });
   }
 }
+
+/** How far (px) carried log `index` lifts off the ground as the beaver walks: a hop per stride, each log a beat behind the one ahead. */
+export const logBounce = (walked: number, index: number, height = 2.6): number => Math.abs(Math.sin(walked / 19 - index * 0.85)) * height;
+
+/**
+ * Points along a rope hanging between `a` and `b`: a quadratic curve whose
+ * middle drops `sag` px (gravity is down the screen). Includes both ends.
+ */
+export const ropeSag = (a: { x: number; y: number }, b: { x: number; y: number }, sag: number, segments = 6): { x: number; y: number }[] => {
+  const cx = (a.x + b.x) / 2;
+  const cy = (a.y + b.y) / 2 + sag * 2;
+  const out: { x: number; y: number }[] = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const u = 1 - t;
+    out.push({ x: u * u * a.x + 2 * u * t * cx + t * t * b.x, y: u * u * a.y + 2 * u * t * cy + t * t * b.y });
+  }
+  return out;
+};
