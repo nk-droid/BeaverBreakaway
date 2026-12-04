@@ -433,7 +433,8 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
             }
           });
           const page = await context.newPage();
-          await page.goto(`${base}/game.html`, { waitUntil: 'networkidle' });
+          // ranked=solo keeps the solo ranked round (live races have their own HUD checks).
+          await page.goto(`${base}/game.html?ranked=solo`, { waitUntil: 'networkidle' });
           await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
           await page.click('.launch-play');
           await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Playing', null, { timeout: 15_000 });
