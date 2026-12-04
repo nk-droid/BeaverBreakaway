@@ -2319,6 +2319,55 @@ dialog.settings h2 {
   }
 }
 
+/*
+ * Phones under about 420 px: the stats at their widest (12/12, a three-digit
+ * score) and the mode word no longer fit side by side, so the badge keeps its
+ * icon and shape (leaf and dashed for practice, trophy and solid for ranked)
+ * and its word only for screen readers.
+ */
+@media (max-width: 419px) {
+  .play-hud .mode-badge {
+    gap: 0;
+    padding: 3px 5px;
+  }
+
+  .play-hud .mode-badge .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .play-hud .mode-badge > span:not(.icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .play-hud,
+  .hud-stats,
+  .hud-tools {
+    gap: 3px;
+  }
+
+  .hud-stat {
+    gap: 3px;
+    padding: 3px 5px;
+  }
+
+  .hud-stat .icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .hud-value {
+    font-size: 15px;
+  }
+}
+
 /* ---- field */
 
 .play-field-cell {

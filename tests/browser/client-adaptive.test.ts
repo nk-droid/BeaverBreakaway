@@ -413,4 +413,67 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
       await desktop.context.close();
     }
   });
+
+  it('the HUD items never overlap on narrow phones, in practice and ranked, even with the widest values', async () => {
+    if (!browser) throw new Error('no browser');
+    const run = Date.now().toString(36);
+    // 430 x 932 is the narrowest common phone that still shows the mode word.
+    for (const [width, height] of [[320, 640], [360, 740], [390, 844], [430, 932]] as const) {
+      for (const mode of ['practice', 'ranked'] as const) {
+        const label = `${width}x${height} ${mode}`;
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+        try {
+          // A signed-in visitor plays ranked; a logged-out one practises.
+          await context.addCookies([{ name: 'u', value: mode === 'ranked' ? `hud${width}${run}` : 'none', url: base }]);
+          await context.addInitScript(() => {
+            try {
+              localStorage.setItem('bb:settings', JSON.stringify({ sound: false, reducedMotion: true, helpSeen: true }));
+            } catch {
+              // Storage unavailable: defaults apply.
+            }
+          });
+          const page = await context.newPage();
+          await page.goto(`${base}/game.html`, { waitUntil: 'networkidle' });
+          await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
+          await page.click('.launch-play');
+          await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Playing', null, { timeout: 15_000 });
+          assert.equal(await page.getAttribute('.play-hud .mode-badge', 'data-mode'), mode, `${label}: mode`);
+          // As the round shows it now, then with the widest values it can show (measured before the next HUD update).
+          for (const stress of [false, true]) {
+            const hud = await page.evaluate((wide) => {
+              if (wide) {
+                const set = (stat: string, text: string, data: Record<string, string>): void => {
+                  const el = document.querySelector<HTMLElement>(`.hud-stat[data-stat="${stat}"]`)!;
+                  el.querySelector('.hud-value')!.textContent = text;
+                  Object.assign(el.dataset, data);
+                };
+                set('time', '0:09', { warn: 'true' });
+                set('banked', '188', {});
+                set('carried', '12/12', { full: 'true' });
+              }
+              const box = (sel: string) => {
+                const r = document.querySelector(sel)!.getBoundingClientRect();
+                return { sel, left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+              };
+              const items = ['.hud-stat[data-stat="time"]', '.hud-stat[data-stat="banked"]', '.hud-stat[data-stat="carried"]', '.play-hud .mode-badge', '.play-hud .sound-toggle'].map(box);
+              return { items, hud: box('.play-hud'), badge: document.querySelector('.play-hud .mode-badge')!.textContent ?? '' };
+            }, stress);
+            const tag = `${label}${stress ? ' (widest values)' : ''}`;
+            for (let i = 0; i < hud.items.length; i += 1) {
+              const a = hud.items[i]!;
+              assert.ok(a.left >= hud.hud.left - 0.5 && a.right <= hud.hud.right + 0.5 && a.top >= hud.hud.top - 0.5 && a.bottom <= hud.hud.bottom + 0.5, `${tag}: ${a.sel} inside the HUD`);
+              for (const b of hud.items.slice(i + 1)) {
+                assert.ok(a.right <= b.left + 0.5 || b.right <= a.left + 0.5, `${tag}: ${a.sel} (${a.left.toFixed(0)}-${a.right.toFixed(0)}) clear of ${b.sel} (${b.left.toFixed(0)}-${b.right.toFixed(0)})`);
+              }
+            }
+            const sound = hud.items[4]!;
+            assert.ok(sound.width >= 44 && sound.height >= 44, `${tag}: sound button ${sound.width}x${sound.height} >= 44`);
+            assert.match(hud.badge, mode === 'ranked' ? /Ranked/i : /Practice/i, `${tag}: the badge still names the mode for screen readers`);
+          }
+        } finally {
+          await context.close();
+        }
+      }
+    }
+  });
 });
