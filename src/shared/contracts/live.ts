@@ -231,6 +231,8 @@ export const LiveKeys = {
   current: (userId: string) => `${KEY_PREFIX}live:user:${userId}`,
   /** JSON LiveResultResponse without `me`, written once. */
   result: (matchId: string) => `${KEY_PREFIX}live:result:${matchId}`,
+  /** Sorted set: match IDs the user held a seat in (score = round start), for data deletion. Same TTL as the newest match. */
+  userMatches: (userId: string) => `${KEY_PREFIX}live:seats:${userId}`,
 } as const;
 
 export type LiveMatchRecord = {

@@ -26,6 +26,14 @@ import { decodeJson, readJson, type StoreDeps } from './json.ts';
 
 export const LIVE_MATCH_ID = /^\d{10,15}-\d{1,4}$/;
 
+/**
+ * A deleted player's seat keeps its slot and inputs (so everyone else's
+ * replay and standings stay exactly the same) but loses its identity.
+ */
+export const LIVE_TOMBSTONE_NAME = 'Deleted player';
+export const liveTombstoneId = (slot: number): string => `deleted:${slot}`;
+export const isLiveTombstone = (userId: string): boolean => userId.startsWith('deleted:');
+
 /** Deterministic match ID for a round's room: `${roundStartMs}-${roomIndex}`. */
 export const liveMatchId = (roundStartMs: number, roomIndex: number): string => `${roundStartMs}-${roomIndex}`;
 

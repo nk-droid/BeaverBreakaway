@@ -41,8 +41,12 @@ import {
   readSlotInputs,
   storeFirstSamples,
   encodeSample,
+  isLiveTombstone,
+  LIVE_TOMBSTONE_NAME,
+  liveTombstoneId,
   withTransaction,
   type StoredLiveResult,
+  type TxWriter,
 } from '../storage/index.ts';
 import type { LiveScorer } from './live-engine.ts';
 import { UNAVAILABLE_PLAYER, liveSourceId, recordLiveScore } from './ranking.ts';
@@ -131,6 +135,21 @@ const currentMatch = async (deps: Deps, userId: string, now: number): Promise<Li
   return match && now < liveFinishAt(match.roundStartMs) && match.slots.some((slot) => slot.userId === userId) ? match : null;
 };
 
+/**
+ * Records the seat in the player's match index (for data deletion). The
+ * index expires with the newest match; members past retention are pruned on
+ * the next join.
+ */
+const indexSeat = async (tx: TxWriter, userId: string, matchId: string, start: number): Promise<void> => {
+  await tx.zAdd(LiveKeys.userMatches(userId), { member: matchId, score: start });
+  await tx.expireAt(LiveKeys.userMatches(userId), liveExpiresAt(start));
+};
+
+const pruneSeatIndex = async (deps: Deps, userId: string, now: number): Promise<void> => {
+  const expired = await deps.redis.zRangeByScore(LiveKeys.userMatches(userId), 0, now - liveExpiresAt(0), 200);
+  if (expired.length > 0) await deps.redis.zRem(LiveKeys.userMatches(userId), expired.map((row) => row.member));
+};
+
 type JoinDecision = { kind: 'joined' | 'existing'; match: LiveMatchRecord } | { kind: 'retry' };
 
 /**
@@ -167,6 +186,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
   const start = nextRoundStart(now);
   if (start >= day.closesAt) return fail('DAILY_CLOSED', "Today's last live round has already started. A new daily opens at 00:00 UTC.");
   const displayName = username ?? (await deps.reddit.displayName(userId).catch(() => null)) ?? UNAVAILABLE_PLAYER;
+  await pruneSeatIndex(deps, userId, now);
 
   for (let round = 0; round < 8; round += 1) {
     // Choose a target outside the transaction, then watch only what the seat
@@ -194,6 +214,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
           return commit<JoinDecision>({ kind: 'joined', match: joined }, async (tx) => {
             await putMatch(tx, joined);
             await tx.set(LiveKeys.current(userId), joined.matchId, { expireAtMs: liveExpiresAt(start) });
+            await indexSeat(tx, userId, joined.matchId, start);
           });
         }
         if (target) return abort({ kind: 'retry' });
@@ -212,6 +233,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
           await tx.zAdd(LiveKeys.round(start), { member: matchId, score: roomIndex });
           await tx.expireAt(LiveKeys.round(start), liveExpiresAt(start));
           await tx.set(LiveKeys.current(userId), matchId, { expireAtMs: liveExpiresAt(start) });
+          await indexSeat(tx, userId, matchId, start);
         });
       },
       { maxRetries: 3 }
@@ -250,6 +272,7 @@ export const leaveLive = async (deps: Deps, body: unknown): Promise<LiveLeaveRes
     return commit<Leave>({ kind: 'left', match: left }, async (tx) => {
       await putMatch(tx, left);
       if (pointer === matchId) await tx.del(LiveKeys.current(userId));
+      await tx.zRem(LiveKeys.userMatches(userId), [matchId]);
     });
     // Joiners to the same room rewrite its record, so a leave gets the join's retry budget.
   }, { maxRetries: 6 });
@@ -438,7 +461,9 @@ export const ensureLiveResult = async (
     result = {
       matchId: match.matchId,
       dayKey: match.dayKey,
-      standings: standingsOf(replay.summaries, match),
+      // Stored without names: they are read from the match record, so a deleted
+      // player's tombstone shows wherever the result is served.
+      standings: standingsOf(replay.summaries, match).map((standing) => ({ ...standing, displayName: '' })),
       finalStateHash: replay.finalStateHash,
     };
   }
@@ -446,11 +471,20 @@ export const ensureLiveResult = async (
   return { result: (await readLiveResult(deps, match.matchId)) ?? result, stored: false };
 };
 
+/** The stored result with each seat's current display name (a tombstone after deletion). */
+export const namedResult = (result: StoredLiveResult, match: LiveMatchRecord): StoredLiveResult => ({
+  ...result,
+  standings: result.standings.map((standing) => ({
+    ...standing,
+    displayName: match.slots[standing.slot]?.displayName ?? UNAVAILABLE_PLAYER,
+  })),
+});
+
 /** Records one slot's score on the daily leaderboard (idempotent). */
 const recordSlot = async (deps: Deps, match: LiveMatchRecord, result: StoredLiveResult, slot: number): Promise<void> => {
   const seat = match.slots[slot];
   const standing = result.standings.find((s) => s.slot === slot);
-  if (!seat || !standing) return;
+  if (!seat || !standing || isLiveTombstone(seat.userId)) return;
   const outcome = await recordLiveScore(deps, {
     day: match.dayKey,
     userId: seat.userId,
@@ -459,6 +493,7 @@ const recordSlot = async (deps: Deps, match: LiveMatchRecord, result: StoredLive
     bestHaul: standing.bestHaul,
     bridgesBuilt: standing.bridgesBuilt,
     challengeId: match.challengeId,
+    seat: { matchId: match.matchId, slot },
   });
   if (outcome.status === 'conflict') throw new Error('live score kept conflicting');
 };
@@ -520,7 +555,7 @@ export const liveResult = async (deps: Deps, engine: LiveScorer, body: unknown):
       participants: standing.participants,
     };
   }
-  return { ...result, me };
+  return { ...namedResult(result, match), me };
 };
 
 /**
@@ -554,4 +589,65 @@ export const settleFinishedRounds = async (
     }
   }
   return { matches, failed };
+};
+
+// ------------------------------------------------------------ data deletion
+
+export const FORGET_MATCHES_PER_REQUEST = 100;
+
+type Forgotten = { kind: 'removed' | 'tombstoned'; match: LiveMatchRecord } | { kind: 'none' };
+
+/**
+ * Removes a deleted player's identity from one match. In the lobby (until
+ * joining closes) the seat is freed like a leave, compacting later seats.
+ * Once the roster is final the seat keeps its slot and stored inputs, so
+ * the replay and everyone else's standings are unchanged, but its user ID
+ * and name become a tombstone. Watching the match key makes a concurrent
+ * score record for that seat retry and then skip it.
+ */
+const forgetSeat = async (deps: Deps, userId: string, matchId: string, now: number): Promise<void> => {
+  const result = await withTransaction<Forgotten>(deps.redis, [LiveKeys.match(matchId)], async () => {
+    const match = await readMatch(deps, matchId);
+    const slot = match ? match.slots.findIndex((seat) => seat.userId === userId) : -1;
+    if (!match || slot < 0) return abort({ kind: 'none' });
+    if (now <= liveJoinClosesAt(match.roundStartMs)) {
+      const removed: LiveMatchRecord = { ...match, slots: match.slots.filter((_, i) => i !== slot) };
+      return commit<Forgotten>({ kind: 'removed', match: removed }, (tx) => putMatch(tx, removed));
+    }
+    const tombstoned: LiveMatchRecord = {
+      ...match,
+      slots: match.slots.map((seat, i) =>
+        i === slot ? { userId: liveTombstoneId(i), displayName: LIVE_TOMBSTONE_NAME, joinedAt: seat.joinedAt } : seat
+      ),
+    };
+    return commit<Forgotten>({ kind: 'tombstoned', match: tombstoned }, (tx) => putMatch(tx, tombstoned));
+  }, { maxRetries: 6 });
+  if (result.status === 'conflict') throw new Error('live match kept conflicting');
+  const outcome = result.value;
+  if (outcome.kind !== 'none' && now < liveFinishAt(outcome.match.roundStartMs)) await broadcastRoster(deps, outcome.match);
+};
+
+/**
+ * "Delete my data" for live play: the current pointer, then every match the
+ * player held a seat in (newest first, at most `maxMatches` per call; the
+ * seat index is the progress marker), then the index itself. Inputs carry
+ * no identity and stay with their slot. Idempotent.
+ */
+export const forgetLivePlayer = async (
+  deps: Deps,
+  userId: string,
+  maxMatches = FORGET_MATCHES_PER_REQUEST
+): Promise<{ processed: number; remaining: number }> => {
+  const now = deps.clock.now();
+  await deps.redis.del(LiveKeys.current(userId));
+  const index = LiveKeys.userMatches(userId);
+  const members = (await deps.redis.zRange(index, 0, -1, { reverse: true })).map((row) => row.member);
+  const batch = members.slice(0, Math.max(0, maxMatches));
+  for (const matchId of batch) {
+    await forgetSeat(deps, userId, matchId, now);
+    await deps.redis.zRem(index, [matchId]);
+  }
+  const remaining = members.length - batch.length;
+  if (remaining === 0) await deps.redis.del(index);
+  return { processed: batch.length, remaining };
 };
