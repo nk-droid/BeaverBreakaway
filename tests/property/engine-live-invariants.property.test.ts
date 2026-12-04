@@ -17,6 +17,7 @@ import {
   cloneLiveGame,
   createLiveGame,
   hashLiveState,
+  liveBuildTarget,
   replayLiveMatch,
   stepLiveGame,
 } from '../../src/shared/game/live/index.ts';
@@ -199,6 +200,50 @@ describe('live random play keeps every invariant', () => {
       { numRuns: 30 }
     );
     assert.equal(runs, 30);
+  });
+});
+
+describe('liveBuildTarget predicts a build press', () => {
+  it('matches what an idle press does, for every slot at every sample', () => {
+    // Others stand still and do not press, so only the documented lag can
+    // differ: a bump or a pickup on the press tick, or a bridge opening then.
+    const seen: Tally = {};
+    fc.assert(
+      fc.property(mapArb, matchArb(2, 8), (manifest, frames) => {
+        const game = createLiveGame(manifest, frames.length);
+        while (!game.state.finished) {
+          const tick = game.state.tick;
+          if (tick > 0 && tick % 3 === 0) {
+            for (let slot = 0; slot < frames.length; slot += 1) {
+              const target = liveBuildTarget(game, slot);
+              if (target?.status === 'BUILDING' && target.ticksLeft === 1) continue; // opens before the press
+              const samples = frames.map((_, s) => ({ sample: tick / 3, direction: IDLE, build: s === slot }));
+              const events = stepLiveGame(cloneLiveGame(game), samples);
+              if (events.some((e) => e.type === 'bump' || e.type === 'bridgeOpen' || (e.type === 'pickup' && e.slot === slot))) {
+                continue;
+              }
+              const outcome = events.find((e) => (e.type === 'buildStart' || e.type === 'buildFail') && e.slot === slot);
+              const status = target === null ? 'none' : target.status === 'AVAILABLE' && !target.affordable ? 'short' : target.status;
+              seen[status] = (seen[status] ?? 0) + 1;
+              if (target === null) {
+                assert.deepEqual(outcome, { type: 'buildFail', tick, slot, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 });
+              } else if (target.status === 'BUILDING') {
+                assert.equal(outcome, undefined, 'a press while building is ignored');
+              } else if (target.status === 'TAKEN') {
+                assert.deepEqual(outcome, { type: 'buildFail', tick, slot, reason: 'TAKEN', bridgeId: target.bridgeId, need: 0 });
+              } else if (target.affordable) {
+                assert.deepEqual(outcome, { type: 'buildStart', tick, slot, bridgeId: target.bridgeId, cost: target.cost });
+              } else {
+                assert.deepEqual(outcome, { type: 'buildFail', tick, slot, reason: 'NEED_LOGS', bridgeId: target.bridgeId, need: target.need });
+              }
+            }
+          }
+          stepLiveGame(game, frames.map((slot) => (tick % 3 === 0 ? slot[tick / 3]! : null)));
+        }
+      }),
+      { numRuns: 25 }
+    );
+    for (const key of ['none', 'AVAILABLE', 'short', 'BUILDING']) assert.ok(seen[key], `${key}: ${JSON.stringify(seen)}`);
   });
 });
 

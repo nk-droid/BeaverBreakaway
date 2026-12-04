@@ -501,3 +501,49 @@ export const cloneLiveGame = (game: LiveGame): LiveGame => {
   };
 };
 
+// ---------------------------------------------------------------- HUD
+
+/**
+ * The HUD's contextual bridge for one beaver, by the same rules as its
+ * build press:
+ *  - BUILDING: this beaver is building `bridgeId` (a press is ignored);
+ *  - AVAILABLE: the nearest CLOSED bridge in reach, with `need` logs still
+ *    missing (0 when `affordable`);
+ *  - TAKEN: no CLOSED bridge in reach, but `builder` is building this one;
+ *  - null: nothing in reach (a press says MOVE_CLOSER), or the match is over.
+ * For a one-beaver match, AVAILABLE and null agree with solo `buildTarget`
+ * (solo returns null while building). Like solo, it reads the current
+ * state: a press resolves on the next sample tick after that tick's
+ * movement, bumps and collection, and after presses earlier in P(t).
+ */
+export type LiveBuildTarget = {
+  status: 'AVAILABLE' | 'BUILDING' | 'TAKEN';
+  bridgeId: string;
+  cost: number;
+  need: number;
+  affordable: boolean;
+  /** Slot building it (this beaver for BUILDING, another for TAKEN); null when AVAILABLE. */
+  builder: number | null;
+  /** Construction ticks left when BUILDING or TAKEN; null when AVAILABLE. */
+  ticksLeft: number | null;
+};
+
+export const liveBuildTarget = (game: LiveGame, slot: number): LiveBuildTarget | null => {
+  const beaver = game.state.beavers[slot];
+  if (beaver === undefined || game.state.finished) return null;
+  const costOf = (id: string): number => game.manifest.bridges.find((bridge) => bridge.id === id)?.cost ?? 0;
+  if (beaver.construction !== null) {
+    const { bridgeId, ticksLeft } = beaver.construction;
+    return { status: 'BUILDING', bridgeId, cost: costOf(bridgeId), need: 0, affordable: false, builder: slot, ticksLeft };
+  }
+  const open = nearestBridge(game, beaver, 'CLOSED');
+  if (open !== null) {
+    const need = Math.max(0, open.cost - beaver.carried.length);
+    return { status: 'AVAILABLE', bridgeId: open.id, cost: open.cost, need, affordable: need === 0, builder: null, ticksLeft: null };
+  }
+  const taken = nearestBridge(game, beaver, 'BUILDING');
+  if (taken === null) return null;
+  const builder = game.state.bridgeBuilders[taken.id] ?? null;
+  const ticksLeft = builder === null ? null : (game.state.beavers[builder]?.construction?.ticksLeft ?? null);
+  return { status: 'TAKEN', bridgeId: taken.id, cost: taken.cost, need: 0, affordable: false, builder, ticksLeft };
+};

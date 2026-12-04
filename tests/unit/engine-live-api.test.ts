@@ -1,6 +1,6 @@
 /**
  * The live engine's surface and determinism: exactly the LiveEngineApi plus
- * cloneLiveGame and checkLiveInvariants; construction errors; the step
+ * cloneLiveGame, checkLiveInvariants and liveBuildTarget; construction errors; the step
  * contract; replayLiveMatch's own input validation; hashing and cloning;
  * client-style rollback with late inputs; determinism for every slot count;
  * invariant detection; and replay time for 8 busy players.
@@ -28,12 +28,13 @@ const busyMatch = (players: number, seed = 1): (InputSample | null)[][] =>
   );
 
 describe('live engine exports', () => {
-  it('exports exactly the LiveEngineApi, cloneLiveGame and checkLiveInvariants', () => {
+  it('exports exactly the LiveEngineApi, cloneLiveGame, checkLiveInvariants and liveBuildTarget', () => {
     assert.deepEqual(Object.keys(live).sort(), [
       'checkLiveInvariants',
       'cloneLiveGame',
       'createLiveGame',
       'hashLiveState',
+      'liveBuildTarget',
       'replayLiveMatch',
       'stepLiveGame',
     ]);
