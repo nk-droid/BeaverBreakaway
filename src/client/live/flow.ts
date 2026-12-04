@@ -73,6 +73,7 @@ type Match = {
   local: LiveLocalResult | null;
   result: LiveResultResponse | null;
   resultTried: boolean;
+  fetching: boolean;
   timers: number[];
   starting: boolean;
 };
@@ -176,28 +177,9 @@ export class LiveFlow {
     if (token !== this.token) return;
     this.deps.clock.sync(join.serverNow, sentAt, performance.now());
     const me = join.players.find((p) => p.isMe);
-    const match: Match = {
-      join,
-      players: join.players,
-      myName: me?.displayName ?? '',
-      startAtMs: parseIso(join.startAt) ?? 0,
-      joinClosesAtMs: parseIso(join.joinClosesAt) ?? 0,
-      finishAtMs: parseIso(join.finishAt) ?? 0,
-      resultAtMs: parseIso(join.resultAt) ?? 0,
-      status: 'connecting',
-      net: null as unknown as LiveNet,
-      runtime: null,
-      stage: null,
-      mount: null,
-      input: null,
-      local: null,
-      result: null,
-      resultTried: false,
-      timers: [],
-      starting: false,
-    };
     const realtime = harnessParam('realtime') === '0' ? null : devvitRealtime;
-    match.net = new LiveNet({
+    // Its callbacks run only after start(), by which time `match` exists.
+    const net = new LiveNet({
       api: { liveInputs: (batch) => this.deps.api.liveInputs(batch, { attempts: 1 }), liveMatch: (id, since) => this.deps.api.liveMatch(id, since, { attempts: 1 }) },
       clock: this.deps.clock,
       join,
@@ -209,6 +191,27 @@ export class LiveFlow {
         result: () => void this.fetchResult(match, true),
       },
     });
+    const match: Match = {
+      join,
+      players: join.players,
+      myName: me?.displayName ?? '',
+      startAtMs: parseIso(join.startAt) ?? 0,
+      joinClosesAtMs: parseIso(join.joinClosesAt) ?? 0,
+      finishAtMs: parseIso(join.finishAt) ?? 0,
+      resultAtMs: parseIso(join.resultAt) ?? 0,
+      status: 'connecting',
+      net,
+      runtime: null,
+      stage: null,
+      mount: null,
+      input: null,
+      local: null,
+      result: null,
+      resultTried: false,
+      fetching: false,
+      timers: [],
+      starting: false,
+    };
     this.match = match;
     remember({ matchId: join.matchId, finishAtMs: match.finishAtMs });
     match.net.start();
@@ -398,8 +401,17 @@ export class LiveFlow {
   // ---------------------------------------------------------------- results
 
   private async fetchResult(match: Match, prompted: boolean): Promise<void> {
-    if (match !== this.match || match.result || (match.resultTried && !prompted)) return;
+    if (match !== this.match || match.result || match.fetching || (match.resultTried && !prompted)) return;
     match.resultTried = true;
+    match.fetching = true;
+    try {
+      await this.fetchResultLoop(match);
+    } finally {
+      match.fetching = false;
+    }
+  }
+
+  private async fetchResultLoop(match: Match): Promise<void> {
     const deadline = match.resultAtMs + 30_000;
     for (let attempt = 1; match === this.match && !match.result; attempt += 1) {
       const wait = match.resultAtMs - this.deps.clock.now();
@@ -411,7 +423,7 @@ export class LiveFlow {
         match.result = result;
         remember(null);
         // Every sample is final by now: pull the last of them, then settle the device's own simulation.
-        await match.net.poll();
+        await match.net.poll({ fresh: true });
         if (match !== this.match) return;
         if (match.runtime) match.local = match.runtime.settle();
         const debug = globalThis as unknown as { __bbDebug?: boolean; __bbLiveResult?: unknown };

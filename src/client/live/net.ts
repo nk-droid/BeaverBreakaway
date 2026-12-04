@@ -250,10 +250,18 @@ export class LiveNet {
     return since;
   }
 
-  /** One snapshot request (also callable directly, e.g. to resume or settle); joins one already in flight. */
-  poll(): Promise<LiveMatchSnapshot | null> {
-    if (this.stopped) return Promise.resolve(null);
-    if (this.inflight) return this.inflight;
+  /**
+   * One snapshot request (also callable directly, e.g. to resume); joins one
+   * already in flight. `fresh` waits for that one and then asks again, so the
+   * answer is no older than the call (settling after the last deadline).
+   */
+  async poll(options: { fresh?: boolean } = {}): Promise<LiveMatchSnapshot | null> {
+    if (this.stopped) return null;
+    if (this.inflight) {
+      const joined = await this.inflight;
+      if (!options.fresh || this.stopped) return joined;
+      if (this.inflight) return this.inflight;
+    }
     const run = this.pollOnce().finally(() => {
       this.inflight = null;
     });
