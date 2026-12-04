@@ -272,3 +272,187 @@ button {
   border-color: var(--wood-700);
   border-style: dotted;
 }
+
+/* ------------------------------------------------------------ game pieces (shell/chips.ts) */
+
+/* Icon + value chips: a glance-sized number or word; the sentence is visually hidden. */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 3px 10px 3px 7px;
+  border: 2px solid var(--cream-3);
+  border-radius: 999px;
+  background: var(--cream-2);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.chip .icon {
+  width: 18px;
+  height: 18px;
+  color: var(--wood-700);
+}
+
+.chip-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip[data-tone='gold'] {
+  border-color: #e0a33f;
+  background: #fff1c9;
+  color: #6b3d08;
+}
+
+.chip[data-tone='gold'] .icon {
+  color: #a8620e;
+}
+
+.chip[data-tone='moss'] {
+  border-color: #a9c98c;
+  border-style: dashed;
+  background: var(--moss-100);
+  color: var(--moss-800);
+}
+
+.chip[data-tone='moss'] .icon {
+  color: var(--moss-600);
+}
+
+.chip[data-tone='river'] {
+  border-color: #9fcadb;
+  background: var(--river-100);
+  color: var(--river-800);
+}
+
+.chip[data-tone='river'] .icon {
+  color: var(--river-600);
+}
+
+.chip[data-tone='danger'] {
+  border-color: #e3a39a;
+  border-style: dashed;
+  background: var(--danger-100);
+  color: var(--danger);
+}
+
+.chip[data-tone='danger'] .icon {
+  color: var(--danger);
+}
+
+.chip[data-tone='wood'] {
+  border-color: var(--wood-900);
+  background: var(--wood-700);
+  color: var(--cream);
+}
+
+.chip[data-tone='wood'] .icon {
+  color: var(--cream);
+}
+
+/* Rank medals: the number on a disc with a ribbon; podium places in gold, silver and bronze. */
+.medal {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 2.5px solid var(--wood-700);
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--wood-900);
+  box-shadow: inset 0 -3px 0 rgb(58 35 19 / 14%);
+}
+
+.medal-num {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.medal-ribbon {
+  display: none;
+}
+
+.medal[data-tier='gold'],
+.medal[data-tier='silver'],
+.medal[data-tier='bronze'] {
+  margin-top: 6px;
+  border-color: var(--wood-900);
+}
+
+.medal[data-tier='gold'] {
+  background: radial-gradient(circle at 35% 30%, #fff1b8, #f6c04f 55%, #c98a1c);
+}
+
+.medal[data-tier='silver'] {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #d6dde2 55%, #98a6b0);
+}
+
+.medal[data-tier='bronze'] {
+  background: radial-gradient(circle at 35% 30%, #ffd9b3, #d99257 55%, #9c5a2a);
+}
+
+.medal[data-tier='gold'] .medal-ribbon,
+.medal[data-tier='silver'] .medal-ribbon,
+.medal[data-tier='bronze'] .medal-ribbon {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  display: block;
+  width: 18px;
+  height: 11px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #c8402f 0 50%, #2d6fa3 50% 100%);
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%);
+}
+
+/* Keycaps for keyboard hints. */
+.keycap {
+  display: inline-grid;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  place-items: center;
+  border: 2px solid var(--wood-700);
+  border-radius: 7px;
+  background: linear-gradient(180deg, #fffaf0, var(--cream-2));
+  box-shadow: 0 2px 0 var(--wood-700);
+  color: var(--wood-900);
+  font: 800 12px/1 var(--font);
+  text-transform: uppercase;
+}
+
+.keycap.is-wide {
+  min-width: 64px;
+}
+
+/* One-line tips: icon + a few words. */
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.tip .icon {
+  width: 22px;
+  height: 22px;
+  color: var(--wood-700);
+}
