@@ -748,7 +748,8 @@ export class RiverScene extends Phaser.Scene {
         minimap.layout(this.css.width, this.css.height, show);
       }
       minimap.setBridges(state.bridges);
-      minimap.setBeavers([{ x: pose.x, y: pose.y, facing: state.facing, self: true }]);
+      const self = { x: pose.x, y: pose.y, facing: state.facing };
+      minimap.setBeavers(this.runtime.minimapBeavers?.(self) ?? [{ ...self, self: true }]);
       const v = cam.view;
       minimap.setView(cam.mode === 'follow' ? { x: v.x / PX_PER_UNIT, y: v.y / PX_PER_UNIT, width: v.width / PX_PER_UNIT, height: v.height / PX_PER_UNIT } : null);
       minimap.setFocus(this.toField(cam, px));

@@ -6,8 +6,9 @@ import { logBounce, TrainPath } from '../game/train.ts';
 import { slotColour } from './colours.ts';
 
 /**
- * The live match's extra layer in the RiverScene (an adapter the camera and
- * art lanes can replace): the other beavers with their slot colour, a name
+ * The live match's extra layer in the RiverScene (an adapter the art lane's
+ * per-slot looks can replace; the mini-map gets every beaver from the
+ * runtime's `minimapBeavers`): the other beavers with their slot colour, a name
  * tag and their log train; a ring and "You" under the local beaver; and the
  * bump and scatter effects. Positions come straight from the predicted
  * LiveGameState; other beavers are smoothed so a rollback correction glides
@@ -220,15 +221,6 @@ export class LiveBeaversView implements SceneExtension {
         this.fx.splice(i, 1);
       }
     }
-  }
-
-  /** For a future mini-map (camera lane): every beaver with its colour, and the ground logs. */
-  minimapData(): { beavers: { slot: number; x: number; y: number; tint: number; me: boolean }[]; logs: { x: number; y: number }[] } {
-    const state = this.source.state();
-    return {
-      beavers: state.beavers.map((b) => ({ slot: b.slot, x: b.playerX, y: b.playerY, tint: slotColour(b.slot).tint, me: b.slot === this.source.mySlot })),
-      logs: state.worldLogs.map((l) => ({ x: l.x, y: l.y })),
-    };
   }
 
   destroy(): void {

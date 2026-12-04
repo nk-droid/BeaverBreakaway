@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { debugParam } from '../game/runtime.ts';
+import { MiniMap } from '../game/minimap.ts';
 import { RiverScene } from '../game/scene.ts';
 import { LiveBeaversView } from './beavers.ts';
 import type { LiveNet } from './net.ts';
@@ -9,8 +10,9 @@ import { LiveRuntime, type LiveHooks, type LiveSession } from './runtime.ts';
 /**
  * Mounts a live match's Phaser canvas (loaded lazily with the game chunk).
  * Same canvas sizing as solo play (src/client/game/index.ts): the canvas
- * matches the square field in device pixels and the camera fits the world,
- * so a resize or rotation only changes the zoom.
+ * matches the field (square or not) in device pixels; the scene's camera
+ * shows the whole world or follows our beaver with the mini-map, so a resize
+ * or rotation only changes the view.
  */
 
 const pixelRatio = (): number => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
@@ -43,16 +45,22 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     onLiveEvents: (listener) => runtime.onLiveEvents(listener),
   });
   runtime.extension = view;
-  const scene = new RiverScene(runtime, { reducedMotion });
-  const measure = (): number => Math.max(64, Math.floor(Math.min(container.clientWidth, container.clientHeight)));
+  let ratio = pixelRatio();
+  // The camera follows our beaver on small fields, with every beaver on the mini-map (D-039).
+  const minimap = new MiniMap(runtime.session.manifest, { pixelRatio: () => ratio });
+  container.append(minimap.el);
+  const scene = new RiverScene(runtime, { reducedMotion, pixelRatio: () => ratio, minimap });
+  const measure = (): { width: number; height: number } => ({
+    width: Math.max(64, Math.floor(container.clientWidth)),
+    height: Math.max(64, Math.floor(container.clientHeight)),
+  });
   const size = measure();
-  const ratio = pixelRatio();
   const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: size * ratio, height: size * ratio, zoom: 1 / ratio },
+    scale: { mode: Phaser.Scale.NONE, width: size.width * ratio, height: size.height * ratio, zoom: 1 / ratio },
     render: { antialias: true, powerPreference: 'low-power' },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
@@ -64,23 +72,26 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     if (!game.isBooted) return;
     const next = measure();
     const r = pixelRatio();
-    if (Math.round(game.scale.width) === next * r) return;
+    if (r === ratio && Math.round(game.scale.width) === next.width * r && Math.round(game.scale.height) === next.height * r) return;
+    ratio = r;
     game.scale.setZoom(1 / r);
-    game.scale.resize(next * r, next * r);
+    game.scale.resize(next.width * r, next.height * r);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);
-  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbLiveView?: LiveBeaversView };
+  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbLiveView?: LiveBeaversView; __bbMiniMap?: MiniMap };
   if (debug.__bbDebug) {
     debug.__bbScene = scene;
     debug.__bbCanvasSize = () => game.scale.width;
     debug.__bbLiveView = view;
+    debug.__bbMiniMap = minimap;
   }
   return {
     view,
     resize,
     destroy: () => {
       observer.disconnect();
+      minimap.destroy();
       game.destroy(true);
     },
   };

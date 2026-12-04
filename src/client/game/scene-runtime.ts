@@ -1,6 +1,7 @@
 import type * as Phaser from 'phaser';
 import type { Game, GameEvent } from '../../shared/contracts/engine.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
+import type { MiniMapBeaver } from './minimap.ts';
 
 /**
  * What the RiverScene reads from whatever drives it: the solo GameRuntime,
@@ -14,6 +15,8 @@ export type FrameResult = { alpha: number; events: GameEvent[]; running: boolean
 export type SceneDriver = {
   /** The beaver the scene draws as the player's own, in bb-rules-1 shape. */
   readonly game: Game;
+  /** Clock instant of tick 0 (the camera's intro is timed from it). */
+  readonly startAtMs: number;
   pose(alpha: number): { x: number; y: number };
   timeLeftMs(now: number): number;
 };
@@ -43,5 +46,7 @@ export type SceneRuntime = {
    */
   logsVersion?(): number;
   logAt?(id: string): { x: number; y: number } | null;
+  /** Live matches: every beaver for the mini-map (the scene otherwise shows only the player's). */
+  minimapBeavers?(self: { x: number; y: number; facing: number }): MiniMapBeaver[];
   readonly extension?: SceneExtension;
 };
