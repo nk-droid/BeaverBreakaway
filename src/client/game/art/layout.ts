@@ -22,6 +22,12 @@ export type PropPlacement = {
   scale: number;
   /** On the outer ring of the map (drawn a little darker, as deeper forest). */
   border: boolean;
+  /**
+   * The top row and side columns of the border forest: nothing can ever walk
+   * behind them, so they are painted into the static ground instead of being
+   * y-sorted sprites (fewer draws every frame).
+   */
+  baked: boolean;
 };
 
 export const TREE_VARIANTS = 3;
@@ -53,9 +59,10 @@ export const layoutProps = (manifest: DailyManifest): PropPlacement[] => {
         variant: Math.floor(rand() * (pine ? PINE_VARIANTS : TREE_VARIANTS)),
         scale: (border ? 1.06 : 0.96) + size * 0.1,
         border,
+        baked: border && ty < n - 1,
       });
     } else if (tile === Tile.ROCK) {
-      out.push({ kind: 'rock', tile: i, x: tx * T + T / 2 + jx, y: ty * T + T * 0.74 + jy * 0.5, variant: Math.floor(rand() * ROCK_VARIANTS), scale: 0.95 + size * 0.12, border: false });
+      out.push({ kind: 'rock', tile: i, x: tx * T + T / 2 + jx, y: ty * T + T * 0.74 + jy * 0.5, variant: Math.floor(rand() * ROCK_VARIANTS), scale: 0.95 + size * 0.12, border: false, baked: false });
     }
   });
   return out;

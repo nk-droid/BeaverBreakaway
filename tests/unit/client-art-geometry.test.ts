@@ -108,6 +108,7 @@ describe('props, bridges and the log train', () => {
       assert.ok(p.x >= tx * 64 && p.x < (tx + 1) * 64, 'stands inside its tile');
       assert.ok(p.y >= ty * 64 && p.y < (ty + 1) * 64);
       if (p.kind === 'pine') assert.ok(p.border && ty < n - 1, `pine at ${tx},${ty} is on the top row or a side column`);
+      assert.equal(p.baked, p.border && ty < n - 1, 'only the border forest nothing walks behind is baked into the ground');
       if (p.kind === 'rock') assert.equal(manifest.world.tiles[p.tile], Tile.ROCK);
     }
     assert.deepEqual(layoutProps(manifest), props, 'deterministic per map');

@@ -3,8 +3,10 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { buildTarget } from '../../shared/game/index.ts';
 import {
+  bakeProps,
   BEAVER,
   BEAVER_POSE,
+  BORDER_TINT,
   BEAVER_TAIL,
   beaverFrame,
   bridgeBox,
@@ -47,6 +49,7 @@ import {
   waterTiles,
   WORLD_PX,
   type BridgeArt,
+  type PropPlacement,
   type PropSprite,
 } from './art.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
@@ -217,7 +220,17 @@ export class RiverScene extends Phaser.Scene {
     const add = (key: string, canvas: HTMLCanvasElement): void => this.addCanvas(key, canvas);
     const props = layoutProps(manifest);
     const base = lodgeBase(manifest);
-    add('bb-terrain', paintTerrain(manifest, props, { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height }));
+    const sprites = {
+      tree: Array.from({ length: TREE_VARIANTS }, (_, v) => paintTree(v)),
+      pine: Array.from({ length: PINE_VARIANTS }, (_, v) => paintPine(v)),
+      rock: Array.from({ length: ROCK_VARIANTS }, (_, v) => paintRock(v)),
+    };
+    const spriteOf = (p: PropPlacement): PropSprite => sprites[p.kind][p.variant]!;
+    if (!this.textures.exists('bb-terrain')) {
+      const terrain = paintTerrain(manifest, props, { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height });
+      bakeProps(terrain, props, spriteOf);
+      add('bb-terrain', terrain);
+    }
     add('bb-log', paintLog());
     add('bb-shadow', paintShadow());
     add('bb-stake', paintStake());
@@ -252,16 +265,18 @@ export class RiverScene extends Phaser.Scene {
 
     for (const spec of manifest.bridges) this.bridges.push(this.makeBridge(spec));
 
-    // Trees, pines and rocks stand on their tiles and y-sort with the beaver.
+    // Trees, pines and rocks stand on their tiles and y-sort with the beaver
+    // (the border forest nothing walks behind is already in the ground).
     const factories = {
-      tree: Array.from({ length: TREE_VARIANTS }, (_, v) => this.propTexture(`bb-tree-${v}`, paintTree(v))),
-      pine: Array.from({ length: PINE_VARIANTS }, (_, v) => this.propTexture(`bb-pine-${v}`, paintPine(v))),
-      rock: Array.from({ length: ROCK_VARIANTS }, (_, v) => this.propTexture(`bb-rock-${v}`, paintRock(v))),
+      tree: sprites.tree.map((sprite, v) => this.propTexture(`bb-tree-${v}`, sprite)),
+      pine: sprites.pine.map((sprite, v) => this.propTexture(`bb-pine-${v}`, sprite)),
+      rock: sprites.rock.map((sprite, v) => this.propTexture(`bb-rock-${v}`, sprite)),
     };
     for (const p of props) {
+      if (p.baked) continue;
       const { img, box } = factories[p.kind][p.variant]!(p.x, p.y, p.scale);
       // The border forest sits in deeper shade.
-      if (p.border) img.setTint(0xc9d6c4);
+      if (p.border) img.setTint(BORDER_TINT);
       if (p.kind !== 'rock' && !p.border) this.talls.push({ img, y: p.y, box, alpha: 1 });
     }
 

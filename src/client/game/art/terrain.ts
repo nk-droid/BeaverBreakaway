@@ -3,6 +3,7 @@ import { Tile } from '../../../shared/contracts/rules.ts';
 import { Batch, canvas, linear, P, rng, TILE_PX } from './core.ts';
 import { SHADOW_SLOPE } from './geometry.ts';
 import type { PropPlacement } from './layout.ts';
+import type { PropSprite } from './props.ts';
 
 /**
  * The static ground, painted once per challenge: grass with sunlit tufts,
@@ -399,6 +400,39 @@ export const paintTerrain = (manifest: DailyManifest, props: readonly PropPlacem
   ctx.drawImage(shade, 0, 0);
   ctx.restore();
   return c;
+};
+
+/** Multiply tint for the border forest (deeper shade), matching the live sprites' tint. */
+export const BORDER_TINT = 0xc9d6c4;
+
+/**
+ * Paints the border forest that nothing can walk behind into the ground,
+ * back to front, tinted like the live border sprites.
+ */
+export const bakeProps = (terrain: HTMLCanvasElement, props: readonly PropPlacement[], sprites: (p: PropPlacement) => PropSprite): void => {
+  const ctx = terrain.getContext('2d');
+  if (!ctx) return;
+  const tinted = new Map<PropSprite, HTMLCanvasElement>();
+  const tint = (sprite: PropSprite): HTMLCanvasElement => {
+    let out = tinted.get(sprite);
+    if (!out) {
+      const [c, tctx] = canvas(sprite.canvas.width, sprite.canvas.height);
+      tctx.drawImage(sprite.canvas, 0, 0);
+      tctx.globalCompositeOperation = 'multiply';
+      tctx.fillStyle = `#${BORDER_TINT.toString(16).padStart(6, '0')}`;
+      tctx.fillRect(0, 0, c.width, c.height);
+      tctx.globalCompositeOperation = 'destination-in';
+      tctx.drawImage(sprite.canvas, 0, 0);
+      tinted.set(sprite, c);
+      out = c;
+    }
+    return out;
+  };
+  for (const p of [...props].filter((q) => q.baked).sort((a, b) => a.y - b.y)) {
+    const sprite = sprites(p);
+    const k = p.scale / sprite.res;
+    ctx.drawImage(tint(sprite), p.x - sprite.ox * k, p.y - sprite.oy * k, sprite.canvas.width * k, sprite.canvas.height * k);
+  }
 };
 
 /** Positions (texture px) for drifting ripple highlights on open water. */
