@@ -33,7 +33,7 @@ import { edgePin, FollowCamera, introProgress, type CameraView } from './camera.
 import { HOME_PIN_CSS, HOME_PIN_PX, paintHomePin } from './guide.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
 import type { MiniMap } from './minimap.ts';
-import type { GameRuntime } from './runtime.ts';
+import type { SceneRuntime } from './scene-runtime.ts';
 import { logBounce, ropeSag, TrainPath, type Pose } from './train.ts';
 
 /**
@@ -145,7 +145,7 @@ export type SceneOptions = {
 const PX_PER_UNIT = TILE_PX / 1024;
 
 export class RiverScene extends Phaser.Scene {
-  private readonly runtime: GameRuntime;
+  private readonly runtime: SceneRuntime;
   private readonly options: SceneOptions;
   private beaver!: Phaser.GameObjects.Image;
   private beaverShadow!: Phaser.GameObjects.Image;
@@ -180,7 +180,7 @@ export class RiverScene extends Phaser.Scene {
   private worldLogCount = -1;
   private art!: SceneArt;
 
-  constructor(runtime: GameRuntime, options: SceneOptions) {
+  constructor(runtime: SceneRuntime, options: SceneOptions) {
     super({ key: 'river' });
     this.runtime = runtime;
     this.options = options;
@@ -309,6 +309,12 @@ export class RiverScene extends Phaser.Scene {
     this.follow = new FollowCamera({ world: { width: WORLD_PX, height: WORLD_PX }, tileWorldPx: TILE_PX, reducedMotion: () => this.reduced });
     this.fit();
     this.scale.on('resize', () => this.fit());
+    this.runtime.extension?.create(this, {
+      sortedDepth,
+      depth: D,
+      scale: S,
+      reducedMotion: () => this.reduced,
+    });
     this.draw(1, 0, 0);
   }
 
@@ -423,6 +429,7 @@ export class RiverScene extends Phaser.Scene {
     const result = this.runtime.frame(this.runtime.session.clock.now());
     for (const event of result.events) this.onEvent(event, time);
     this.draw(result.alpha, time, delta);
+    this.runtime.extension?.draw(result.alpha, time, delta);
   }
 
   private trainPositions(): { x: number; y: number }[] {
@@ -524,12 +531,21 @@ export class RiverScene extends Phaser.Scene {
     // Events processed while the page was hidden never reach the scene, so
     // the world logs are reconciled with the engine whenever their count changes.
     const minimap = this.options.minimap ?? null;
-    if (state.worldLogs.length !== this.worldLogCount) {
-      this.worldLogCount = state.worldLogs.length;
+    // In a live match logs can also move (a bump scatters them), signalled by logsVersion.
+    const logsVersion = this.runtime.logsVersion?.() ?? state.worldLogs.length;
+    if (logsVersion !== this.worldLogCount) {
+      this.worldLogCount = logsVersion;
       const present = new Set(state.worldLogs);
       for (const [id, log] of this.logs) {
         log.img.setVisible(present.has(id));
         log.shadow.setVisible(present.has(id));
+        const at = present.has(id) ? this.runtime.logAt?.(id) : null;
+        if (at) {
+          const x = unitsToPx(at.x);
+          const y = unitsToPx(at.y);
+          log.img.setPosition(x, y).setDepth(sortedDepth(y));
+          log.shadow.setPosition(x + 3, y + 5);
+        }
       }
       if (minimap) {
         const positions = driver.game.context.logPositions;

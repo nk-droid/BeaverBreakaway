@@ -1,0 +1,47 @@
+import type * as Phaser from 'phaser';
+import type { Game, GameEvent } from '../../shared/contracts/engine.ts';
+import type { DailyManifest } from '../../shared/contracts/manifest.ts';
+
+/**
+ * What the RiverScene reads from whatever drives it: the solo GameRuntime,
+ * or the live match runtime (src/client/live), which presents the local
+ * player's beaver in the same solo shape and adds the other beavers through
+ * an extension. Rendering never writes back into either.
+ */
+
+export type FrameResult = { alpha: number; events: GameEvent[]; running: boolean };
+
+export type SceneDriver = {
+  /** The beaver the scene draws as the player's own, in bb-rules-1 shape. */
+  readonly game: Game;
+  pose(alpha: number): { x: number; y: number };
+  timeLeftMs(now: number): number;
+};
+
+/** Scene internals an extension may use to fit in (depths, sprite scales, motion setting). */
+export type SceneKit = {
+  sortedDepth(yPx: number): number;
+  depth: { readonly shadows: number; readonly rope: number; readonly fx: number; readonly label: number };
+  scale: { readonly beaver: number; readonly trainLog: number; readonly log: number };
+  reducedMotion(): boolean;
+};
+
+/** Extra layers drawn by the runtime's owner (the live match draws the other beavers). */
+export type SceneExtension = {
+  create(scene: Phaser.Scene, kit: SceneKit): void;
+  draw(alpha: number, time: number, delta: number): void;
+  destroy?(): void;
+};
+
+export type SceneRuntime = {
+  readonly session: { readonly manifest: DailyManifest; readonly clock: { now(): number } };
+  readonly driver: SceneDriver;
+  frame(now: number): FrameResult;
+  /**
+   * Live matches: logs on the ground can move (a bump scatters them). The
+   * scene re-reads positions with `logAt` whenever this number changes.
+   */
+  logsVersion?(): number;
+  logAt?(id: string): { x: number; y: number } | null;
+  readonly extension?: SceneExtension;
+};
