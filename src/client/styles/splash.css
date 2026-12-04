@@ -125,6 +125,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
+  /* As tall as a chip, so the row keeps its height from the skeleton to the loaded card. */
+  min-height: 28px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-soft);
