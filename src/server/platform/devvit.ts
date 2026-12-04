@@ -81,6 +81,7 @@ export const devvitRedis: RedisPort = {
   hSet: async (key, values) => {
     await redis.hSet(key, values);
   },
+  hSetNX: async (key, field, value) => Number(await redis.hSetNX(key, field, value)) === 1,
   hDel: async (key, fields) => {
     if (fields.length > 0) await redis.hDel(key, fields);
   },

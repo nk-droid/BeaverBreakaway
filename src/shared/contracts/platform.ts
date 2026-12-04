@@ -28,6 +28,8 @@ export interface RedisWrites {
   del(...keys: string[]): Promise<void>;
   incrBy(key: string, delta: number): Promise<number>;
   hSet(key: string, values: Record<string, string>): Promise<void>;
+  /** Sets one field only if it is absent (first write wins); true when it set it (D-038). */
+  hSetNX(key: string, field: string, value: string): Promise<boolean>;
   hDel(key: string, fields: string[]): Promise<void>;
   hIncrBy(key: string, field: string, delta: number): Promise<number>;
   zAdd(key: string, ...members: ZMember[]): Promise<void>;

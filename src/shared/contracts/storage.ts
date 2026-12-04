@@ -69,8 +69,8 @@ export const Keys = {
   expiryIndex: () => `${KEY_PREFIX}expiry`,
   /** JSON cleanup cursor/progress. */
   cleanup: () => `${KEY_PREFIX}cleanup`,
-  /** Counter for a rolling rate-limit window: kind is 'start' | 'submit'. */
-  rate: (kind: 'start' | 'submit', userId: string, windowStart: number) =>
+  /** Counter for a rate-limit window: kind is 'start' | 'submit' | 'join' | 'inputs' (D-038). */
+  rate: (kind: 'start' | 'submit' | 'join' | 'inputs', userId: string, windowStart: number) =>
     `${KEY_PREFIX}rate:${kind}:${userId}:${windowStart}`,
   /** JSON platform probe report (M0 verification). */
   probe: () => `${KEY_PREFIX}probe`,
@@ -97,6 +97,10 @@ export const LEADERBOARD_PAGE_SIZE = 25;
 export const RATE_LIMITS = {
   start: { max: 12, windowMs: 10 * 60_000 },
   submit: { max: 6, windowMs: 60_000 },
+  /** Live joins (D-038). */
+  join: { max: 20, windowMs: 600_000 },
+  /** Live input batches, about one per 200 ms with headroom (D-038). */
+  inputs: { max: 8, windowMs: 1_000 },
 } as const;
 
 // ---------------------------------------------------------------- records

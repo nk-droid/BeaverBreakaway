@@ -4,7 +4,8 @@ import { expireAtAbsolute } from './expiry.ts';
 
 /**
  * Fixed-window request limits (RATE_LIMITS: 12 starts per 10 minutes, 6
- * submissions per minute). Windows are aligned to multiples of windowMs
+ * submissions per minute, 20 live joins per 10 minutes, 8 live input
+ * batches per second). Windows are aligned to multiples of windowMs
  * since the epoch; each window has its own counter key, expiring
  * absolutely at the window's end. A fixed window can admit up to twice the
  * limit across one boundary; these are defensive limits, not attempt caps.
@@ -13,6 +14,9 @@ import { expireAtAbsolute } from './expiry.ts';
  */
 
 export type RateKind = keyof typeof RATE_LIMITS;
+
+/** Windows shorter than this rely on native TTL only (see consumeRateLimit). */
+export const UNINDEXED_BELOW_MS = 60_000;
 
 export type RateDecision = {
   allowed: boolean;
@@ -41,8 +45,11 @@ export const consumeRateLimit = async (
   const key = Keys.rate(kind, userId, start);
   const count = await deps.redis.incrBy(key, 1);
   // Re-applied on every hit: idempotent, and it heals a counter whose first
-  // expiry write was lost.
-  await expireAtAbsolute(deps.redis, key, end);
+  // expiry write was lost. Sub-minute windows (live inputs) are not put in
+  // the cleanup index: one entry per player per second would swamp it, and
+  // their native TTL removes them within the window.
+  if (RATE_LIMITS[kind].windowMs < UNINDEXED_BELOW_MS) await deps.redis.expireAt(key, end);
+  else await expireAtAbsolute(deps.redis, key, end);
   const allowed = count <= RATE_LIMITS[kind].max;
   return { allowed, count, resetAt: end, retryAfterMs: allowed ? 0 : end - now };
 };

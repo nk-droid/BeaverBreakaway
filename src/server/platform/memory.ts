@@ -204,6 +204,12 @@ export const createMemoryRedis = (
       guard();
       w.hSet(key, values);
     },
+    async hSetNX(key, field, value) {
+      guard();
+      if (typed(key, 'hash')?.value.has(field)) return false;
+      w.hSet(key, { [field]: value });
+      return true;
+    },
     async hDel(key, fields) {
       guard();
       w.hDel(key, fields);
