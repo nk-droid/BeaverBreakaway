@@ -12,6 +12,8 @@ import { parseIso } from '../../shared/contracts/time.ts';
 import { InputController } from '../input/controller.ts';
 import { isApiRequestError, type ApiClient } from '../shell/api.ts';
 import type { ServerClock } from '../shell/clock.ts';
+import { chip } from '../shell/chips.ts';
+import { modeBadge } from '../shell/controls.ts';
 import { harnessParam } from '../shell/debug.ts';
 import { h, icon, setText } from '../shell/dom.ts';
 import { createPlayStage, type PlayStage } from '../shell/play-layout.ts';
@@ -410,7 +412,13 @@ export class LiveFlow {
     const runtime = match.runtime;
     if (!stage || !runtime) return;
     const number = h('b', { class: 'countdown-number' });
-    const note = h('p', { class: 'countdown-note', text: `Live race: ${match.players.length} ${match.players.length === 1 ? 'beaver' : 'beavers'}. Ranked daily.` });
+    const beavers = `${match.players.length} ${match.players.length === 1 ? 'beaver' : 'beavers'}`;
+    const note = h(
+      'p',
+      { class: 'countdown-note' },
+      h('span', { class: 'countdown-chips', attrs: { 'aria-hidden': 'true' } }, modeBadge('ranked'), chip('users', String(match.players.length), beavers, 'wood')),
+      h('span', { class: 'sr-only', text: `Live race: ${beavers}. Ranked daily.` })
+    );
     const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
     const tick = (): void => {
       if (match !== this.match) return;

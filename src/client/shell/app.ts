@@ -9,7 +9,8 @@ import { LiveFlow } from '../live/flow.ts';
 import { harnessParam } from './debug.ts';
 import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } from './api.ts';
 import { ServerClock } from './clock.ts';
-import { detectTouch } from './controls.ts';
+import { chip } from './chips.ts';
+import { detectTouch, modeBadge } from './controls.ts';
 import { h, icon } from './dom.ts';
 import {
   describeAssetError,
@@ -591,14 +592,25 @@ export class ShellApp {
     this.main.replaceChildren(stage.root);
     stage.root.hidden = false;
     const number = h('b', { class: 'countdown-number' });
+    // The badge and a chip show the mode at a glance; the sentence is what a screen reader hears.
+    const practiced = this.practiceOf?.label ?? null;
     const note = h(
       'p',
       { class: 'countdown-note' },
-      session.mode === 'ranked'
-        ? 'Ranked: the clock won’t pause.'
-        : this.practiceOf
-          ? `Practice: ${this.practiceOf.label}. Nothing is ranked.`
-          : 'Practice: nothing is ranked.'
+      h(
+        'span',
+        { class: 'countdown-chips', attrs: { 'aria-hidden': 'true' } },
+        modeBadge(session.mode),
+        session.mode === 'ranked'
+          ? chip('lock', 'No pause', 'The clock won’t pause', 'wood')
+          : practiced
+            ? chip('leaf', practiced.replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()), practiced, 'wood')
+            : null
+      ),
+      h('span', {
+        class: 'sr-only',
+        text: session.mode === 'ranked' ? 'Ranked: the clock won’t pause.' : practiced ? `Practice: ${practiced}. Nothing is ranked.` : 'Practice: nothing is ranked.',
+      })
     );
     const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
     stage.overlay.replaceChildren(box);
