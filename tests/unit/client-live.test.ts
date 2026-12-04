@@ -2,13 +2,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import fc from 'fast-check';
+import { buildHintLabel } from '../../src/client/input/controller.ts';
 import { InputBatcher } from '../../src/client/live/batcher.ts';
 import { liveEngine } from '../../src/client/live/engine.ts';
 import { InputTable, SAMPLES } from '../../src/client/live/inputs.ts';
+import { LiveNet, POLL_RECOVERY_MS, type RealtimeConnector } from '../../src/client/live/net.ts';
 import { LiveSimulation } from '../../src/client/live/rollback.ts';
 import type { InputSample } from '../../src/shared/contracts/engine.ts';
 import { checkLiveInvariants } from '../../src/shared/game/live/index.ts';
-import { LIVE_RULES, sampleDeadline } from '../../src/shared/contracts/live.ts';
+import { LIVE_RULES, sampleDeadline, type LiveRealtimeMessage } from '../../src/shared/contracts/live.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 
 const MANIFEST = JSON.parse(readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
@@ -253,5 +255,122 @@ describe('rollback simulation (shared bb-live-1 engine)', () => {
     const ms = performance.now() - started;
     assert.equal(sim.resimulated, 1800);
     assert.ok(ms < 250, `full re-simulation took ${ms.toFixed(1)} ms`);
+  });
+});
+
+describe('live net: realtime, gaps and polling', () => {
+  const join = {
+    matchId: '1-0',
+    dayKey: '2026-12-04',
+    joinClosesAt: new Date(START - 3_000).toISOString(),
+    startAt: new Date(START).toISOString(),
+    finishAt: new Date(START + 60_000).toISOString(),
+    resultAt: new Date(START + 61_000).toISOString(),
+    serverNow: new Date(START).toISOString(),
+    slot: 0,
+    channel: 'bb_live_1_0',
+    contentHash: 'x',
+    rulesVersion: 'bb-live-1' as const,
+    players: [
+      { slot: 0, displayName: 'ann', isMe: true },
+      { slot: 1, displayName: 'bob', isMe: false },
+    ],
+  };
+  const snapshotOf = (inputs: { slot: number; from: number; directions: (number | null)[]; builds: number[] }[], confirmedThrough: number) => ({
+    ...join,
+    phase: 'RUNNING' as const,
+    inputs,
+    confirmedThrough,
+  });
+
+  const rig = (connect: RealtimeConnector | null, snapshot = snapshotOf([], -1), fail = false) => {
+    const timers: { fn: () => void; ms: number }[] = [];
+    const polls: number[] = [];
+    const statuses: string[] = [];
+    let now = START + 1_000;
+    const net = new LiveNet({
+      api: {
+        liveInputs: async (batch) => ({ accepted: batch.directions.map((_, i) => batch.from + i), late: [], serverNow: new Date(now).toISOString() }),
+        liveMatch: async (_id, since) => {
+          polls.push(since);
+          if (fail) throw new Error('offline');
+          return snapshot;
+        },
+      },
+      clock: { now: () => now },
+      join,
+      connect,
+      events: { status: (s) => statuses.push(s) },
+      setTimer: (fn, ms) => timers.push({ fn, ms }),
+      clearTimer: () => undefined,
+    });
+    const run = async (): Promise<void> => {
+      const timer = timers.shift();
+      timer?.fn();
+      await new Promise((resolve) => setImmediate(resolve));
+    };
+    return { net, timers, polls, statuses, run, advance: (ms: number) => (now += ms) };
+  };
+
+  it('falls back to polling at once when realtime cannot connect', async () => {
+    const r = rig(() => {
+      throw new Error('invalid channel name');
+    });
+    r.net.start();
+    assert.equal(r.timers[0]?.ms, 0, 'first poll right away');
+    await r.run();
+    assert.equal(r.polls.length, 1);
+    assert.equal(r.net.netStatus, 'polling');
+    assert.equal(r.timers.at(-1)?.ms, POLL_RECOVERY_MS, 'then every half second');
+  });
+
+  it('applies realtime inputs, and a gap in a slot’s samples triggers a poll from the first unknown sample', async () => {
+    let deliver: ((m: LiveRealtimeMessage) => void) | null = null;
+    const r = rig(({ onMessage, onConnect }) => {
+      deliver = onMessage;
+      onConnect();
+      return { disconnect: () => undefined };
+    });
+    r.net.start();
+    const table = new InputTable(2);
+    r.net.attachMatch(table, new InputBatcher('1-0', START), 0);
+    assert.equal(r.net.netStatus, 'live');
+    deliver!({ t: 'inputs', slot: 1, from: 0, d: [0, 0], b: [] });
+    assert.equal(table.cell(1, 1), 0);
+    const before = r.timers.length;
+    deliver!({ t: 'inputs', slot: 1, from: 5, d: [64], b: [] });
+    assert.ok(table.hasGap());
+    assert.equal(r.timers.at(-1)?.ms, 0, 'a missed message is fetched right away');
+    assert.ok(r.timers.length > before);
+    deliver!({ t: 'inputs', slot: 0, from: 0, d: [128], b: [] });
+    assert.equal(table.cell(0, 0), 'unknown', 'our own samples are never taken from the relay');
+  });
+
+  it('takes the server’s values from a snapshot, but nulls only where the deadline has passed', () => {
+    const r = rig(null);
+    const table = new InputTable(2);
+    r.net.attachMatch(table, new InputBatcher('1-0', START), 0);
+    table.set(0, 3, 64, false);
+    r.net.applySnapshot(snapshotOf([{ slot: 0, from: 0, directions: [0, null, 0, null, null], builds: [] }, { slot: 1, from: 0, directions: [null, 32, null, null, null], builds: [1] }], 2));
+    assert.equal(table.cell(0, 1), 'missing', 'final and empty');
+    assert.equal(table.cell(0, 3), 64, 'still ours to send: not overwritten');
+    assert.deepEqual(table.sampleFor(1, 1), { sample: 1, direction: 32, build: true });
+    assert.equal(table.cell(1, 4), 'unknown');
+    assert.equal(table.confirmedBelow(), 3);
+  });
+
+  it('shows reconnecting after repeated failures', async () => {
+    const r = rig(null, snapshotOf([], -1), true);
+    r.net.start();
+    await r.run();
+    await r.run();
+    assert.equal(r.net.netStatus, 'reconnecting');
+    assert.ok(r.statuses.includes('reconnecting'));
+  });
+});
+
+describe('live build prompt', () => {
+  it('says plainly when someone else is building the bridge in reach', () => {
+    assert.deepEqual(buildHintLabel({ kind: 'taken' }), { label: 'Build', detail: 'Someone else is building this' });
   });
 });

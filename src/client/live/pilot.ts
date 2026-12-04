@@ -14,7 +14,7 @@ import type { LivePilot } from './runtime.ts';
  *  - chase: picks up three logs, then waits at a rally point (halfway from
  *    the start to the map centre, outside the lodge's no-bump zone) until it
  *    has bumped someone there, then gathers and banks.
- *  - east / idle: fixed directions.
+ *  - patrol: east and back every 1.6 s; east / idle: fixed directions.
  */
 
 const squared = (dx: number, dy: number): number => dx * dx + dy * dy;
@@ -73,6 +73,9 @@ export const createPilot = (name: string, manifest: DailyManifest): LivePilot | 
       return () => ({ direction: IDLE, build: false });
     case 'east':
       return () => ({ direction: 0, build: false });
+    case 'patrol':
+      // East for 0.8 s, west for 0.8 s: always moving, never far from the start.
+      return (sample) => ({ direction: Math.floor(sample / 8) % 2 === 0 ? 0 : 128, build: false });
     case 'chase': {
       // Straight lines plus a sidestep when blocked (a rock, a tree, the river bank).
       let last = { x: Number.NaN, y: Number.NaN };
