@@ -3,7 +3,8 @@
  * the 3/4 diorama replaces the instant flat preview on the feed card at
  * 288 and 700 px wide, on the training-river card, and in small archive
  * thumbnails, without console errors, without loading Phaser, and the
- * flat preview still stands if the diorama chunk can't load.
+ * flat preview still stands if the diorama chunk can't load. On a post
+ * without a daily, the preview shows the map the primary button plays.
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -167,6 +168,44 @@ describe('map snapshots in the browser', { skip, concurrency: false }, () => {
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
+    }
+  });
+
+  it('previews the map the primary button plays on a post without a daily', async () => {
+    // A past day is offered: its own map and date, practice only.
+    await control('post=probe&map=oxbow-bend');
+    try {
+      const card = await open('/splash.html?nav=0', { width: 288, height: 480 });
+      try {
+        await card.page.waitForFunction(() => /practice only/.test(document.querySelector('.preview-tag')?.textContent ?? ''), null, { timeout: 15_000 });
+        assert.match((await card.page.textContent('.play')) ?? '', /Practice “Oxbow Bend”/);
+        assert.match((await card.page.getAttribute('canvas.map-preview', 'aria-label')) ?? '', /Map of Oxbow Bend/);
+        assert.deepEqual(card.errors, []);
+      } finally {
+        await card.context.close();
+      }
+      const screen = await open('/game.html', { width: 390, height: 844 });
+      try {
+        await screen.page.waitForFunction(() => /practice only/.test(document.querySelector('.error-preview figcaption, .preview-tag')?.textContent ?? ''), null, { timeout: 15_000 });
+        assert.match((await screen.page.getAttribute('canvas.map-preview', 'aria-label')) ?? '', /Map of Oxbow Bend/);
+        assert.deepEqual(screen.errors, []);
+      } finally {
+        await screen.context.close();
+      }
+      // No past day on offer: the training river, tagged as such.
+      await control('dayIndex=0');
+      const plain = await open('/splash.html?nav=0', { width: 288, height: 480 });
+      try {
+        await plain.page.waitForFunction(() => /Practice on the training river/.test(document.querySelector('.play')?.textContent ?? ''));
+        await plain.page.waitForTimeout(500);
+        assert.match((await plain.page.textContent('.preview-tag')) ?? '', /^\s*Training river\s*$/);
+        assert.equal(await plain.page.getAttribute('canvas.map-preview', 'aria-label'), 'The training river map');
+        assert.deepEqual(plain.errors, []);
+      } finally {
+        await plain.context.close();
+      }
+    } finally {
+      await control('post=daily&map=m0&dayIndex=1');
     }
   });
 
