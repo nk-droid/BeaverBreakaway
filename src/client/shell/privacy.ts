@@ -1,6 +1,7 @@
 import type { ApiClient } from './api.ts';
 import { isApiRequestError } from './api.ts';
 import { h, icon } from './dom.ts';
+import type { IconName } from './icons.ts';
 
 /**
  * The privacy page (BACKEND "Privacy and failure handling"): what is
@@ -20,6 +21,16 @@ export type PrivacyOptions = {
 const MAX_DELETE_STEPS = 30;
 
 const list = (items: string[]): HTMLUListElement => h('ul', { class: 'privacy-list' }, ...items.map((text) => h('li', { text })));
+
+/** One stored item: an icon, what it is and why, and how long it is kept as a tag. */
+const stored = (name: IconName, what: string, why: string, kept: string): HTMLLIElement =>
+  h(
+    'li',
+    { class: 'privacy-item' },
+    icon(name),
+    h('span', { class: 'privacy-what' }, h('b', { text: what }), why ? h('span', { text: ` ${why}` }) : null),
+    kept ? h('span', { class: 'privacy-kept' }, icon('hourglass'), h('span', { text: kept })) : null
+  );
 
 export const openPrivacyDialog = (options: PrivacyOptions): HTMLDialogElement => {
   const status = h('p', { class: 'privacy-status', role: 'status' });
@@ -48,14 +59,16 @@ export const openPrivacyDialog = (options: PrivacyOptions): HTMLDialogElement =>
     h('h2', { id: 'privacy-title', text: 'Privacy and your data' }),
     h('div', { class: 'privacy-body' },
       h('h3', { text: 'What is stored' }),
-      list([
-        'Your Reddit user ID, only to rank your runs, keep your streak and let moderators review a day’s rankings. Names are looked up when shown, not copied.',
-        'Your best verified score for each day and your place in that day’s rankings: kept until 30 days after the day closes.',
-        'The days you played, for your streak: kept for 180 days after your last activity.',
-        'One replay of an improved best, to check fair play: kept for 7 days.',
-        'Each ranked round’s record (times, transcript hash, result): kept for 24 hours.',
-      ]),
-      h('p', { class: 'privacy-note', text: 'On this device only: your settings, and your last ranked round until the server confirms it. Practice rounds are never sent anywhere.' }),
+      h(
+        'ul',
+        { class: 'privacy-items' },
+        stored('user', 'Your Reddit user ID,', 'only to rank your runs, keep your streak and let moderators review a day’s rankings. Names are looked up when shown, not copied.', ''),
+        stored('star', 'Your best verified score and place each day', '', '30 days after the day closes'),
+        stored('flame', 'The days you played,', 'for your streak', '180 days after your last activity'),
+        stored('play', 'One replay of an improved best,', 'to check fair play', '7 days'),
+        stored('clock', 'Each ranked round’s record', '(times, transcript hash, result)', '24 hours')
+      ),
+      h('p', { class: 'privacy-note' }, icon('device'), h('span', { text: 'On this device only: your settings, and your last ranked round until the server confirms it. Practice rounds are never sent anywhere.' })),
       h('h3', { text: 'Deleting your data' }),
       h('p', { text: 'Deletion removes your daily bests, ranking entries, streak days, saved replays, any active round and your profile. A few records are kept on purpose:' }),
       list([

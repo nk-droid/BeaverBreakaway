@@ -2362,8 +2362,57 @@ dialog.privacy {
 }
 
 .privacy-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   color: var(--ink-soft);
   font-size: 13px;
+}
+
+.privacy-note .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Stored items: an icon, what and why, and a tag with how long it is kept. */
+.privacy-items {
+  display: grid;
+  gap: 6px;
+}
+
+.privacy-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  background: var(--cream-2);
+  line-height: 1.3;
+}
+
+.privacy-item > .icon {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  color: var(--wood-700);
+}
+
+.privacy-kept {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  padding: 1px 8px 1px 5px;
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--wood-900);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.privacy-kept .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .privacy-confirm-panel {
@@ -2475,28 +2524,60 @@ dialog.settings h2 {
   margin-bottom: 6px;
 }
 
+/* Choices as a segmented switch: an icon over one word, the picked one raised like a pressed plank. */
+.segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--cream-2);
+}
+
 .choice {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  min-height: var(--tap);
-  padding: 4px 10px;
-  border: 2px solid var(--cream-3);
-  border-radius: var(--radius-s);
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 6px 4px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
+}
+
+.choice .icon {
+  width: 22px;
+  height: 22px;
 }
 
 .choice:has(input:checked) {
   border-color: var(--wood-700);
-  background: #fffaf0;
-  font-weight: 700;
+  background: linear-gradient(180deg, #ffd37d, var(--gold));
+  box-shadow: 0 2px 0 var(--wood-700);
+  color: var(--wood-900);
+  font-weight: 800;
+}
+
+.choice:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .choice input {
-  width: 20px;
-  height: 20px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  accent-color: var(--wood-700);
+  opacity: 0;
+  cursor: pointer;
 }
 
 .setting-note {
