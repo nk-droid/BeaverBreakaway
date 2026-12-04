@@ -2125,3 +2125,46 @@ dialog.settings h2 {
   width: 14px;
   height: 14px;
 }
+
+/* ------------------------------------------------------------ large screens (D-036) */
+
+/*
+ * The pages are drawn at phone scale. On big tablets in landscape and on
+ * desktops the top bar, the page cards and the dialogs scale up as a whole
+ * so they read at a distance and fill more of the window, while staying
+ * centred with their max widths. Viewport-relative heights are divided by
+ * the zoom so nothing grows past the window. The play screen is not zoomed:
+ * it sizes itself with playLayout and clamp(), and its pointer maths stays 1:1.
+ */
+@media (min-width: 1100px) and (min-height: 760px) {
+  :root {
+    --page-zoom: 1.12;
+  }
+}
+
+@media (min-width: 1400px) and (min-height: 880px) {
+  :root {
+    --page-zoom: 1.25;
+  }
+}
+
+@media (min-width: 1800px) and (min-height: 1000px) {
+  :root {
+    --page-zoom: 1.4;
+  }
+}
+
+/* The settings dialog lives in the top bar and inherits its zoom. */
+.topbar,
+.page,
+dialog.privacy {
+  zoom: var(--page-zoom, 1);
+}
+
+dialog.settings {
+  max-height: calc(92dvh / var(--page-zoom, 1));
+}
+
+.privacy-body {
+  max-height: min(calc(62dvh / var(--page-zoom, 1)), 560px);
+}
