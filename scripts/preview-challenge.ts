@@ -44,12 +44,10 @@
  * the m0 route by itself, `?fps=30|60|120` fixes Phaser's frame rate, and
  * the finished transcript is left in `globalThis.__bbLastRun`.
  *
- * Live matches (C7, D-037) use the real /api/live routes. Their realtime
- * messages reach pages through the hub in preview-live.ts (an injected shim
- * makes `connectRealtime` work over EventSource). While the server's live
- * scorer is still the pending one, POST /api/live/result is answered by the
- * same server route module scored with the shared live engine, so results
- * work end to end. Extra controls:
+ * Live matches (C7, D-037) use the real /api/live routes, scored by the
+ * server with the shared engine. Their realtime messages reach pages through
+ * the hub in preview-live.ts (an injected shim makes `connectRealtime` work
+ * over EventSource). Extra controls:
  *   liveNext=<ms>      shift the server clock so the next live round starts that soon
  *                      (set it before opening pages: they sync their clocks on load)
  *   realtime=0|1       refuse or allow realtime subscriptions (clients fall back to polling)
@@ -64,15 +62,12 @@ import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { createApp } from '../src/server/app.ts';
-import { createLiveRoutes } from '../src/server/routes/live.ts';
-import { defaultLiveEngine, pendingLiveEngine, type LiveScorer } from '../src/server/services/live-engine.ts';
 import { createTestPlatform } from '../src/server/platform/fakes.ts';
 import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } from '../src/shared/contracts/api.ts';
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
 import { Keys, type BestRecord, type ChallengeRecord, type PostRecord, type PublicationRecord, type Settings } from '../src/shared/contracts/storage.ts';
 import { LIVE_RULES } from '../src/shared/contracts/live.ts';
-import { replayLiveMatch } from '../src/shared/game/live/index.ts';
 import { createRealtimeHub, realtimeShim } from './preview-live.ts';
 import {
   DAY_MS,
@@ -131,13 +126,7 @@ const deps: Deps = {
   context: () => contextStore.getStore() ?? anonymous,
 };
 const game = createApp(deps);
-/**
- * While the server's live scorer binding is still the pending one, results
- * come from the same route module scored with the shared live engine, so
- * the harness can show real results. Once the binding is switched this is unused.
- */
-const harnessScorer: LiveScorer | null = defaultLiveEngine === pendingLiveEngine ? { replayLiveMatch } : null;
-const liveResults = harnessScorer ? createLiveRoutes(deps, harnessScorer) : null;
+
 
 type User = { id: string; name: string } | null;
 const userFrom = (cookie: string | undefined): User => {
@@ -429,7 +418,6 @@ app.get('/__ctl', (c) => {
     c.json({
       ...ctl,
       ...hub.status(),
-      liveScorer: harnessScorer ? 'harness (shared engine)' : 'server',
       nextLiveRoundAt: new Date(Math.ceil((now() + LIVE_RULES.joinCloseMs) / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs).toISOString(),
       mockApi: MOCK_API,
       redditCreateCalls: platform.reddit.createCalls,
@@ -461,8 +449,7 @@ app.all('/api/*', async (c) => {
   if (submitting && user && ctl.failSubmitFor === user.name) {
     return apiError(c, 'STORAGE_UNAVAILABLE', 'The game service is unavailable. Try again.', true, 500);
   }
-  const scoredHere = liveResults !== null && c.req.method === 'POST' && path === '/api/live/result';
-  const response = await contextStore.run(ctx, () => (scoredHere ? liveResults : game).fetch(c.req.raw));
+  const response = await contextStore.run(ctx, () => game.fetch(c.req.raw));
   if (submitting && user && ctl.dropSubmitFor === user.name) {
     // Processed by the server, but the answer never reaches the player.
     ctl.dropSubmitFor = null;
