@@ -5,7 +5,7 @@ import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/rules.ts';
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
 import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticksDueAt } from '../game/driver.ts';
-import { announcementFor, hudStateOf, sameHint } from '../game/hud.ts';
+import { announcementFor, hudStateOf, sameHint, toastFor } from '../game/hud.ts';
 import type { Atlas } from '../game/art/beaver.ts';
 import { SCATTER_TICKS } from '../game/art/bumps.ts';
 import { paintRivalAtlas } from '../game/art/rivals.ts';
@@ -467,7 +467,7 @@ export class LiveRuntime implements SceneRuntime {
 
   private react(event: GameEvent, quiet: boolean): void {
     const text = announcementFor(event);
-    if (text && !quiet) this.hooks.hud.announce(text);
+    if (text && !quiet) this.hooks.hud.announce(text, toastFor(event));
     if (quiet) return;
     if (event.type === 'pickup') sfx.pickup(event.carried);
     else if (event.type === 'capacityReached') sfx.full();
@@ -483,7 +483,7 @@ export class LiveRuntime implements SceneRuntime {
     for (const e of events) {
       if (e.type === 'buildFail' && e.slot === mine && e.reason === 'TAKEN') {
         if (!quiet) {
-          this.hooks.hud.announce(TAKEN_TEXT);
+          this.hooks.hud.announce(TAKEN_TEXT, { icon: 'users', text: 'Taken' });
           sfx.buildFail();
         }
         continue;
@@ -501,8 +501,9 @@ export class LiveRuntime implements SceneRuntime {
             : theirN > 0
               ? `You bumped ${this.nameOf(other)}: ${logs(theirN)} loose`
               : `Bumped into ${this.nameOf(other)}`;
+        const toast = { icon: 'bump' as const, text: lostN > 0 ? `−${lostN}` : theirN > 0 ? `${theirN} loose` : 'Bump!' };
         if (!quiet) {
-          this.hooks.hud.announce(text);
+          this.hooks.hud.announce(text, toast);
           sfx.buildFail();
         }
       }

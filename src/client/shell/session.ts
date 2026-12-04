@@ -63,10 +63,17 @@ export type HudState = {
   returnHome: boolean;
 };
 
+/** What the toast over the field shows for an announcement: an icon and a word or two. */
+export type HudToast = { icon: 'lodge' | 'log' | 'bridge' | 'hammer' | 'users' | 'bump'; text: string };
+
 export type HudController = {
   update(patch: Partial<HudState>): void;
-  /** A short polite announcement (deposit, full train, build failure reason). */
-  announce(text: string): void;
+  /**
+   * A short polite announcement (deposit, full train, build failure reason).
+   * `toast` is what the field shows instead of the sentence; `null` keeps it
+   * for screen readers only (the scene already shows it, like a deposit's +N).
+   */
+  announce(text: string, toast?: HudToast | null): void;
 };
 
 export type GameHooks = {

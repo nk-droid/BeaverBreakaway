@@ -4,7 +4,7 @@ import type { GameHooks, GameSession } from '../shell/session.ts';
 import { setSoundEnabled, sfx, unlockAudio } from './audio.ts';
 import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot } from './autopilot.ts';
 import { RoundDriver, type ControlSource } from './driver.ts';
-import { announcementFor, buildHintOf, hudStateOf, sameHint } from './hud.ts';
+import { announcementFor, buildHintOf, hudStateOf, sameHint, toastFor } from './hud.ts';
 
 /**
  * One round's logic outside the renderer: the driver, its input source, the
@@ -169,7 +169,7 @@ export class GameRuntime {
 
   private react(event: GameEvent, quiet: boolean): void {
     const text = announcementFor(event);
-    if (text && !quiet) this.hooks.hud.announce(text);
+    if (text && !quiet) this.hooks.hud.announce(text, toastFor(event));
     if (quiet) return;
     switch (event.type) {
       case 'pickup':

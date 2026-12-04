@@ -449,6 +449,6 @@ describe('live net: realtime, gaps and polling', () => {
 
 describe('live build prompt', () => {
   it('says plainly when someone else is building the bridge in reach', () => {
-    assert.deepEqual(buildHintLabel({ kind: 'taken' }), { label: 'Build', detail: 'Someone else is building this' });
+    assert.deepEqual(buildHintLabel({ kind: 'taken' }), { label: 'Build', detail: 'Taken', said: 'Someone else is building this', icon: 'users' });
   });
 });

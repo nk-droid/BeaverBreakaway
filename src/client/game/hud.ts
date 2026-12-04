@@ -1,7 +1,7 @@
 import type { Game, GameEvent } from '../../shared/contracts/engine.ts';
 import { buildTarget } from '../../shared/game/index.ts';
 import type { BuildHint } from '../input/controller.ts';
-import type { HudState } from '../shell/session.ts';
+import type { HudState, HudToast } from '../shell/session.ts';
 
 /** Pure mappings from engine state to what the HUD and build button say. */
 
@@ -40,7 +40,30 @@ export const buildFailText = (event: Extract<GameEvent, { type: 'buildFail' }>):
     ? 'Move closer to a bridge marker'
     : `Need ${event.need} more ${event.need === 1 ? 'log' : 'logs'} to build`;
 
-/** Screen-reader and toast text for gameplay moments worth announcing. */
+/** The in-world label for a failed build press: two or three words over the beaver. */
+export const buildFailShort = (event: Extract<GameEvent, { type: 'buildFail' }>): string =>
+  event.reason === 'MOVE_CLOSER' ? 'Move closer' : `Need ${event.need} more`;
+
+/**
+ * What the toast over the field shows for a moment (an icon and a word or
+ * two); null when the scene already shows it in the world (a deposit's +N).
+ */
+export const toastFor = (event: GameEvent): HudToast | null => {
+  switch (event.type) {
+    case 'capacityReached':
+      return { icon: 'lodge', text: 'Full! Bank it' };
+    case 'buildStart':
+      return { icon: 'hammer', text: `−${event.cost}` };
+    case 'bridgeOpen':
+      return { icon: 'bridge', text: 'Open!' };
+    case 'buildFail':
+      return event.reason === 'MOVE_CLOSER' ? { icon: 'bridge', text: 'Get closer' } : { icon: 'log', text: `Need ${event.need} more` };
+    default:
+      return null;
+  }
+};
+
+/** Screen-reader text for gameplay moments worth announcing. */
 export const announcementFor = (event: GameEvent): string | null => {
   switch (event.type) {
     case 'deposit':

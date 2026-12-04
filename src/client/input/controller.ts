@@ -25,19 +25,24 @@ export type BuildHint =
   /** Live only (D-040): another beaver is building the bridge in reach. */
   | { kind: 'taken' };
 
-/** Button copy for a hint: always text, never colour alone. */
-export const buildHintLabel = (hint: BuildHint): { label: string; detail: string } => {
+/**
+ * Button copy for a hint: always text, never colour alone. `detail` is the
+ * glance-sized line under the label (a cost beside a log icon, "Need 2",
+ * "Taken"); `said` is the sentence for the button's accessible name.
+ */
+export const buildHintLabel = (hint: BuildHint): { label: string; detail: string; said: string; icon: 'log' | 'hammer' | 'users' | null } => {
+  const logs = (n: number): string => `${n} ${n === 1 ? 'log' : 'logs'}`;
   switch (hint.kind) {
     case 'ready':
-      return { label: 'Build', detail: `Bridge · ${hint.cost} ${hint.cost === 1 ? 'log' : 'logs'}` };
+      return { label: 'Build', detail: String(hint.cost), said: `Bridge · ${logs(hint.cost)}`, icon: 'log' };
     case 'short':
-      return { label: 'Build', detail: `Need ${hint.need} more ${hint.need === 1 ? 'log' : 'logs'}` };
+      return { label: 'Build', detail: `Need ${hint.need}`, said: `Need ${hint.need} more ${hint.need === 1 ? 'log' : 'logs'}`, icon: 'log' };
     case 'building':
-      return { label: 'Building', detail: 'Hold tight' };
+      return { label: 'Building', detail: '', said: 'Hold tight', icon: 'hammer' };
     case 'taken':
-      return { label: 'Build', detail: 'Someone else is building this' };
+      return { label: 'Build', detail: 'Taken', said: 'Someone else is building this', icon: 'users' };
     case 'none':
-      return { label: 'Build', detail: 'Find a bridge marker' };
+      return { label: 'Build', detail: 'Find a marker', said: 'Find a bridge marker', icon: null };
   }
 };
 

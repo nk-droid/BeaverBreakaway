@@ -242,9 +242,12 @@ describe('input controller', () => {
     input.setBuildHint({ kind: 'building' });
     assert.deepEqual(seen, ['ready']);
     assert.equal(input.buildHint.kind, 'building');
-    assert.equal(buildHintLabel({ kind: 'ready', cost: 3 }).detail, 'Bridge · 3 logs');
-    assert.equal(buildHintLabel({ kind: 'short', cost: 3, need: 1 }).detail, 'Need 1 more log');
-    assert.equal(buildHintLabel({ kind: 'none' }).label, 'Build');
+    // The button shows a cost beside a log icon; its accessible name says it in words.
+    assert.deepEqual(buildHintLabel({ kind: 'ready', cost: 3 }), { label: 'Build', detail: '3', said: 'Bridge · 3 logs', icon: 'log' });
+    assert.deepEqual(buildHintLabel({ kind: 'short', cost: 3, need: 1 }), { label: 'Build', detail: 'Need 1', said: 'Need 1 more log', icon: 'log' });
+    assert.equal(buildHintLabel({ kind: 'short', cost: 5, need: 2 }).said, 'Need 2 more logs');
+    assert.equal(buildHintLabel({ kind: 'building' }).label, 'Building');
+    assert.deepEqual(buildHintLabel({ kind: 'none' }), { label: 'Build', detail: 'Find a marker', said: 'Find a bridge marker', icon: null });
   });
 });
 
