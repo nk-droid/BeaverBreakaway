@@ -127,7 +127,13 @@ export const createFakeScheduler = (): SchedulerPort & { jobs: { task: string; a
   };
 };
 
+export const createFakeRealtime = (): { send(channel: string, message: unknown): Promise<void>; sent: { channel: string; message: unknown }[] } => {
+  const sent: { channel: string; message: unknown }[] = [];
+  return { sent, send: async (channel, message) => void sent.push({ channel, message }) };
+};
+
 export type TestPlatform = Deps & {
+  realtime: ReturnType<typeof createFakeRealtime>;
   redis: ReturnType<typeof createMemoryRedis>;
   reddit: FakeReddit;
   clock: FakeClock;
@@ -148,6 +154,7 @@ export const createTestPlatform = (startMs: number): TestPlatform => {
     postData: undefined,
   };
   return {
+    realtime: createFakeRealtime(),
     redis: createMemoryRedis(clock.now),
     reddit: createFakeReddit(clock),
     clock,

@@ -3,7 +3,8 @@
   "name": "beaver-breakaway",
   "permissions": {
     "redis": true,
-    "reddit": true
+    "reddit": true,
+    "realtime": true
   },
   "post": {
     "dir": "dist/client",

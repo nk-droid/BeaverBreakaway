@@ -138,7 +138,13 @@ export type SchedulerPort = {
   runOnce(task: string, atMs: number, data?: Record<string, string>): Promise<string>;
 };
 
+/** Realtime broadcast (C7). Clients cannot publish; only the server sends. */
+export type RealtimePort = {
+  send(channel: string, message: unknown): Promise<void>;
+};
+
 export type Deps = {
+  realtime: RealtimePort;
   redis: RedisPort;
   reddit: RedditPort;
   context: () => RequestContext;

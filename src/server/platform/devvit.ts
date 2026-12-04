@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { context, reddit, redis, scheduler } from '@devvit/web/server';
+import { context, realtime, reddit, redis, scheduler } from '@devvit/web/server';
 import { parsePostData, type DailyPostData } from '../../shared/contracts/manifest.ts';
 import type {
   AppPost,
@@ -218,6 +218,11 @@ export const devvitReddit: RedditPort = {
 };
 
 export const devvitDeps: Deps = {
+  realtime: {
+    send: async (channel, message) => {
+      await realtime.send(channel, message as never);
+    },
+  },
   redis: devvitRedis,
   reddit: devvitReddit,
   context: () => ({
