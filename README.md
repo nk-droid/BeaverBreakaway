@@ -2,7 +2,7 @@
 
 A 60-second daily log-hauling game for Reddit, built with Devvit Web, Phaser, Hono and TypeScript.
 
-Every player in a subreddit gets the same river valley each UTC day. Collect a train of logs, haul it home to the lodge to bank it, or spend some of it on a bridge that shortens every later trip. Your best verified haul of the day goes on the subreddit's leaderboard.
+Every player in a subreddit gets the same river valley each UTC day. Collect a train of logs, haul it home to the lodge to bank it, or spend some of it on a bridge that shortens every later trip. The ranked daily is a **live race**: everyone online plays the map together, up to 8 beavers a round, with a new round every minute. Your best verified match of the day goes on the subreddit's leaderboard.
 
 ## How it plays
 
@@ -11,16 +11,19 @@ Every player in a subreddit gets the same river valley each UTC day. Collect a t
 - At a bridge marker, press Build (Space, E or the button) to spend the bridge's cost in logs. Construction takes half a second, and the bridge stays open for the rest of the round. Building scores nothing by itself; it only shortens later trips.
 - Rivers are too deep to swim. Logs never respawn.
 - A ranked round is exactly 60 seconds and cannot pause. Retry as often as you like; only your best verified score counts. Tied scores share a rank (1, 1, 3).
+- In a live race, logs and bridges are shared: anyone can cross a bridge anyone built. Bump a beaver that is carrying logs and up to 3 fly loose for anyone to grab (no bumps near the lodge).
+- On phones the camera follows your beaver, and a mini-map shows the whole valley: logs left, home, bridges and every beaver.
 - Logged-out visitors can practice. Ranked play needs a Reddit account.
 
 ## Features
 
 - One reviewed, immutable challenge per UTC day, published as one canonical post per subreddit
-- Server-verified scores: the client sends only its 600 input samples, and the server replays them with the same engine
+- Live races of up to 8 players over Devvit realtime: clients share only input samples, run the same deterministic multi-beaver engine with rollback, and the server replays every player's stored inputs to score the match
+- Server-verified scores: the client sends only its input samples, and the server replays them with the same engine
 - Daily leaderboard with shared ranks, archive of past days as practice, streaks, native sharing
 - Seven reviewed launch maps across five map families, each balanced with engine-driven route simulation
 - Moderator tools: content queue with exact-hash approval, safe publishing and recovery, void, exclusions, audit and health
-- Keyboard and touch controls, reduced motion, sound toggle, 44 px targets, labels alongside colour
+- Keyboard and touch controls, a zoomed follow camera and mini-map on phones, reduced motion, sound toggle, 44 px targets, colour-blind-safe player colours with a hat and marker shape for each slot
 - Privacy page and complete deletion of your stored data
 
 ## How it is built
@@ -60,4 +63,4 @@ Automatic posting starts disabled. To launch: import the bundled drafts, review 
 
 ## Status
 
-See `docs/RELEASE_CHECKLIST.md`. Real-Reddit verification is pending app registration; local and automated gates pass.
+See `docs/RELEASE_CHECKLIST.md`. The app is registered and runs as a private playtest on the test subreddit; local and automated gates pass. Live multiplayer still needs a real playtest with several Reddit accounts in one round. Nothing has been deployed publicly, scheduled posting is off, and no app review has been submitted.
