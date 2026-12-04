@@ -27,8 +27,6 @@ import {
   abort,
   commit,
   consumeRateLimit,
-  expireAtAbsolute,
-  indexSlotInputs,
   liveExpiresAt,
   liveFinishAt,
   liveMatchId,
@@ -41,7 +39,6 @@ import {
   readMatch,
   readRoundRooms,
   readSlotInputs,
-  setWithExpiry,
   storeFirstSamples,
   encodeSample,
   withTransaction,
@@ -196,8 +193,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
           const joined: LiveMatchRecord = { ...target, slots: [...target.slots, seat] };
           return commit<JoinDecision>({ kind: 'joined', match: joined }, async (tx) => {
             await putMatch(tx, joined);
-            await setWithExpiry(tx, LiveKeys.current(userId), joined.matchId, liveExpiresAt(start));
-            await indexSlotInputs(tx, joined, joined.slots.length - 1);
+            await tx.set(LiveKeys.current(userId), joined.matchId, { expireAtMs: liveExpiresAt(start) });
           });
         }
         if (target) return abort({ kind: 'retry' });
@@ -214,9 +210,8 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
         return commit<JoinDecision>({ kind: 'joined', match: created }, async (tx) => {
           await putMatch(tx, created);
           await tx.zAdd(LiveKeys.round(start), { member: matchId, score: roomIndex });
-          await expireAtAbsolute(tx, LiveKeys.round(start), liveExpiresAt(start));
-          await setWithExpiry(tx, LiveKeys.current(userId), matchId, liveExpiresAt(start));
-          await indexSlotInputs(tx, created, 0);
+          await tx.expireAt(LiveKeys.round(start), liveExpiresAt(start));
+          await tx.set(LiveKeys.current(userId), matchId, { expireAtMs: liveExpiresAt(start) });
         });
       },
       { maxRetries: 3 }

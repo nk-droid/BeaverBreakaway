@@ -9,12 +9,14 @@ import {
 import { HASH_PATTERN, ID_PATTERN } from '../../shared/contracts/manifest.ts';
 import type { RedisPort } from '../../shared/contracts/platform.ts';
 import { RUN_MS, isDayKey } from '../../shared/contracts/time.ts';
-import { indexExpiry, setWithExpiry, type ExpiringValueWriter } from './expiry.ts';
+import type { ExpiringValueWriter } from './expiry.ts';
 import { decodeJson, readJson, type StoreDeps } from './json.ts';
 
 /**
  * Live match storage (contract C7, D-037). Every live key expires at the
- * match's finish + LIVE_RETENTION_MS (absolute, indexed for cleanup):
+ * match's finish + LIVE_RETENTION_MS by absolute native TTL. Live keys are
+ * deliberately not put in the cleanup index (D-038): live volume would
+ * swamp it, and EXPIRE/expireTime were verified on the real platform.
  *  - live:match:{id}        LiveMatchRecord (slot index = position)
  *  - live:round:{start}     sorted set matchId -> room index
  *  - live:in:{id}:{slot}    hash sample -> "dir" | "dir!" (first write wins)
@@ -65,8 +67,9 @@ export const readMatch = async (deps: StoreDeps, matchId: string): Promise<LiveM
   return record && record.matchId === matchId ? record : null;
 };
 
-export const putMatch = (writer: ExpiringValueWriter, match: LiveMatchRecord): Promise<void> =>
-  setWithExpiry(writer, LiveKeys.match(match.matchId), JSON.stringify(match), liveExpiresAt(match.roundStartMs));
+export const putMatch = async (writer: Pick<ExpiringValueWriter, 'set'>, match: LiveMatchRecord): Promise<void> => {
+  await writer.set(LiveKeys.match(match.matchId), JSON.stringify(match), { expireAtMs: liveExpiresAt(match.roundStartMs) });
+};
 
 /** The round's rooms in room order. */
 export const readRoundRooms = async (redis: RedisPort, roundStartMs: number): Promise<{ matchId: string; roomIndex: number }[]> =>
@@ -129,10 +132,6 @@ export const readSlotInputs = async (redis: RedisPort, matchId: string, slot: nu
   return samples;
 };
 
-/** Registers a slot's input hash in the cleanup index (its TTL is set on first write). */
-export const indexSlotInputs = (writer: Pick<ExpiringValueWriter, 'zAdd'>, match: Pick<LiveMatchRecord, 'matchId' | 'roundStartMs'>, slot: number) =>
-  indexExpiry(writer, LiveKeys.inputs(match.matchId, slot), liveExpiresAt(match.roundStartMs));
-
 // ------------------------------------------------------------ results
 
 export type StoredLiveResult = Omit<LiveResultResponse, 'me'>;
@@ -155,8 +154,8 @@ export const putLiveResultOnce = async (
   result: StoredLiveResult,
   roundStartMs: number
 ): Promise<boolean> => {
-  const atMs = liveExpiresAt(roundStartMs);
-  const stored = await redis.set(LiveKeys.result(result.matchId), JSON.stringify(result), { nx: true, expireAtMs: atMs });
-  if (stored) await indexExpiry(redis, LiveKeys.result(result.matchId), atMs);
-  return stored;
+  return redis.set(LiveKeys.result(result.matchId), JSON.stringify(result), {
+    nx: true,
+    expireAtMs: liveExpiresAt(roundStartMs),
+  });
 };

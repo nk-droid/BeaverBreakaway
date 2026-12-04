@@ -43,14 +43,14 @@ describe('live match records', () => {
     assert.ok(!LIVE_MATCH_ID.test('../../settings'));
   });
 
-  it('round-trips a record with absolute expiry finish + retention, indexed for cleanup', async () => {
+  it('round-trips a record with absolute native expiry finish + retention, outside the cleanup index', async () => {
     const deps = setup();
     await putMatch(deps.redis, match());
     assert.deepEqual(await readMatch(deps, match().matchId), match());
     const deadline = START + 60_000 + LIVE_RETENTION_MS;
     assert.equal(liveExpiresAt(START), deadline);
     assert.equal(deps.redis.controls.ttlOf(LiveKeys.match(match().matchId)), deadline);
-    assert.equal(await deps.redis.zScore(Keys.expiryIndex(), LiveKeys.match(match().matchId)), deadline);
+    assert.equal(await deps.redis.zScore(Keys.expiryIndex(), LiveKeys.match(match().matchId)), undefined);
   });
 
   it('rejects malformed records and misfiled IDs', async () => {
@@ -117,6 +117,6 @@ describe('live results', () => {
     assert.ok(stored);
     assert.ok(['h1', 'h2'].includes(stored.finalStateHash));
     assert.equal(deps.redis.controls.ttlOf(LiveKeys.result(match().matchId)), liveExpiresAt(START));
-    assert.equal(await deps.redis.zScore(Keys.expiryIndex(), LiveKeys.result(match().matchId)), liveExpiresAt(START));
+    assert.equal(await deps.redis.zScore(Keys.expiryIndex(), LiveKeys.result(match().matchId)), undefined);
   });
 });

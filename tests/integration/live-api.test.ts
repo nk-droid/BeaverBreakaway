@@ -170,15 +170,20 @@ describe('POST /api/live/join', () => {
     });
   });
 
-  it('expires every live key at finish + retention, indexed for cleanup', async () => {
+  it('expires every live key at finish + retention by native TTL, outside the cleanup index (D-038)', async () => {
     const w = await world();
-    const a = await join(liveAs(w, 't2_a'));
+    const app = liveAs(w, 't2_a');
+    const a = await join(app);
+    w.p.clock.set(ms(a.body.startAt));
+    await send(app, a.body.matchId, 0, [64]);
     const deadline = ms(a.body.finishAt) + LIVE_RETENTION_MS;
-    for (const key of [LiveKeys.match(a.body.matchId), LiveKeys.round(ms(a.body.startAt)), LiveKeys.current('t2_a')]) {
+    const keys = [LiveKeys.match(a.body.matchId), LiveKeys.round(ms(a.body.startAt)), LiveKeys.current('t2_a'), LiveKeys.inputs(a.body.matchId, 0)];
+    for (const key of keys) {
       assert.equal(w.p.redis.controls.ttlOf(key), deadline, key);
-      assert.equal(await w.p.redis.zScore(Keys.expiryIndex(), key), deadline, key);
+      assert.equal(await w.p.redis.zScore(Keys.expiryIndex(), key), undefined, key);
     }
-    assert.equal(await w.p.redis.zScore(Keys.expiryIndex(), LiveKeys.inputs(a.body.matchId, 0)), deadline);
+    w.p.clock.set(deadline);
+    for (const key of keys) assert.equal(w.p.redis.controls.keys(key).length, 0, `${key} is gone at its deadline`);
   });
 });
 
