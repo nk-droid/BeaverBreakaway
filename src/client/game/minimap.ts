@@ -1,3 +1,4 @@
+import { drawMarker } from './art/rivals.ts';
 import type { BridgeState } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec, DailyManifest } from '../../shared/contracts/manifest.ts';
 import { Tile } from '../../shared/contracts/rules.ts';
@@ -47,8 +48,6 @@ export const MINI_COLORS = {
   view: '#fff6e3',
 } as const;
 
-/** Suggested per-slot beaver colours for shared maps (pair them with the slot number). */
-export const SLOT_COLORS = ['#f6b94f', '#5fb7e8', '#e86f6f', '#9be36b', '#c58cf0', '#f59ad1', '#4fd1b5', '#f0e36a'] as const;
 
 /** World units, as the engines use them (1,024 per tile). */
 export type MiniMapLog = { x: number; y: number; id?: string };
@@ -57,6 +56,11 @@ export type MiniMapBeaver = {
   y: number;
   /** Engine facing, 0-255 (0 east, 64 south). */
   facing: number;
+  /**
+   * A live slot (D-037): drawn as the slot's own marker (its colour and
+   * shape, src/client/game/art/rivals.ts) so beavers never differ by colour alone.
+   */
+  slot?: number;
   color?: string;
   /** Shown inside the marker on larger maps (a slot number). */
   label?: string;
@@ -256,7 +260,7 @@ export class MiniMap {
       beavers.length === this.beavers.length &&
       beavers.every((b, i) => {
         const o = this.beavers[i]!;
-        return Math.abs(b.x - o.x) < 1 && Math.abs(b.y - o.y) < 1 && b.facing === o.facing && b.color === o.color;
+        return Math.abs(b.x - o.x) < 1 && Math.abs(b.y - o.y) < 1 && b.facing === o.facing && b.color === o.color && b.slot === o.slot;
       });
     if (same) return;
     this.beavers = beavers.map((b) => ({ ...b }));
@@ -563,6 +567,10 @@ export class MiniMap {
     for (const beaver of order) {
       const r = (beaver.self ? 4.6 : 3.8) * m;
       const a = (beaver.facing / 256) * Math.PI * 2;
+      if (beaver.slot !== undefined) {
+        drawMarker(ctx, beaver.slot, beaver.x * u, beaver.y * u, r * 1.15, { me: beaver.self === true });
+        continue;
+      }
       ctx.save();
       ctx.translate(beaver.x * u, beaver.y * u);
       if (beaver.self) {
