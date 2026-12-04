@@ -10,6 +10,8 @@
  *  - Two players (ann and bob, on the deterministic `livepilot=chase`) join
  *    the same round, see each other move, bump so logs scatter, and get the
  *    same server result, which equals both devices' rollback predictions.
+ *  - On phones (320, 360, 390 px wide) the standings chips, HUD stats,
+ *    mini-map and toasts never overlap.
  *  - With realtime refused the match runs on polling (ann on `livepilot=patrol`); the keyboard steers;
  *    a dropped connection shows "Reconnecting…"; reopening mid-match resumes.
  */
@@ -69,9 +71,9 @@ const control = async (query: string): Promise<Record<string, unknown>> => (awai
 
 type Player = { context: BrowserContext; page: Page; errors: string[] };
 
-const open = async (user: string, query: string, size = { width: 390, height: 844 }, context?: BrowserContext): Promise<Player> => {
+const open = async (user: string, query: string, size = { width: 390, height: 844 }, context?: BrowserContext, touch = false): Promise<Player> => {
   if (!browser) throw new Error('no browser');
-  const ctx = context ?? (await browser.newContext({ viewport: size, deviceScaleFactor: 1 }));
+  const ctx = context ?? (await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch }));
   if (!context) {
     await ctx.addCookies([{ name: 'u', value: user, url: base }]);
     await ctx.addInitScript(() => {
@@ -213,6 +215,67 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
     }
   });
 
+  it('keeps the live HUD clear on phones: standings, HUD stats, mini-map and toasts never overlap', async () => {
+    await control('liveNext=16000');
+    const phone = await open('hudann', '', { width: 390, height: 844 }, undefined, true);
+    const bob = await open('hudbob', 'livepilot=chase', { width: 1280, height: 800 });
+    const cy = await open('hudcy', 'livepilot=chase', { width: 1280, height: 800 });
+    try {
+      for (const p of [phone, bob, cy]) {
+        await waitScreen(p.page, 'Launch');
+        await p.page.click('.launch-play');
+      }
+      await waitScreen(phone.page, 'LivePlaying', 90_000);
+      await phone.page.waitForFunction(() => ((globalThis as unknown as { __bbLive?: { debugState(): { tick: number } } }).__bbLive?.debugState().tick ?? 0) > 60, null, { timeout: 30_000 });
+      for (const size of [{ width: 320, height: 640 }, { width: 360, height: 740 }, { width: 390, height: 844 }]) {
+        const label = `${size.width}x${size.height}`;
+        await phone.page.setViewportSize(size);
+        await phone.page.waitForSelector('.minimap:not([hidden])', { timeout: 10_000 });
+        await phone.page.waitForTimeout(400);
+        // A real toast: Build away from any bridge says to move closer.
+        await phone.page.tap('.build-btn');
+        await phone.page.waitForSelector('.play-toast[data-show="true"]', { timeout: 5_000 });
+        const report = await phone.page.evaluate(() => {
+          type R = { name: string; l: number; t: number; r: number; b: number };
+          const box = (el: Element, name: string): R => {
+            const x = el.getBoundingClientRect();
+            return { name, l: x.left, t: x.top, r: x.right, b: x.bottom };
+          };
+          const field = document.querySelector('.play-field')!.getBoundingClientRect();
+          const chips = [...document.querySelectorAll('.live-chip')].map((el, i) => box(el, `chip ${i}`));
+          const stats = [...document.querySelectorAll('.play-hud .hud-stat, .play-hud .hud-tools > *')].map((el, i) => box(el, `hud ${i}`));
+          const map = document.querySelector('.minimap:not([hidden])');
+          const toast = document.querySelector('.play-toast[data-show="true"]');
+          const groups = [chips, stats, map ? [box(map, 'mini-map')] : [], toast ? [box(toast, 'toast')] : []];
+          const overlaps: string[] = [];
+          for (let g = 0; g < groups.length; g += 1) {
+            for (let h = g + 1; h < groups.length; h += 1) {
+              for (const a of groups[g]!) {
+                for (const b of groups[h]!) {
+                  if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5) overlaps.push(`${a.name} x ${b.name}`);
+                }
+              }
+            }
+          }
+          const outside = chips.filter((c) => c.l < field.left - 0.5 || c.r > field.right + 0.5 || c.t < field.top - 0.5 || c.b > field.bottom + 0.5).map((c) => c.name);
+          return { overlaps, outside, chips: chips.length, map: map !== null, toast: toast !== null, scroll: document.documentElement.scrollHeight > innerHeight };
+        });
+        const seated = (await live(phone.page)).players;
+        assert.ok(seated >= 3, `${label}: at least our three beavers`);
+        assert.equal(report.chips, seated, `${label}: a chip per beaver`);
+        assert.ok(report.map && report.toast, `${label}: mini-map and toast on screen`);
+        assert.deepEqual(report.overlaps, [], `${label}: nothing overlaps`);
+        assert.deepEqual(report.outside, [], `${label}: chips stay in the field`);
+        assert.equal(report.scroll, false, `${label}: no page scroll`);
+        await phone.page.waitForSelector('.play-toast[data-show="true"]', { state: 'detached', timeout: 4_000 }).catch(() => undefined);
+        await phone.page.waitForTimeout(1_700);
+      }
+      assert.deepEqual([...phone.errors, ...bob.errors, ...cy.errors], []);
+    } finally {
+      for (const p of [phone, bob, cy]) await p.context.close();
+    }
+  });
+
   it('plays on polling without realtime, steers by keyboard, shows reconnecting and resumes after reopening', async () => {
     await control('liveNext=16000&realtime=0');
     const ann = await open('pollann', 'livepilot=patrol', { width: 390, height: 844 });
@@ -232,11 +295,20 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       await bob.page.keyboard.down('ArrowDown');
       await bob.page.waitForTimeout(1_500);
       await bob.page.keyboard.up('ArrowDown');
-      await bob.page.waitForTimeout(1_200);
-      const a1 = await live(ann.page);
+      await bob.page.waitForTimeout(600);
       const b1 = await live(bob.page);
       assert.ok(b1.beavers[b1.mySlot]!.y > b0.beavers[b0.mySlot]!.y + 1_000, 'the keyboard steered bob south');
-      assert.ok(Math.abs(otherOf(a1).y - b1.beavers[b1.mySlot]!.y) < 400, 'ann sees bob where bob is');
+      // Polling brings bob's samples to ann within a second or so (longer on a loaded machine).
+      const bobY = b1.beavers[b1.mySlot]!.y;
+      await ann.page.waitForFunction(
+        (want) => {
+          const d = (globalThis as unknown as { __bbLive: { debugState(): { mySlot: number; beavers: { slot: number; y: number }[] } } }).__bbLive.debugState();
+          const other = d.beavers.find((b) => b.slot !== d.mySlot);
+          return other !== undefined && Math.abs(other.y - want) < 400;
+        },
+        bobY,
+        { timeout: 8_000 }
+      );
       assert.ok((await otherSpread(bob.page, 2_000)) > 1_500, 'bob sees ann patrol east and west');
 
       // A dropped connection: every request fails for a moment.

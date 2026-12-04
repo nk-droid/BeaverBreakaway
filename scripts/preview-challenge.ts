@@ -396,7 +396,10 @@ app.get('/__ctl', (c) => {
     // The next round starts on a minute boundary: put that boundary `liveNext` ms from now.
     const lead = Math.max(LIVE_RULES.joinCloseMs + 500, Math.min(55_000, Number(q.liveNext) || 0));
     const base = Date.now() + lead;
-    ctl.offset = Math.ceil(base / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs - base;
+    let offset = Math.ceil(base / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs - base;
+    // Only ever forward: moving the clock back could land in a round earlier tests already seated.
+    while (offset < ctl.offset) offset += LIVE_RULES.roundCadenceMs;
+    ctl.offset = offset;
     platform.clock.set(now());
   }
   if (q.dayIndex === '0') seeds.push(platform.redis.del(Keys.dayChallenge()));

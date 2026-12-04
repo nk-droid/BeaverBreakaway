@@ -202,7 +202,11 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
       assert.match((await page.textContent('.board-page')) ?? '', /Page 1 of \d+/);
       await page.click('.board-pager .btn:has-text("Next")');
       await page.waitForFunction(() => /Page 2 of/.test(document.querySelector('.board-page')?.textContent ?? ''));
-      assert.ok((await page.locator('.board-row').count()) >= 5);
+      // Other tests in this file submit runs and delete a seeded player concurrently, so
+      // page 2 is checked against the participant count of the same response, not a fixed number.
+      const participants = Number(/(\d+) players?/.exec((await page.textContent('.board-count')) ?? '')?.[1] ?? NaN);
+      assert.ok(participants > 25, `enough players for a second page (${participants})`);
+      assert.equal(await page.locator('.board-row').count(), Math.min(25, participants - 25), 'page 2 holds the players after the first 25');
       assert.match((await page.textContent('.board-fresh')) ?? '', /Updated/);
       await page.click('.board-days .btn:has-text("Yesterday")');
       await page.waitForFunction(() => document.querySelectorAll('.board-row').length === 3);
