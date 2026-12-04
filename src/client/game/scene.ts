@@ -224,8 +224,9 @@ export class RiverScene extends Phaser.Scene {
     add('bb-terrain', art.terrain);
     for (const [name, canvas] of Object.entries(art.pieces)) add(`bb-${name}`, canvas);
     if (!this.textures.exists('bb-beaver')) {
-      const texture = this.textures.addCanvas('bb-beaver', art.beaver.canvas);
-      for (const f of art.beaver.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
+      const atlas = this.runtime.playerAtlas?.(art.beaver) ?? art.beaver;
+      const texture = this.textures.addCanvas('bb-beaver', atlas.canvas);
+      for (const f of atlas.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
     }
 
     this.cameras.main.setBackgroundColor('#3f6b35');
@@ -314,6 +315,7 @@ export class RiverScene extends Phaser.Scene {
       depth: D,
       scale: S,
       reducedMotion: () => this.reduced,
+      pixelRatio: () => this.options.pixelRatio?.() ?? 1,
     });
     this.draw(1, 0, 0);
   }
@@ -661,7 +663,7 @@ export class RiverScene extends Phaser.Scene {
         view.outline.setVisible(false);
         view.badge.setVisible(false);
       } else if (status === 'BUILDING') {
-        const left = state.construction?.ticksLeft ?? 0;
+        const left = this.runtime.bridgeTicksLeft?.(view.spec.id) ?? state.construction?.ticksLeft ?? 0;
         const total = driver.game.context.rules.buildTicks;
         const progress = Math.min(1, (total - left + alpha) / total);
         this.cropBridge(view, progress);

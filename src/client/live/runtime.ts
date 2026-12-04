@@ -6,13 +6,15 @@ import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
 import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticksDueAt } from '../game/driver.ts';
 import { announcementFor, hudStateOf, sameHint } from '../game/hud.ts';
+import type { Atlas } from '../game/art/beaver.ts';
+import { SCATTER_TICKS } from '../game/art/bumps.ts';
+import { paintRivalAtlas } from '../game/art/rivals.ts';
 import type { MiniMapBeaver } from '../game/minimap.ts';
 import type { FrameResult, SceneDriver, SceneExtension, SceneRuntime } from '../game/scene-runtime.ts';
 import type { BuildHint, InputController } from '../input/controller.ts';
 import type { HudController } from '../shell/session.ts';
 import type { SettingsStore } from '../shell/settings.ts';
 import { InputBatcher } from './batcher.ts';
-import { slotColour } from './colours.ts';
 import { liveBuildTarget, liveEngine, type LiveEngine } from './engine.ts';
 import { InputTable } from './inputs.ts';
 import type { LiveNet, NetStatus } from './net.ts';
@@ -57,6 +59,9 @@ export type LiveHooks = {
   onFinish(result: LiveLocalResult): void;
 };
 
+/** A knocked-loose log in the air: from the scattering beaver to where the engine put it (world units). */
+export type ScatterFlight = { id: string; slot: number; from: { x: number; y: number }; to: { x: number; y: number }; startMs: number; endMs: number };
+
 /** A per-sample input source for harness pilots (`?livepilot=`), given the predicted game. */
 export type LivePilot = (sample: number, state: LiveGameState, slot: number) => { direction: number; build: boolean };
 
@@ -98,6 +103,8 @@ export class LiveRuntime implements SceneRuntime {
   private finalTick = -1;
   private readonly cleanups: (() => void)[] = [];
   private readonly liveListeners = new Set<(events: LiveEvent[]) => void>();
+  /** Scattered logs still flying (presentation only): hidden from the scene's ground logs until they land. */
+  private readonly flying = new Map<string, ScatterFlight>();
   private readonly startedAt = performance.now();
 
   constructor(session: LiveSession, hooks: LiveHooks, net: LiveNet | null, options: { engine?: LiveEngine; pilot?: LivePilot | null } = {}) {
@@ -254,6 +261,7 @@ export class LiveRuntime implements SceneRuntime {
     const fromTick = this.sim.tick;
     const liveEvents = this.sim.advanceTo(target);
     if (this.sim.tick > fromTick) this.prev = { x: prevX, y: prevY };
+    this.trackFlights(liveEvents);
     this.facade = this.buildFacade();
     const events = this.mapEvents(liveEvents);
     const quiet = document.hidden;
@@ -319,6 +327,35 @@ export class LiveRuntime implements SceneRuntime {
     return { x: this.prev.x + (me.playerX - this.prev.x) * a, y: this.prev.y + (me.playerY - this.prev.y) * a };
   }
 
+  /**
+   * Starts a flight for each newly scattered log (it lands on the tick it can
+   * be picked up, D-040) and drops flights that have landed.
+   */
+  private trackFlights(events: LiveEvent[]): void {
+    const now = performance.now();
+    const state = this.sim.game.state;
+    for (const e of events) {
+      if (e.type !== 'scatter') continue;
+      const from = state.beavers[e.slot];
+      for (const log of e.logs) {
+        this.flying.set(log.id, {
+          id: log.id,
+          slot: e.slot,
+          from: { x: from?.playerX ?? log.x, y: from?.playerY ?? log.y },
+          to: { x: log.x, y: log.y },
+          startMs: now,
+          endMs: now + SCATTER_TICKS * TICK_MS,
+        });
+      }
+    }
+    for (const [id, flight] of this.flying) if (now >= flight.endMs) this.flying.delete(id);
+  }
+
+  /** Logs in the air right now, for the beaver view to draw. */
+  flights(): readonly ScatterFlight[] {
+    return [...this.flying.values()];
+  }
+
   /** Our beaver in bb-rules-1 shape, over the shared world (logs, bridges). */
   private buildFacade(): Game {
     const s = this.sim.game.state;
@@ -326,6 +363,8 @@ export class LiveRuntime implements SceneRuntime {
     const ids: string[] = [];
     let changed = false;
     for (const log of s.worldLogs) {
+      // A log still in the air is drawn by the beaver view; it joins the ground when it lands.
+      if (this.flying.has(log.id)) continue;
       ids.push(log.id);
       const known = this.logPositions.get(log.id);
       if (!known || known.x !== log.x || known.y !== log.y) {
@@ -366,12 +405,23 @@ export class LiveRuntime implements SceneRuntime {
     return { context: { manifest: this.session.manifest, rules: this.rules, blocked: this.sim.game.blocked, logPositions: this.logPositions }, state };
   }
 
-  /** Every beaver for the mini-map, each in its slot colour; ours drawn as self at the scene's pose. */
+  /** Our beaver wears our slot's look (the hat on the solo frames, same layout). */
+  playerAtlas(base: Atlas): Atlas {
+    return paintRivalAtlas(this.session.mySlot, base);
+  }
+
+  /** True construction progress on a shared bridge, whoever is building it. */
+  bridgeTicksLeft(bridgeId: string): number | null {
+    for (const b of this.sim.game.state.beavers) if (b.construction?.bridgeId === bridgeId) return b.construction.ticksLeft;
+    return null;
+  }
+
+  /** Every beaver for the mini-map as its slot marker (colour and shape); ours drawn as self at the scene's pose. */
   minimapBeavers(self: { x: number; y: number; facing: number }): MiniMapBeaver[] {
     return this.sim.game.state.beavers.map((b) =>
       b.slot === this.session.mySlot
-        ? { ...self, self: true, color: slotColour(b.slot).css, label: String(b.slot + 1) }
-        : { x: b.playerX, y: b.playerY, facing: b.facing, color: slotColour(b.slot).css, label: String(b.slot + 1) }
+        ? { ...self, self: true, slot: b.slot }
+        : { x: b.playerX, y: b.playerY, facing: b.facing, slot: b.slot }
     );
   }
 

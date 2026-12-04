@@ -38,6 +38,8 @@ export const mountLiveMatch = (
 
 export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, reducedMotion: () => boolean): Omit<LiveMount, 'runtime'> => {
   const view = new LiveBeaversView({
+    manifest: runtime.session.manifest,
+    flights: () => runtime.flights(),
     state: () => runtime.sim.game.state,
     mySlot: runtime.mySlot,
     nameOf: (slot) => runtime.nameOf(slot),

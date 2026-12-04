@@ -1,6 +1,7 @@
 import type * as Phaser from 'phaser';
 import type { Game, GameEvent } from '../../shared/contracts/engine.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
+import type { Atlas } from './art/beaver.ts';
 import type { MiniMapBeaver } from './minimap.ts';
 
 /**
@@ -24,9 +25,11 @@ export type SceneDriver = {
 /** Scene internals an extension may use to fit in (depths, sprite scales, motion setting). */
 export type SceneKit = {
   sortedDepth(yPx: number): number;
-  depth: { readonly shadows: number; readonly rope: number; readonly fx: number; readonly label: number };
-  scale: { readonly beaver: number; readonly trainLog: number; readonly log: number };
+  depth: { readonly shadows: number; readonly rope: number; readonly badge: number; readonly fx: number; readonly label: number };
+  scale: { readonly beaver: number; readonly trainLog: number; readonly log: number; readonly badge: number };
   reducedMotion(): boolean;
+  /** Device px per CSS px of the canvas (for things drawn at CSS size, like name tags). */
+  pixelRatio(): number;
 };
 
 /** Extra layers drawn by the runtime's owner (the live match draws the other beavers). */
@@ -46,6 +49,10 @@ export type SceneRuntime = {
    */
   logsVersion?(): number;
   logAt?(id: string): { x: number; y: number } | null;
+  /** Live matches: the player's beaver atlas (the slot's hat on the solo frames, same layout). */
+  playerAtlas?(base: Atlas): Atlas;
+  /** Live matches: construction ticks left on a building bridge, whoever builds it (else the player's own). */
+  bridgeTicksLeft?(bridgeId: string): number | null;
   /** Live matches: every beaver for the mini-map (the scene otherwise shows only the player's). */
   minimapBeavers?(self: { x: number; y: number; facing: number }): MiniMapBeaver[];
   readonly extension?: SceneExtension;

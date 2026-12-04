@@ -1,34 +1,49 @@
 import type * as Phaser from 'phaser';
 import type { LiveEvent, LiveGameState } from '../../shared/contracts/live.ts';
-import { BEAVER, BEAVER_POSE, beaverFrame, facingAngle, LOG, unitsToPx, viewOf } from '../game/art.ts';
+import type { BridgeSpec, DailyManifest } from '../../shared/contracts/manifest.ts';
+import { BEAVER, BEAVER_POSE, beaverFrame, bridgeBox, facingAngle, LOG, TILE_PX, unitsToPx, viewOf, WORLD_PX } from '../game/art.ts';
+import { BONK, bonkFrame, paintBonkPuff, paintBonkStar, paintTakenBadge, scatterArc, scatterFrame, takenBadgeFrame, type ScatterArc } from '../game/art/bumps.ts';
+import { paintNameTag, releaseNameTags, stackTags, TAG_LIFT, type TagSize } from '../game/art/nametags.ts';
+import { sceneArt } from '../game/art/prepaint.ts';
+import { ME_RING, meRingPulse, paintMeRing, paintRivalAtlas, releaseRivalAtlases } from '../game/art/rivals.ts';
 import type { SceneExtension, SceneKit } from '../game/scene-runtime.ts';
+import { TICK_MS } from '../game/driver.ts';
 import { logBounce, TrainPath } from '../game/train.ts';
-import { slotColour } from './colours.ts';
+import type { ScatterFlight } from './runtime.ts';
 
 /**
- * The live match's extra layer in the RiverScene (an adapter the art lane's
- * per-slot looks can replace; the mini-map gets every beaver from the
- * runtime's `minimapBeavers`): the other beavers with their slot colour, a name
- * tag and their log train; a ring and "You" under the local beaver; and the
- * bump and scatter effects. Positions come straight from the predicted
- * LiveGameState; other beavers are smoothed so a rollback correction glides
- * instead of jumping (anything over three tiles snaps).
+ * The live match's layer in the RiverScene (D-037), drawn with the art
+ * lane's slot looks (src/client/game/art/rivals.ts, nametags.ts, bumps.ts):
+ *  - each other beaver in its slot's atlas (its hat on the solo frames),
+ *    with its log train; mine gets the ground ring (my hat is on the
+ *    scene's own beaver through the runtime's `playerAtlas`);
+ *  - name tags at CSS size whatever the camera zoom, lifted apart when
+ *    bunched (compact, then hidden, when crowded); mine says "You";
+ *  - the bump bonk (star, dust and a short recoil) and each scattered
+ *    log's arc to where the engine put it, landing when it can be picked up;
+ *  - a "taken" badge in the builder's look on a bridge someone else builds.
+ * Every effect has a still variant under reduced motion. Positions come
+ * from the predicted LiveGameState; other beavers glide over rollback
+ * corrections (anything past three tiles snaps). Presentation only.
  */
 
 export type BeaverSource = {
+  manifest: DailyManifest;
   state(): LiveGameState;
   mySlot: number;
   nameOf(slot: number): string;
   /** The local beaver's interpolated position (world units). */
   myPose(alpha: number): { x: number; y: number };
   onLiveEvents(listener: (events: LiveEvent[]) => void): () => void;
+  /** Logs in the air (the scene leaves them off the ground until they land). */
+  flights(): readonly ScatterFlight[];
 };
 
 type Rival = {
   slot: number;
+  key: string;
   body: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image;
-  tag: Phaser.GameObjects.Text;
   logs: Phaser.GameObjects.Image[];
   path: TrainPath;
   x: number;
@@ -37,63 +52,75 @@ type Rival = {
   walk: number;
 };
 
-type Fx = { img: Phaser.GameObjects.Image | Phaser.GameObjects.Text; from: { x: number; y: number }; to: { x: number; y: number }; age: number; life: number; delay: number; kind: 'fly' | 'pop' | 'rise' };
+type Tag = { slot: number; img: Phaser.GameObjects.Image };
+type Bonk = { at: { x: number; y: number }; axis: { x: number; y: number }; slots: [number, number]; startMs: number; star: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[] };
+type Flight = { arc: ScatterArc; startMs: number; img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
+type Taken = { spec: BridgeSpec; x: number; y: number; img: Phaser.GameObjects.Image | null; builder: number };
 
-const SNAP_PX = 64 * 3;
+const SNAP_PX = TILE_PX * 3;
 const STRIDE_PX = 15;
-
-const TAG_STYLE = (css: string): Phaser.Types.GameObjects.Text.TextStyle => ({
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontSize: '30px',
-  fontStyle: '800',
-  color: '#fff6e3',
-  backgroundColor: css,
-  padding: { x: 10, y: 4 },
-});
+const MAX_TAG_LIFT = 40;
 
 export class LiveBeaversView implements SceneExtension {
   private readonly source: BeaverSource;
   private scene!: Phaser.Scene;
   private kit!: SceneKit;
   private readonly rivals: Rival[] = [];
-  private ring!: Phaser.GameObjects.Graphics;
-  private youTag!: Phaser.GameObjects.Text;
-  private readonly fx: Fx[] = [];
+  private ring!: Phaser.GameObjects.Image;
+  private readonly tags: Tag[] = [];
+  private readonly bonks: Bonk[] = [];
+  private readonly flying = new Map<string, Flight>();
+  private readonly taken: Taken[] = [];
   private pending: LiveEvent[] = [];
   private off: (() => void) | null = null;
-  /** Counters for tests: bumps and scattered logs drawn. */
+  /** Counters for tests: bumps drawn, logs seen flying, tags currently hidden by crowding. */
   drawnBumps = 0;
   drawnScatter = 0;
+  hiddenTags = 0;
 
   constructor(source: BeaverSource) {
     this.source = source;
+  }
+
+  private texture(key: string, paint: () => HTMLCanvasElement): string {
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, paint());
+    return key;
   }
 
   create(scene: Phaser.Scene, kit: SceneKit): void {
     this.scene = scene;
     this.kit = kit;
     const state = this.source.state();
-    this.ring = scene.add.graphics().setDepth(kit.depth.shadows + 0.5);
-    const mine = slotColour(this.source.mySlot);
-    this.youTag = scene.add.text(0, 0, 'You', TAG_STYLE(mine.css)).setOrigin(0.5, 1).setDepth(kit.depth.label - 1);
+    const base = sceneArt(this.source.manifest).beaver;
+    const k = kit.scale.beaver / BEAVER.res;
+
+    this.ring = scene.add
+      .image(0, 0, this.texture('bb-me-ring', () => paintMeRing(this.source.mySlot)))
+      .setOrigin(ME_RING.ox / ME_RING.w, ME_RING.oy / ME_RING.h)
+      .setScale(kit.scale.beaver / ME_RING.res)
+      .setDepth(kit.depth.shadows - 0.2);
+
     for (const beaver of state.beavers) {
+      this.tags.push({ slot: beaver.slot, img: scene.add.image(0, 0, '__DEFAULT').setDepth(kit.depth.label - 1) });
       if (beaver.slot === this.source.mySlot) continue;
-      const colour = slotColour(beaver.slot);
+      // Only seated slots are painted (each atlas is a few MB of canvas).
+      const key = `bb-beaver-s${beaver.slot}`;
+      if (!scene.textures.exists(key)) {
+        const atlas = paintRivalAtlas(beaver.slot, base);
+        const texture = scene.textures.addCanvas(key, atlas.canvas);
+        for (const f of atlas.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
+      }
       const x = unitsToPx(beaver.playerX);
       const y = unitsToPx(beaver.playerY);
-      const k = kit.scale.beaver / BEAVER.res;
       const rival: Rival = {
         slot: beaver.slot,
-        shadow: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows).setAlpha(0.85),
+        key,
+        shadow: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows).setAlpha(0.9),
         body: scene.add
-          .image(x, y, 'bb-beaver', beaverFrame(viewOf(facingAngle(beaver.facing)), BEAVER_POSE.idle))
+          .image(x, y, key, beaverFrame(viewOf(facingAngle(beaver.facing)), BEAVER_POSE.idle))
           .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
-          .setScale(k)
-          .setTint(colour.tint),
-        tag: scene.add.text(x, y, this.source.nameOf(beaver.slot), TAG_STYLE(colour.css)).setOrigin(0.5, 1).setDepth(kit.depth.label - 1).setAlpha(0.92),
-        logs: Array.from({ length: 12 }, () =>
-          scene.add.image(x, y, 'bb-log').setScale(kit.scale.trainLog / LOG.res).setVisible(false).setTint(colour.logTint)
-        ),
+          .setScale(k),
+        logs: Array.from({ length: 12 }, () => scene.add.image(x, y, 'bb-log').setScale(kit.scale.trainLog / LOG.res).setVisible(false)),
         path: new TrainPath(),
         x,
         y,
@@ -103,6 +130,16 @@ export class LiveBeaversView implements SceneExtension {
       rival.path.reset(beaver.playerX, beaver.playerY);
       this.rivals.push(rival);
     }
+
+    // Where each bridge's cost badge sits (same rule as the scene), for the "taken" badge.
+    for (const spec of this.source.manifest.bridges) {
+      const box = bridgeBox(spec);
+      const x = box.horizontal ? box.x + box.w / 2 : box.x + box.w > WORLD_PX - TILE_PX * 2 ? box.x - 44 : box.x + box.w + 44;
+      const y = !box.horizontal ? box.y + box.h / 2 : box.y < TILE_PX * 1.5 ? box.y + box.h + 40 : box.y - 40;
+      this.taken.push({ spec, x, y, img: null, builder: -1 });
+    }
+    this.texture('bb-bonk-star', paintBonkStar);
+    this.texture('bb-bonk-puff', paintBonkPuff);
     this.off = this.source.onLiveEvents((events) => this.pending.push(...events));
   }
 
@@ -110,17 +147,18 @@ export class LiveBeaversView implements SceneExtension {
     const state = this.source.state();
     const reduced = this.kit.reducedMotion();
     const follow = reduced ? 1 : Math.min(1, delta / 70);
+    const now = performance.now();
 
-    // The local beaver: a ring in its colour and a "You" tag.
+    for (const event of this.pending.splice(0)) this.begin(event, state, now);
+    const recoil = this.stepBonks(now, reduced);
+
+    // Mine: the ground ring under the scene's own beaver.
     const me = this.source.myPose(alpha);
     const mx = unitsToPx(me.x);
     const my = unitsToPx(me.y);
-    const colour = slotColour(this.source.mySlot);
-    this.ring.clear();
-    this.ring.lineStyle(6, colour.tint, 0.95);
-    this.ring.strokeEllipse(mx, my + 2, 70, 34);
-    this.youTag.setPosition(mx, my - 78);
+    this.ring.setPosition(mx, my).setScale((this.kit.scale.beaver / ME_RING.res) * meRingPulse(time, reduced));
 
+    const grounds = new Map<number, { x: number; y: number }>([[this.source.mySlot, { x: mx, y: my }]]);
     for (const rival of this.rivals) {
       const beaver = state.beavers[rival.slot];
       if (!beaver) continue;
@@ -137,23 +175,30 @@ export class LiveBeaversView implements SceneExtension {
       rival.walk += moved;
       rival.x = nx;
       rival.y = ny;
-      const target = facingAngle(beaver.facing);
-      let diff = target - rival.angle;
+      let diff = facingAngle(beaver.facing) - rival.angle;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       rival.angle += reduced ? diff : diff * Math.min(1, delta / 70);
-      const building = beaver.construction !== null;
-      const pose = building
-        ? BEAVER_POSE.build[reduced ? 0 : Math.floor(time / 120) % 2]!
-        : moved > 0.05
-          ? BEAVER_POSE.walk[Math.floor(rival.walk / STRIDE_PX) % 4]!
-          : BEAVER_POSE.idle;
-      rival.body.setFrame(beaverFrame(viewOf(rival.angle), pose)).setPosition(nx, ny).setDepth(this.kit.sortedDepth(ny) + 0.0005);
-      rival.shadow.setPosition(nx + 4, ny + 3);
-      rival.tag.setPosition(nx, ny - 78);
+      const pose =
+        beaver.construction !== null
+          ? BEAVER_POSE.build[reduced ? 0 : Math.floor(time / 120) % 2]!
+          : moved > 0.05
+            ? reduced
+              ? Math.floor(rival.walk / STRIDE_PX) % 2 === 0
+                ? 1
+                : 3
+              : BEAVER_POSE.walk[Math.floor(rival.walk / STRIDE_PX) % 4]!
+            : BEAVER_POSE.idle;
+      const push = recoil.get(rival.slot) ?? { x: 0, y: 0 };
+      rival.body
+        .setFrame(beaverFrame(viewOf(rival.angle), pose))
+        .setPosition(nx + push.x, ny + push.y)
+        .setDepth(this.kit.sortedDepth(ny) + 0.0005);
+      const side = Math.abs(Math.cos(rival.angle));
+      rival.shadow.setPosition(nx + push.x + 4, ny + push.y + 3).setScale(0.8 + 0.6 * side, 1.25 - 0.25 * side);
+      grounds.set(rival.slot, { x: nx + push.x, y: ny + push.y });
 
-      // Their train follows the path they walked (no rope; the art lane may add one).
-      const wx = (nx * 1024) / 64;
-      const wy = (ny * 1024) / 64;
+      const wx = (nx * 1024) / TILE_PX;
+      const wy = (ny * 1024) / TILE_PX;
       rival.path.push(wx, wy);
       const slots = rival.path.slots(beaver.carried.length, { x: wx, y: wy });
       rival.logs.forEach((log, i) => {
@@ -168,63 +213,157 @@ export class LiveBeaversView implements SceneExtension {
       });
     }
 
-    for (const event of this.pending.splice(0)) this.effect(event, reduced);
-    this.stepFx(delta);
+    this.drawTags(state, grounds);
+    this.stepFlights(now, reduced);
+    this.drawTaken(state, time, reduced);
   }
 
-  private effect(event: LiveEvent, reduced: boolean): void {
-    const scene = this.scene;
-    if (event.type === 'bump') {
-      this.drawnBumps += 1;
-      const x = unitsToPx(event.x);
-      const y = unitsToPx(event.y);
-      const n = reduced ? 1 : 7;
-      for (let i = 0; i < n; i += 1) {
-        const a = (i / n) * Math.PI * 2;
-        const img = scene.add.image(x, y, 'bb-spark').setDepth(this.kit.depth.fx).setScale(1.2);
-        this.fx.push({ img, from: { x, y }, to: { x: x + Math.cos(a) * 70, y: y + Math.sin(a) * 50 }, age: 0, life: 420, delay: 0, kind: 'pop' });
+  private begin(event: LiveEvent, state: LiveGameState, now: number): void {
+    if (event.type !== 'bump') return;
+    this.drawnBumps += 1;
+    const a = state.beavers[event.slots[0]];
+    const b = state.beavers[event.slots[1]];
+    const axis = a && b ? { x: b.playerX - a.playerX, y: b.playerY - a.playerY } : { x: 1, y: 0 };
+    const at = { x: unitsToPx(event.x), y: unitsToPx(event.y) };
+    const star = this.scene.add.image(at.x, at.y - 30, 'bb-bonk-star').setDepth(this.kit.depth.fx);
+    const puffs = [0, 1].map(() => this.scene.add.image(at.x, at.y, 'bb-bonk-puff').setDepth(this.kit.depth.fx - 0.5));
+    this.bonks.push({ at, axis, slots: event.slots, startMs: now, star, puffs });
+  }
+
+  /** Advances every bonk; returns each rival's recoil offset (world px). */
+  private stepBonks(now: number, reduced: boolean): Map<number, { x: number; y: number }> {
+    const recoil = new Map<number, { x: number; y: number }>();
+    for (let i = this.bonks.length - 1; i >= 0; i -= 1) {
+      const bonk = this.bonks[i]!;
+      const frame = bonkFrame(now - bonk.startMs, reduced, bonk.axis);
+      if (frame.done) {
+        bonk.star.destroy();
+        for (const p of bonk.puffs) p.destroy();
+        this.bonks.splice(i, 1);
+        continue;
       }
-      const label = scene.add
-        .text(x, y - 40, 'Bump!', { fontFamily: 'system-ui, sans-serif', fontSize: '52px', fontStyle: '900', color: '#fff6e3', stroke: '#3a2313', strokeThickness: 12 })
-        .setOrigin(0.5, 1)
-        .setDepth(this.kit.depth.label);
-      this.fx.push({ img: label, from: { x, y: y - 40 }, to: { x, y: y - 120 }, age: 0, life: 1100, delay: 0, kind: 'rise' });
-      if (!reduced) this.scene.cameras.main.shake(120, 0.003);
-    } else if (event.type === 'scatter') {
-      this.drawnScatter += event.logs.length;
-      const bump = { x: 0, y: 0 };
-      const beaver = this.source.state().beavers[event.slot];
-      if (beaver) {
-        bump.x = unitsToPx(beaver.playerX);
-        bump.y = unitsToPx(beaver.playerY);
-      }
-      event.logs.forEach((log, i) => {
-        const img = scene.add.image(bump.x, bump.y, 'bb-log').setScale(this.kit.scale.log / LOG.res).setDepth(this.kit.depth.fx);
-        this.fx.push({ img, from: { ...bump }, to: { x: unitsToPx(log.x), y: unitsToPx(log.y) }, age: 0, life: reduced ? 1 : 320, delay: i * 40, kind: 'fly' });
+      bonk.star.setScale(frame.star.scale / BONK.res).setAlpha(frame.star.alpha).setRotation(frame.star.rotation);
+      bonk.puffs.forEach((img, j) => {
+        const puff = frame.puffs[j];
+        if (!puff) {
+          img.setVisible(false);
+          return;
+        }
+        img.setVisible(true).setPosition(bonk.at.x + puff.dx, bonk.at.y + puff.dy).setScale(puff.scale / BONK.res).setAlpha(puff.alpha);
       });
+      const length = Math.hypot(bonk.axis.x, bonk.axis.y) || 1;
+      const ux = bonk.axis.x / length;
+      const uy = bonk.axis.y / length;
+      recoil.set(bonk.slots[0], { x: -ux * frame.recoil, y: -uy * frame.recoil });
+      recoil.set(bonk.slots[1], { x: ux * frame.recoil, y: uy * frame.recoil });
+    }
+    return recoil;
+  }
+
+  private tagKey(slot: number, size: TagSize, dpr: number): { key: string; width: number; height: number; ox: number; oy: number } {
+    const me = slot === this.source.mySlot;
+    const tag = paintNameTag(this.source.nameOf(slot), slot, { me, dpr, size });
+    const key = `bb-tag-${slot}-${size}-${dpr}-${tag.text}`;
+    this.texture(key, () => tag.canvas);
+    return { key, width: tag.width, height: tag.height, ox: tag.anchorX / tag.width, oy: tag.anchorY / tag.height };
+  }
+
+  /** Name tags at CSS size over each beaver's head, lifted apart when bunched. */
+  private drawTags(state: LiveGameState, grounds: Map<number, { x: number; y: number }>): void {
+    const camera = this.scene.cameras.main;
+    const zoom = camera.zoom || 1;
+    const dpr = Math.max(1, Math.round(this.kit.pixelRatio() * 2) / 2);
+    const view = camera.worldView;
+    const toCss = (x: number, y: number): { x: number; y: number } => ({ x: ((x - view.x) * zoom) / dpr, y: ((y - view.y) * zoom) / dpr });
+    const live = this.tags.filter((t) => grounds.has(t.slot) && state.beavers[t.slot]);
+    const layout = (sizes: TagSize[]) => {
+      const metas = live.map((t, i) => this.tagKey(t.slot, sizes[i]!, dpr));
+      const boxes = live.map((t, i) => {
+        const g = grounds.get(t.slot)!;
+        const tip = toCss(g.x, g.y - TAG_LIFT);
+        return { x: tip.x, y: tip.y, width: metas[i]!.width, height: metas[i]!.height, me: t.slot === this.source.mySlot };
+      });
+      return { metas, stacked: stackTags(boxes, { maxLift: MAX_TAG_LIFT }) };
+    };
+    // Regular first; a crowded tag goes compact, and one still crowded hides (mine never does).
+    let sizes: TagSize[] = live.map(() => 'regular');
+    let { metas, stacked } = layout(sizes);
+    if (stacked.some((s) => s.crowded)) {
+      sizes = stacked.map((s) => (s.crowded ? 'compact' : 'regular'));
+      ({ metas, stacked } = layout(sizes));
+    }
+    this.hiddenTags = 0;
+    live.forEach((t, i) => {
+      const g = grounds.get(t.slot)!;
+      const meta = metas[i]!;
+      const { lift, crowded } = stacked[i]!;
+      const hide = crowded && sizes[i] === 'compact' && t.slot !== this.source.mySlot;
+      if (hide) this.hiddenTags += 1;
+      t.img
+        .setTexture(meta.key)
+        .setOrigin(meta.ox, meta.oy)
+        .setDisplaySize((meta.width * dpr) / zoom, (meta.height * dpr) / zoom)
+        .setPosition(g.x, g.y - TAG_LIFT - (lift * dpr) / zoom)
+        .setVisible(!hide);
+    });
+  }
+
+  /** Scattered logs arc to their landing tiles; the scene shows them on the ground once they land. */
+  private stepFlights(now: number, reduced: boolean): void {
+    const current = new Map(this.source.flights().map((f) => [f.id, f]));
+    for (const [id, flight] of this.flying) {
+      if (current.has(id)) continue;
+      flight.img.destroy();
+      flight.shadow.destroy();
+      this.flying.delete(id);
+    }
+    for (const f of current.values()) {
+      let flight = this.flying.get(f.id);
+      if (!flight) {
+        this.drawnScatter += 1;
+        const arc = scatterArc({ x: unitsToPx(f.from.x), y: unitsToPx(f.from.y) }, { x: unitsToPx(f.to.x), y: unitsToPx(f.to.y) });
+        flight = {
+          arc,
+          startMs: f.startMs,
+          img: this.scene.add.image(arc.from.x, arc.from.y, 'bb-log').setScale(this.kit.scale.log / LOG.res),
+          shadow: this.scene.add.image(arc.from.x, arc.from.y, 'bb-shadow').setDepth(this.kit.depth.shadows),
+        };
+        this.flying.set(f.id, flight);
+      }
+      const frame = scatterFrame(flight.arc, (now - flight.startMs) / TICK_MS, reduced);
+      flight.img
+        .setPosition(frame.x, frame.y - frame.lift)
+        .setRotation(frame.angle)
+        .setAlpha(frame.alpha)
+        .setDepth(this.kit.sortedDepth(frame.y) + 0.002);
+      flight.shadow
+        .setPosition(frame.x + 3, frame.y + 5)
+        .setScale(0.62 * this.kit.scale.log * frame.shadow, 0.42 * this.kit.scale.log * frame.shadow)
+        .setAlpha(frame.alpha);
     }
   }
 
-  private stepFx(delta: number): void {
-    for (let i = this.fx.length - 1; i >= 0; i -= 1) {
-      const f = this.fx[i]!;
-      f.age += delta;
-      const t = Math.min(1, Math.max(0, (f.age - f.delay) / f.life));
-      const ease = 1 - (1 - t) * (1 - t);
-      const x = f.from.x + (f.to.x - f.from.x) * ease;
-      let y = f.from.y + (f.to.y - f.from.y) * ease;
-      if (f.kind === 'fly') y -= Math.sin(t * Math.PI) * 60;
-      f.img.setPosition(x, y);
-      if (f.kind !== 'fly') f.img.setAlpha(1 - t);
-      if (t >= 1) {
-        f.img.destroy();
-        this.fx.splice(i, 1);
+  /** A bridge someone else is building shows the builder's "taken" badge where its cost badge was. */
+  private drawTaken(state: LiveGameState, time: number, reduced: boolean): void {
+    const beat = takenBadgeFrame(time, reduced);
+    for (const t of this.taken) {
+      const builder = state.bridges[t.spec.id] === 'BUILDING' ? (state.bridgeBuilders[t.spec.id] ?? -1) : -1;
+      if (builder < 0 || builder === this.source.mySlot) {
+        t.img?.setVisible(false);
+        continue;
       }
+      const key = this.texture(`bb-taken-${builder}-${beat.frame}`, () => paintTakenBadge(builder, beat.frame));
+      if (!t.img) t.img = this.scene.add.image(t.x, t.y, key).setDepth(this.kit.depth.badge).setScale(this.kit.scale.badge);
+      t.img.setTexture(key).setVisible(true).setY(t.y + beat.bob);
+      t.builder = builder;
     }
   }
 
   destroy(): void {
     this.off?.();
     this.off = null;
+    // Slot atlases and tags are large canvases; a new match paints its own.
+    releaseRivalAtlases();
+    releaseNameTags();
   }
 }
