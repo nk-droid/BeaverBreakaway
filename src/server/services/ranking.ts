@@ -47,6 +47,7 @@ import {
   withParticipationDay,
   withTransaction,
   type TxResult,
+  type TxWriter,
 } from '../storage/index.ts';
 import { BUSY_RETRY_MS, UNAVAILABLE_MESSAGES, resolvePostChallenge } from './session.ts';
 
@@ -73,6 +74,82 @@ export const RUN_ERRORS = {
   processingTimeout: (): ApiError => runError('RUN_EXPIRED', 'Verification did not finish within its time limit.'),
   unverifiable: (): ApiError => runError('INPUT_INVALID', 'This round could not be verified.'),
 } as const;
+
+// ------------------------------------------------------------ daily scores (solo and live)
+
+/** One accepted result to record as a player's daily score. `sourceId` names its run or live slot. */
+export type DailyScore = {
+  day: DayKey;
+  userId: string;
+  sourceId: string;
+  score: number;
+  bestHaul: number;
+  bridgesBuilt: number;
+};
+
+/** What recording a score would change, read inside the caller's transaction attempt. */
+export type DailyScorePlan = {
+  improved: boolean;
+  personalBest: number;
+  /** The score the player is currently ranked at (null when unranked). */
+  rankedAt: number | null;
+  participation: ReturnType<typeof withParticipationDay>;
+  indexedDays: DayKey[];
+};
+
+/**
+ * Reads the player's best, profile and userDays for `score`. The caller
+ * must watch Keys.best, Keys.profile and Keys.userDays for the player.
+ * Recording is monotone: an equal or lower score changes no ranking and a
+ * repeated day adds no participation, so re-recording is a no-op (L03).
+ */
+export const planDailyScore = async (deps: Deps, score: DailyScore, now: number): Promise<DailyScorePlan> => {
+  const best = await readBest(deps, score.day, score.userId);
+  const improved = best === null || score.score > best.score;
+  return {
+    improved,
+    personalBest: best === null ? score.score : Math.max(best.score, score.score),
+    rankedAt: best !== null && !best.excluded ? best.score : null,
+    participation: withParticipationDay((await readProfile(deps, score.userId)) ?? newProfile(score.userId, now), score.day, now),
+    indexedDays: improved
+      ? (await deps.redis.zRange(Keys.userDays(score.userId), 0, -1)).map((row) => row.member).filter((d) => isDayKey(d))
+      : [],
+  };
+};
+
+/**
+ * Queues the plan's writes: on improvement only, the best record, ranking
+ * set and histogram (new: +1; improved: -1 old, +1 new) and the userDays
+ * index; the participation day once. Never touches another player's keys.
+ */
+export const queueDailyScore = async (
+  tx: TxWriter,
+  score: DailyScore,
+  plan: DailyScorePlan,
+  now: number
+): Promise<void> => {
+  const { day, userId } = score;
+  if (plan.improved) {
+    await putBest(tx, {
+      userId,
+      dayKey: day,
+      score: score.score,
+      runId: score.sourceId,
+      acceptedAt: now,
+      bestHaul: score.bestHaul,
+      bridgesBuilt: score.bridgesBuilt,
+      excluded: false,
+    });
+    await queueRankingSet(tx, day, userId, score.score, plan.rankedAt);
+    const kept = plan.indexedDays.filter((d) => userDaysExpiresAt(d) > now);
+    const dropped = plan.indexedDays.filter((d) => userDaysExpiresAt(d) <= now);
+    await tx.zAdd(Keys.userDays(userId), { member: day, score: dayStartMs(day) });
+    if (dropped.length > 0) await tx.zRem(Keys.userDays(userId), dropped);
+    const newest = [...kept, day].sort().at(-1) ?? day;
+    await expireAtAbsolute(tx, Keys.userDays(userId), userDaysExpiresAt(newest));
+  }
+  if (plan.participation.added) await putProfile(tx, plan.participation.profile);
+};
 
 // ------------------------------------------------------------ acceptance
 
@@ -137,9 +214,15 @@ export const acceptVerifiedRun = async (
       const challenge = await loadChallenge(deps, run.challengeId);
       if (challenge.ok && challenge.record.voided) return reject(RUN_ERRORS.voided());
 
-      const best = await readBest(deps, day, userId);
-      const improved = best === null || summary.score > best.score;
-      const rankedAt = best !== null && !best.excluded ? best.score : null;
+      const daily: DailyScore = {
+        day,
+        userId,
+        sourceId: runId,
+        score: summary.score,
+        bestHaul: summary.bestHaul,
+        bridgesBuilt: summary.bridgesBuilt,
+      };
+      const plan = await planDailyScore(deps, daily, now);
       const receipt: VerifiedReceipt = {
         runId,
         challengeId: run.challengeId,
@@ -150,38 +233,57 @@ export const acceptVerifiedRun = async (
         finalStateHash: summary.finalStateHash,
         inputHash: run.inputHash ?? '',
         acceptedAt: isoOf(now),
-        personalBest: best === null ? summary.score : Math.max(best.score, summary.score),
-        improved,
+        personalBest: plan.personalBest,
+        improved: plan.improved,
       };
-      const participation = withParticipationDay((await readProfile(deps, userId)) ?? newProfile(userId, now), day, now);
-      const indexedDays = improved
-        ? (await deps.redis.zRange(Keys.userDays(userId), 0, -1)).map((row) => row.member).filter((d) => isDayKey(d))
-        : [];
 
       return commit<AcceptOutcome>({ kind: 'accepted', receipt }, async (tx) => {
         await putRun(tx, { ...run, state: 'ACCEPTED', receipt, leaseOwner: null, leaseExpiresAt: null, error: null });
-        if (improved) {
-          await putBest(tx, {
-            userId,
-            dayKey: day,
-            score: summary.score,
-            runId,
-            acceptedAt: now,
-            bestHaul: summary.bestHaul,
-            bridgesBuilt: summary.bridgesBuilt,
-            excluded: false,
-          });
-          await queueRankingSet(tx, day, userId, summary.score, rankedAt);
-          const kept = indexedDays.filter((d) => userDaysExpiresAt(d) > now);
-          const dropped = indexedDays.filter((d) => userDaysExpiresAt(d) <= now);
-          await tx.zAdd(Keys.userDays(userId), { member: day, score: dayStartMs(day) });
-          if (dropped.length > 0) await tx.zRem(Keys.userDays(userId), dropped);
-          const newest = [...kept, day].sort().at(-1) ?? day;
-          await expireAtAbsolute(tx, Keys.userDays(userId), userDaysExpiresAt(newest));
-        }
-        if (participation.added) await putProfile(tx, participation.profile);
+        await queueDailyScore(tx, daily, plan, now);
         await clearPointer(tx);
       });
+    }
+  );
+};
+
+// ------------------------------------------------------------ live results (C7)
+
+/** The BestRecord source ID for a live match slot; fits RUN_ID_PATTERN. */
+export const liveSourceId = (matchId: string, slot: number): string => `live_${matchId}_s${slot}`;
+
+export type LiveScoreOutcome =
+  | { kind: 'recorded'; improved: boolean; personalBest: number }
+  | { kind: 'unchanged'; personalBest: number }
+  /** Not ranked: excluded player, voided day, or the day's standings are final. */
+  | { kind: 'skipped'; reason: 'excluded' | 'voided' | 'final' };
+
+/**
+ * Records one live match slot's engine score as a daily result, through the
+ * same best/histogram/participation machinery as a solo run. Keyed by
+ * (matchId, slot) via `liveSourceId`; monotone, so concurrent or repeated
+ * calls for the same slot never double-count. Watches only the player's own
+ * keys and the day's moderator-written keys (L08). An active exclusion or a
+ * voided day records nothing; after the day's finalization nothing changes.
+ */
+export const recordLiveScore = async (
+  deps: Deps,
+  input: DailyScore & { challengeId: string }
+): Promise<TxResult<LiveScoreOutcome>> => {
+  const { day, userId } = input;
+  return withTransaction<LiveScoreOutcome>(
+    deps.redis,
+    [Keys.best(day, userId), Keys.profile(userId), Keys.userDays(userId), Keys.exclusions(day), Keys.challenge(input.challengeId)],
+    async () => {
+      const now = deps.clock.now();
+      if (now > dayWindow(day).finalizesAt) return abort({ kind: 'skipped', reason: 'final' });
+      if (isExclusionActive(await readExclusion(deps, day, userId))) return abort({ kind: 'skipped', reason: 'excluded' });
+      const challenge = await loadChallenge(deps, input.challengeId);
+      if (challenge.ok && challenge.record.voided) return abort({ kind: 'skipped', reason: 'voided' });
+      const plan = await planDailyScore(deps, input, now);
+      if (!plan.improved && !plan.participation.added) return abort({ kind: 'unchanged', personalBest: plan.personalBest });
+      return commit<LiveScoreOutcome>({ kind: 'recorded', improved: plan.improved, personalBest: plan.personalBest }, (tx) =>
+        queueDailyScore(tx, input, plan, now)
+      );
     }
   );
 };
