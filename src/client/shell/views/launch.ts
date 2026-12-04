@@ -1,10 +1,11 @@
 import type { BootstrapResponse } from '../../../shared/contracts/api.ts';
 import { parseIso } from '../../../shared/contracts/time.ts';
+import { chip } from '../chips.ts';
 import type { ServerClock } from '../clock.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
 import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
-import { formatDay, formatDuration, noDailyCopy, plural, rankedAvailability, statusLine, type PlayMode } from '../format.ts';
+import { formatDay, formatDuration, noDailyCopy, rankedAvailability, statusChips, statusLine, type PlayMode } from '../format.ts';
 import { describeMap, drawMapPreview, practiceMap, practiceTag } from '../map-preview.ts';
 import { moderatorEntry } from '../../moderator/entry.ts';
 import { pageClass, type View } from './view.ts';
@@ -21,6 +22,14 @@ export type LaunchActions = {
   /** Today's ranked play joins a live race (D-037). */
   live?: boolean;
 };
+
+/** The time to the next river: an hourglass and the time (the words are for screen readers and the tooltip). */
+const nextRiver = (time: HTMLElement): HTMLElement =>
+  h('p', { class: 'next', attrs: { title: 'New river in' } }, icon('hourglass'), h('span', { class: 'sr-only', text: 'New river in ' }), time);
+
+/** A secondary action as a tile: the icon over one word. */
+const tile = (name: 'leaf' | 'help' | 'podium', text: string, onClick: () => void): HTMLButtonElement =>
+  h('button', { class: 'btn launch-tile', onClick }, icon(name), h('span', { text }));
 
 /** Redraws a square preview whenever its box changes size. */
 const livePreview = (wrap: HTMLElement, canvas: HTMLCanvasElement, draw: (size: number) => void): (() => void) => {
@@ -56,16 +65,19 @@ const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: Launc
   const tagText = h('span', { text: practiceTag(null) });
   const mapWrap = h('div', { class: 'launch-map' }, h('span', { class: 'preview-holder' }, canvas, h('span', { class: 'preview-tag' }, icon('leaf'), tagText)));
   const alternative = boot.practiceAlternative;
-  const training = h('button', { class: `btn ${alternative ? '' : 'btn-primary'} launch-play`.trim(), onClick: () => actions.practiceTraining() }, icon('leaf'), h('span', { text: 'Practice on the training river' }));
+  // Visible labels stay short; the hidden words say which river each one plays.
+  const training = alternative
+    ? h('button', { class: 'btn launch-play', onClick: () => actions.practiceTraining() }, icon('leaf'), h('span', { class: 'sr-only', text: 'Practice on the ' }), h('span', { text: 'Training river' }))
+    : h('button', { class: 'btn btn-primary launch-play', onClick: () => actions.practiceTraining() }, icon('leaf'), h('span', { text: 'Practice' }), h('span', { class: 'sr-only', text: ' on the training river' }));
   let primary: HTMLButtonElement = training;
   const buttons: HTMLElement[] = [];
   if (alternative) {
-    const label = h('span', { text: `Practice “${alternative.title}”` });
-    const past = h('button', { class: 'btn btn-primary launch-play' }, icon('leaf'), label);
+    const label = h('span', { text: alternative.title });
+    const past = h('button', { class: 'btn btn-primary launch-play' }, icon('leaf'), h('span', { class: 'sr-only', text: 'Practice ' }), label);
     past.addEventListener('click', () => {
       label.textContent = 'Opening…';
       void actions.practiceAlternative().then((ok) => {
-        if (!ok) label.textContent = 'That day couldn’t be opened';
+        if (!ok) label.textContent = 'Couldn’t open it';
       });
     });
     buttons.push(past);
@@ -80,19 +92,18 @@ const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: Launc
     h(
       'div',
       { class: 'launch-info' },
-      h('p', { class: 'day' }, icon('leaf'), h('span', { text: 'Practice while you wait' })),
       h('h1', { id: 'launch-title', text: copy.title }),
       notice ?? null,
       h('p', { class: 'twist', text: copy.detail }),
-      h('div', { class: 'status', data: { tone: 'unavailable' } }, modeBadge('practice'), h('span', { class: 'status-text', role: 'status', text: 'Practice runs stay on this device and are never ranked.' })),
-      h('div', { class: 'launch-actions launch-actions-stack' }, ...buttons),
       h(
         'div',
-        { class: 'launch-more' },
-        h('button', { class: 'btn', onClick: () => actions.help() }, icon('help'), h('span', { text: 'How to play' })),
-        moderatorEntry(boot)
+        { class: 'status', data: { tone: 'unavailable' } },
+        modeBadge('practice'),
+        h('span', { class: 'status-text sr-only', role: 'status', text: 'Practice runs stay on this device and are never ranked.' })
       ),
-      h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime)
+      h('div', { class: 'launch-actions launch-actions-stack' }, ...buttons),
+      h('div', { class: 'launch-more' }, tile('help', 'Rules', () => actions.help()), moderatorEntry(boot)),
+      nextRiver(nextTime)
     )
   );
   // The preview shows what the primary button plays: the past day when one is
@@ -138,18 +149,26 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
   const mapWrap = h('div', { class: 'launch-map' }, canvas);
 
   const player = boot.player;
-  const standingBits: string[] = [];
-  if (player.best !== null) standingBits.push(`Your best: ${plural(player.best, 'log')}`);
-  if (player.rank !== null && challenge) standingBits.push(`Rank ${player.rank} of ${challenge.competition.participants}`);
-  if (player.streak && player.streak.current > 0) standingBits.push(`Streak: ${plural(player.streak.current, 'day')}`);
-
+  const live = ranked && actions.live === true;
   const play = h(
     'button',
-    { class: 'btn btn-primary launch-play', onClick: () => actions.play(mode) },
+    { class: `btn btn-primary launch-play${live ? ' is-live' : ''}`, onClick: () => actions.play(mode) },
     icon('play'),
-    h('span', { text: ranked ? (actions.live ? 'Join the live race' : player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' })
+    h('span', { text: ranked ? (live ? 'Race live' : player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' }),
+    live ? h('span', { class: 'live-dot', attrs: { 'aria-hidden': 'true' } }) : null,
+    // The mode's rules, for screen readers (the Rules screen has them for everyone).
+    h('span', {
+      class: 'sr-only',
+      text: ranked
+        ? live
+          ? ': up to 8 beavers, a new round every minute. Your best match counts.'
+          : ': 60 seconds, no pausing. Only your best run counts.'
+        : ': never ranked.',
+    })
   );
   const nextTime = h('time', { text: '—' });
+  const chips = statusChips(boot, clock.now(), { streak: true });
+  const dayNumber = challenge.competition.dailyNumber;
 
   const el = h(
     'section',
@@ -159,42 +178,34 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
       'div',
       { class: 'launch-info' },
       h(
-        'p',
-        { class: 'day' },
-        icon('calendar'),
-        h('span', { text: challenge ? `Daily #${challenge.competition.dailyNumber} · ${formatDay(challenge.manifest.dayKey)}` : 'Daily challenge' })
+        'div',
+        { class: 'launch-head' },
+        h('h1', { id: 'launch-title', text: manifest?.title ?? 'No river today' }),
+        h('p', { class: 'day' }, icon('calendar'), h('span', { class: 'sr-only', text: 'Daily ' }), h('span', { text: `#${dayNumber} · ${formatDay(challenge.manifest.dayKey)}` }))
       ),
-      h('h1', { id: 'launch-title', text: manifest?.title ?? 'No river today' }),
       notice ?? null,
-      h('p', { class: 'twist', text: manifest?.description ?? '' }),
-      h('div', { class: 'status', data: { tone: line.tone } }, modeBadge(line.mode), h('span', { class: 'status-text', role: 'status', text: line.detail })),
-      standingBits.length > 0 ? h('p', { class: 'standing' }, icon('trophy'), h('span', { text: standingBits.join(' · ') })) : null,
+      h('p', { class: 'twist', text: manifest?.description ?? '', attrs: { title: manifest?.description ?? '' } }),
+      h(
+        'div',
+        { class: 'status', data: { tone: line.tone } },
+        modeBadge(line.mode),
+        h('span', { class: 'status-chips', attrs: { 'aria-hidden': 'true' } }, ...chips.map((c) => chip(c.icon, c.value, c.said, c.tone))),
+        h('span', { class: 'status-text sr-only', role: 'status', text: [line.detail, ...chips.filter((c) => c.icon === 'flame').map((c) => `${c.said}.`)].join(' ') })
+      ),
       !player.signedIn && challenge?.competition.state === 'OPEN' && boot.features.ranked
-        ? h('button', { class: 'btn btn-quiet sign-in', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: actions.live ? 'Sign in to race live (ranked)' : 'Sign in to play ranked' }))
+        ? h('button', { class: 'btn btn-quiet sign-in', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: 'Sign in to rank' }))
         : null,
       h('div', { class: 'launch-actions' }, play),
       h(
-        'p',
-        { class: 'launch-note' },
-        icon(ranked ? 'lock' : 'leaf'),
-        h('span', {
-          text: ranked
-            ? actions.live
-              ? 'Live race: up to 8 beavers, a new round every minute. Your best match counts.'
-              : '60 seconds, no pausing. Only your best run counts.'
-            : 'Practice runs are never ranked.',
-        })
-      ),
-      h(
         'div',
         { class: 'launch-more' },
-        ranked ? h('button', { class: 'btn', onClick: () => actions.play('practice') }, icon('leaf'), h('span', { text: 'Practice' })) : null,
-        h('button', { class: 'btn', onClick: () => actions.help() }, icon('help'), h('span', { text: 'How to play' })),
-        h('button', { class: 'btn', onClick: () => actions.leaderboard() }, icon('podium'), h('span', { text: 'Leaderboard' })),
+        ranked ? tile('leaf', 'Practice', () => actions.play('practice')) : null,
+        tile('help', 'Rules', () => actions.help()),
+        tile('podium', 'Ranks', () => actions.leaderboard()),
         // A70: moderators only; the tools load on demand and the server re-checks authority.
         moderatorEntry(boot)
       ),
-      h('p', { class: 'next' }, icon('clock'), h('span', { text: 'New river in ' }), nextTime)
+      nextRiver(nextTime)
     )
   );
 

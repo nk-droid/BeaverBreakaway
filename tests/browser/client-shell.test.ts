@@ -352,7 +352,7 @@ describe('client shell in the browser', { skip }, () => {
       await waitForScreen(page, 'RecoverableError');
       assert.equal(await page.getAttribute('.page-error', 'data-kind'), 'unavailable');
       const offer = page.locator('.page-error .btn-primary');
-      assert.match((await offer.textContent()) ?? '', /Practice “The Shortcut”/);
+      assert.match((await offer.textContent()) ?? '', /Practice\s*The Shortcut/);
       await offer.click();
       await waitForScreen(page, 'Countdown', 15_000);
       assert.match((await page.textContent('.countdown-note')) ?? '', /Practice: The Shortcut \(Daily #\d+\)/);
