@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice">
-  <!-- Beaver Breakaway backdrop: a river valley at golden hour. Hand-authored. -->
+  <!-- Beaver Breakaway backdrop: a river valley at golden hour, lit from the upper left like the game. Hand-authored. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#f9cf8a"/>
       <stop offset=".5" stop-color="#f4b072"/>
       <stop offset="1" stop-color="#e8946a"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".7" cy=".44" r=".42">
+    <radialGradient id="glow" cx=".3" cy=".44" r=".42">
       <stop offset="0" stop-color="#fff4cc" stop-opacity=".95"/>
       <stop offset=".45" stop-color="#ffe1a0" stop-opacity=".35"/>
       <stop offset="1" stop-color="#ffe1a0" stop-opacity="0"/>
@@ -19,7 +19,7 @@
   </defs>
   <rect width="400" height="300" fill="url(#sky)"/>
   <rect width="400" height="300" fill="url(#glow)"/>
-  <circle cx="282" cy="140" r="20" fill="#fff2c2"/>
+  <circle cx="118" cy="140" r="20" fill="#fff2c2"/>
   <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146V300H0Z" fill="#c98868" opacity=".6"/>
   <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180V300H0Z" fill="#8f9a5c"/>
   <path d="M0 214C64 198 130 202 196 212S318 196 400 206V300H0Z" fill="#5e8a45"/>
@@ -30,6 +30,15 @@
     <path d="M26 232l11-32 11 32z"/><path d="M44 236l9-26 9 26z"/><path d="M8 238l8-22 8 22z"/>
     <path d="M330 226l11-34 11 34z"/><path d="M350 230l9-27 9 27z"/><path d="M372 228l10-30 10 30z"/>
     <path d="M110 222l7-20 7 20z"/><path d="M298 214l6-18 6 18z"/>
+  </g>
+  <!-- One light from the upper left, as in the game: each conifer's right side in shade, a warm edge on its left. -->
+  <g fill="#1f3a25" opacity=".75">
+    <path d="M37 200l11 32H37z"/><path d="M53 210l9 26H53z"/><path d="M16 216l8 22H16z"/>
+    <path d="M341 192l11 34H341z"/><path d="M359 203l9 27H359z"/><path d="M382 198l10 30H382z"/>
+    <path d="M117 202l7 20H117z"/><path d="M304 196l6 18H304z"/>
+  </g>
+  <g fill="none" stroke="#ffd98f" stroke-width="1.2" stroke-linecap="round" opacity=".55">
+    <path d="M37 200l-9 26M53 210l-7 21M341 192l-9 28M359 203l-7 22M382 198l-8 25"/>
   </g>
   <g fill="#3a2313">
     <path d="M36 232h2v6h-2zM52 236h2v5h-2zM340 226h2v6h-2zM381 228h2v6h-2z"/>
