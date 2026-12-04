@@ -21,7 +21,7 @@ import { liveLobbyView, type LobbyModel } from '../shell/views/live-lobby.ts';
 import { liveResultsView } from '../shell/views/live-results.ts';
 import { loadingView } from '../shell/views/loading.ts';
 import type { View } from '../shell/views/view.ts';
-import { slotColour } from './colours.ts';
+import { slotMark } from './colours.ts';
 import { LiveNet, type NetStatus, type RealtimeConnector } from './net.ts';
 import type { LiveLocalResult, LiveRuntime, StandingRow } from './runtime.ts';
 import type { LiveMount } from './mount.ts';
@@ -75,6 +75,7 @@ type Match = {
   resultTried: boolean;
   fetching: boolean;
   timers: number[];
+  cleanups: (() => void)[];
   starting: boolean;
 };
 
@@ -210,6 +211,7 @@ export class LiveFlow {
       resultTried: false,
       fetching: false,
       timers: [],
+      cleanups: [],
       starting: false,
     };
     this.match = match;
@@ -351,6 +353,34 @@ export class LiveFlow {
     const banner = h('p', { class: 'live-banner', role: 'status', hidden: true }, icon('refresh'), h('span', { text: 'Reconnecting…' }));
     stage.field.append(standings, banner);
     this.renderStandings(match, match.runtime?.standings() ?? []);
+    // Keep the chips clear of the mini-map (top right) as it shows, hides, grows or the field resizes.
+    const relayout = (): void => this.layoutStandings(match);
+    const map = stage.field.querySelector('.minimap');
+    const watch = new MutationObserver(relayout);
+    if (map) watch.observe(map, { attributes: true, attributeFilter: ['hidden', 'style', 'data-expanded'] });
+    const resize = new ResizeObserver(relayout);
+    resize.observe(stage.field);
+    match.cleanups.push(() => {
+      watch.disconnect();
+      resize.disconnect();
+    });
+    relayout();
+  }
+
+  /** The chips' row ends left of the mini-map; when that leaves little room they go compact (shape and score). */
+  private layoutStandings(match: Match): void {
+    const field = match.stage?.field;
+    const list = field?.querySelector<HTMLElement>('.live-standings');
+    if (!field || !list) return;
+    const box = field.getBoundingClientRect();
+    const map = field.querySelector<HTMLElement>('.minimap');
+    let right = 6;
+    if (map && !map.hidden) {
+      const rect = map.getBoundingClientRect();
+      if (rect.width > 0) right = Math.max(6, Math.round(box.right - rect.left + 6));
+    }
+    list.style.right = `${right}px`;
+    list.dataset.compact = String(box.width - right - 6 < 240);
   }
 
   private renderStandings(match: Match, rows: StandingRow[]): void {
@@ -361,7 +391,7 @@ export class LiveFlow {
         h(
           'li',
           { class: 'live-chip', data: { me: String(row.me), slot: String(row.slot) }, label: `${row.place}. ${row.me ? 'You' : row.name}: ${row.score}` },
-          h('span', { class: 'slot-dot', attrs: { style: `--slot:${slotColour(row.slot).css}`, 'aria-hidden': 'true' } }),
+          slotMark(row.slot),
           h('span', { class: 'live-chip-name', text: row.me ? 'You' : row.name }),
           h('b', { class: 'live-chip-score', text: String(row.score) })
         )
@@ -423,7 +453,7 @@ export class LiveFlow {
         match.result = result;
         remember(null);
         // Every sample is final by now: pull the last of them, then settle the device's own simulation.
-        await match.net.poll({ fresh: true });
+        await match.net.settleInputs();
         if (match !== this.match) return;
         if (match.runtime) match.local = match.runtime.settle();
         const debug = globalThis as unknown as { __bbDebug?: boolean; __bbLiveResult?: unknown };
@@ -471,6 +501,7 @@ export class LiveFlow {
       const local = match.local ?? match.runtime?.localResult() ?? { matchId: match.join.matchId, standings: [], finalStateHash: '', confirmed: false };
       // The canvas is done. The net stays open (late inputs, the result message) and the
       // simulation stays alive so it can settle on the final inputs.
+      for (const cleanup of match.cleanups.splice(0)) cleanup();
       match.mount?.destroy();
       match.mount = null;
       match.runtime?.destroy();
@@ -512,6 +543,7 @@ export class LiveFlow {
     this.token += 1;
     if (!match) return;
     for (const timer of match.timers) window.clearTimeout(timer);
+    for (const cleanup of match.cleanups.splice(0)) cleanup();
     match.net.stop();
     match.mount?.destroy();
     match.runtime?.destroy();
