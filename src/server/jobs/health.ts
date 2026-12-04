@@ -23,7 +23,9 @@ export type HealthJob =
   /** Approved future queue depth. */
   | 'queue'
   /** Derived competition states for yesterday and today. */
-  | 'finalize';
+  | 'finalize'
+  /** Finished live rounds the watchdog scored and ranked (C7). */
+  | 'live';
 
 const DETAIL_MAX = 300;
 

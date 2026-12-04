@@ -2,6 +2,8 @@ import type { Deps } from '../../shared/contracts/platform.ts';
 import { QUEUE_WARNING_DEPTH } from '../../shared/contracts/storage.ts';
 import { addDays, dayKeyOf, type DayKey } from '../../shared/contracts/time.ts';
 import { competitionStatus, describeCompetitions, type DayCompetition } from '../services/finalize.ts';
+import { settleFinishedRounds } from '../services/live.ts';
+import { defaultLiveEngine, type LiveScorer } from '../services/live-engine.ts';
 import {
   approvedFutureDays,
   ensureDailyPublished,
@@ -21,7 +23,9 @@ import { describePublication, publicationOk, recordHealth } from './health.ts';
  *  - publishing disabled: only reconcile an uncertain publication;
  *  - yesterday is only ever reconciled, never created;
  *  - records queue depth (warning below QUEUE_WARNING_DEPTH approved future
- *    days) and the derived competition states. It never extends a window.
+ *    days) and the derived competition states. It never extends a window;
+ *  - scores and ranks finished live rounds nobody asked a result for (C7,
+ *    settleFinishedRounds: idempotent, so repeated runs change nothing).
  */
 
 export const WATCHDOG_ACTOR = { kind: 'watchdog' } as const;
@@ -36,6 +40,8 @@ export type WatchdogReport = {
   queueDepth: number;
   queueWarning: boolean;
   competitions: DayCompetition[];
+  /** Finished live matches settled this run, and the ones that could not be. */
+  live: { matches: number; failed: number };
 };
 
 /** Reconciles a day only if its publication is uncertain; otherwise reads nothing more. */
@@ -45,7 +51,7 @@ export const reconcileIfUncertain = async (deps: Deps, dayKey: DayKey): Promise<
   return reconcile(deps, dayKey, WATCHDOG_ACTOR);
 };
 
-export const runWatchdog = async (deps: Deps): Promise<WatchdogReport> => {
+export const runWatchdog = async (deps: Deps, liveEngine: LiveScorer = defaultLiveEngine): Promise<WatchdogReport> => {
   const now = deps.clock.now();
   const today = dayKeyOf(now);
   const settings = await publishingSettings(deps);
@@ -76,6 +82,15 @@ export const runWatchdog = async (deps: Deps): Promise<WatchdogReport> => {
   const competitions = await competitionStatus(deps, now);
   await recordHealth(deps, 'finalize', true, describeCompetitions(competitions));
 
+  let live: WatchdogReport['live'];
+  try {
+    live = await settleFinishedRounds(deps, liveEngine, now);
+    await recordHealth(deps, 'live', live.failed === 0, `${live.matches} finished live match(es) settled, ${live.failed} not`);
+  } catch {
+    live = { matches: 0, failed: 1 };
+    await recordHealth(deps, 'live', false, 'finished live rounds could not be read');
+  }
+
   return {
     today,
     publishingEnabled: settings.publishingEnabled,
@@ -84,5 +99,6 @@ export const runWatchdog = async (deps: Deps): Promise<WatchdogReport> => {
     queueDepth,
     queueWarning,
     competitions,
+    live,
   };
 };
