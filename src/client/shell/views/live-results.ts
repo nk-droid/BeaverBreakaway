@@ -1,5 +1,5 @@
 import type { LiveResultResponse } from '../../../shared/contracts/live.ts';
-import { slotColour } from '../../live/colours.ts';
+import { slotMark } from '../../live/colours.ts';
 import type { LiveLocalResult } from '../../live/runtime.ts';
 import { fill, h, icon, setText } from '../dom.ts';
 import { pageClass, type View } from './view.ts';
@@ -80,7 +80,7 @@ export const liveResultsView = (
             h(
               'td',
               { class: 'live-name' },
-              h('span', { class: 'slot-dot', attrs: { style: `--slot:${slotColour(row.slot).css}`, 'aria-hidden': 'true' } }),
+              slotMark(row.slot),
               h('span', { text: row.name }),
               row.me ? h('span', { class: 'lobby-you', text: 'you' }) : null
             ),

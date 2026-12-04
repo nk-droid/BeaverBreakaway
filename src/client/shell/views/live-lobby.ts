@@ -1,5 +1,5 @@
 import type { LivePlayer } from '../../../shared/contracts/live.ts';
-import { slotColour } from '../../live/colours.ts';
+import { slotMark } from '../../live/colours.ts';
 import type { NetStatus } from '../../live/net.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
@@ -86,11 +86,10 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
     model = next;
     roster.replaceChildren(
       ...model.players.map((p) => {
-        const colour = slotColour(p.slot);
         return h(
           'li',
           { class: 'lobby-beaver', data: { me: String(p.isMe) } },
-          h('span', { class: 'slot-dot', attrs: { style: `--slot:${colour.css}`, 'aria-hidden': 'true' } }),
+          slotMark(p.slot),
           h('span', { class: 'lobby-name', text: p.displayName }),
           p.isMe ? h('span', { class: 'lobby-you', text: 'you' }) : null
         );
