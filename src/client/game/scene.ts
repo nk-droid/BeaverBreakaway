@@ -370,9 +370,11 @@ export class RiverScene extends Phaser.Scene {
     edge(x0, y0 + h, x0, y0);
     const badgeKey = `bb-badge-${spec.cost}`;
     this.addCanvas(badgeKey, paintBadge(spec.cost));
-    const cx = box.x + box.w / 2;
-    const badgeY = box.y < TILE_PX * 1.5 ? box.y + box.h + 40 : box.y - 40;
-    const badge = this.add.image(cx, badgeY, badgeKey).setDepth(D.badge).setScale(S.badge);
+    // Above an east-west bridge (its anchors are at the sides); beside a
+    // north-south one, so it never covers a beaver standing at an anchor.
+    const badgeX = box.horizontal ? box.x + box.w / 2 : box.x + box.w > WORLD_PX - TILE_PX * 2 ? box.x - 44 : box.x + box.w + 44;
+    const badgeY = !box.horizontal ? box.y + box.h / 2 : box.y < TILE_PX * 1.5 ? box.y + box.h + 40 : box.y - 40;
+    const badge = this.add.image(badgeX, badgeY, badgeKey).setDepth(D.badge).setScale(S.badge);
     const stakes = spec.anchors.map((anchor) => {
       const x = unitsToPx(anchor.positionX);
       const y = unitsToPx(anchor.positionY);
@@ -380,7 +382,8 @@ export class RiverScene extends Phaser.Scene {
         .image(x, y, 'bb-stake')
         .setOrigin(STAKE.ox / STAKE.w, STAKE.oy / STAKE.h)
         .setScale(S.stake / STAKE.res)
-        .setDepth(sortedDepth(y));
+        // A beaver standing at its anchor to build stays in front of the stake.
+        .setDepth(sortedDepth(y - TILE_PX * 0.4));
     });
     return { spec, box, art, deck, rail, outline, badge, badgeY, stakes, dustAt: 0, fromEnd: false };
   }
