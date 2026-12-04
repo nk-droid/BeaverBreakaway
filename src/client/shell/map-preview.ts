@@ -6,6 +6,13 @@ import { Tile } from '../../shared/contracts/rules.ts';
  * the 2D canvas (no Phaser, so the feed card stays light). Bridges are shown
  * with a dashed outline and their cost as a number, so they read without
  * colour.
+ *
+ * Two layers: this file's flat picture paints instantly and stays tiny, and
+ * the game's 3/4 diorama renderer (`game/art/snapshot.ts`, a lazily loaded
+ * chunk with no Phaser) replaces it as soon as it arrives. The diorama is
+ * painted off screen and swapped in with one draw, on the same canvas at the
+ * same size, so nothing jumps or blanks; once the chunk is loaded every later
+ * preview paints the diorama directly.
  */
 
 export const PREVIEW_COLORS = {
@@ -35,6 +42,47 @@ export type PreviewOptions = {
   showCosts?: boolean;
   /** Bridges drawn as built planks instead of a dashed, costed site. */
   openBridges?: ReadonlySet<string>;
+  /**
+   * Drawn on top after each paint (flat and diorama), in device pixels;
+   * `scale` is device pixels per world unit.
+   */
+  overlay?: (ctx: CanvasRenderingContext2D, scale: number) => void;
+};
+
+type Diorama = typeof import('../game/art/snapshot.ts');
+let diorama: Diorama | null = null;
+let loading: Promise<Diorama | null> | null = null;
+
+/** Starts loading the diorama renderer (safe to call often; it loads once). */
+export const loadDiorama = (): Promise<Diorama | null> => {
+  loading ??= import('../game/art/snapshot.ts')
+    .then((module) => {
+      diorama = module;
+      return module;
+    })
+    .catch(() => null);
+  return loading;
+};
+
+/** The latest paint request per canvas, so a slow load never overwrites a newer picture. */
+const requests = new WeakMap<HTMLCanvasElement, number>();
+let requestCount = 0;
+
+const paintDiorama = (module: Diorama, target: CanvasRenderingContext2D, manifest: DailyManifest, px: number, cssSize: number, options: PreviewOptions): boolean => {
+  try {
+    const picture = module.snapshotCanvas(manifest, px, cssSize, {
+      showStart: options.showStart ?? false,
+      showCosts: options.showCosts !== false,
+      ...(options.openBridges ? { openBridges: options.openBridges } : {}),
+    });
+    target.clearRect(0, 0, px, px);
+    target.drawImage(picture, 0, 0);
+    target.canvas.dataset.art = 'diorama';
+    return true;
+  } catch {
+    // Keep whatever is already there (the flat picture).
+    return false;
+  }
 };
 
 const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void => {
@@ -63,6 +111,25 @@ export const drawMapPreview = (
   canvas.style.height = `${cssSize}px`;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  const request = (requestCount += 1);
+  requests.set(canvas, request);
+  const scale = px / (n * manifest.world.tileSizeUnits);
+  if (diorama && paintDiorama(diorama, ctx, manifest, px, cssSize, options)) {
+    options.overlay?.(ctx, scale);
+    return;
+  }
+  drawFlat(ctx, manifest, px, options, dpr);
+  canvas.dataset.art = 'flat';
+  options.overlay?.(ctx, scale);
+  void loadDiorama().then((module) => {
+    if (!module || requests.get(canvas) !== request) return;
+    if (paintDiorama(module, ctx, manifest, px, cssSize, options)) options.overlay?.(ctx, scale);
+  });
+};
+
+/** The instant flat picture: grass, water, blobs of forest, logs, the lodge dome and bridge sites. */
+const drawFlat = (ctx: CanvasRenderingContext2D, manifest: DailyManifest, px: number, options: PreviewOptions, dpr: number): void => {
+  const n: number = manifest.world.widthTiles;
   const t = px / n;
   const unit = t / manifest.world.tileSizeUnits;
   const tiles = manifest.world.tiles;
@@ -71,13 +138,12 @@ export const drawMapPreview = (
   roundRect(ctx, 0, 0, px, px, px * 0.05);
   ctx.clip();
 
-  // Ground, with a faint checker so open fields have texture.
-  ctx.fillStyle = C.grass;
+  // Ground: lit from the upper left like the game, darker at the forest edge.
+  const light = ctx.createLinearGradient(0, 0, px, px);
+  light.addColorStop(0, '#8cbb63');
+  light.addColorStop(1, C.grassAlt);
+  ctx.fillStyle = light;
   ctx.fillRect(0, 0, px, px);
-  ctx.fillStyle = C.grassAlt;
-  for (let y = 0; y < n; y += 1) {
-    for (let x = (y % 2); x < n; x += 2) ctx.fillRect(x * t, y * t, t, t);
-  }
 
   const bridgeCells = new Set(manifest.bridges.flatMap((bridge) => bridge.cells));
   for (let i = 0; i < tiles.length; i += 1) {
@@ -208,18 +274,22 @@ export const drawMapPreview = (
   ctx.arc(lx, ly, ring, 0, Math.PI * 2);
   ctx.stroke();
   ctx.setLineDash([]);
+  // The lodge: a dome of sticks with a glowing door.
   const s = t * 0.9;
-  ctx.fillStyle = C.wood;
-  ctx.fillRect(lx - s * 0.7, ly - s * 0.15, s * 1.4, s * 0.85);
+  const dy = ly - t * 0.3;
   ctx.fillStyle = C.woodDark;
   ctx.beginPath();
-  ctx.moveTo(lx - s * 0.95, ly - s * 0.1);
-  ctx.lineTo(lx, ly - s * 0.85);
-  ctx.lineTo(lx + s * 0.95, ly - s * 0.1);
-  ctx.closePath();
+  ctx.ellipse(lx, dy, s * 1.05, s * 0.95, 0, Math.PI, Math.PI * 2);
+  ctx.ellipse(lx, dy, s * 1.05, s * 0.28, 0, 0, Math.PI);
   ctx.fill();
-  ctx.fillStyle = C.ink;
-  ctx.fillRect(lx - s * 0.16, ly + s * 0.25, s * 0.32, s * 0.45);
+  ctx.fillStyle = C.wood;
+  ctx.beginPath();
+  ctx.ellipse(lx - s * 0.12, dy - s * 0.12, s * 0.8, s * 0.7, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f0a54a';
+  ctx.beginPath();
+  ctx.ellipse(lx, dy, s * 0.22, s * 0.32, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
 
   if (options.showStart) {
     const sx = manifest.playerStart.positionX * unit;
@@ -234,6 +304,9 @@ export const drawMapPreview = (
   }
   ctx.restore();
 };
+
+// Start fetching the diorama right away (it never blocks the first paint).
+if (typeof document !== 'undefined') void loadDiorama();
 
 /** A short text description of the map for screen readers. */
 export const describeMap = (manifest: DailyManifest): string => {

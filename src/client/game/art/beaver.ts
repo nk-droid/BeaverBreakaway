@@ -363,3 +363,12 @@ export const paintBeaverAtlas = (): Atlas => {
   }
   return { canvas: c, frames };
 };
+
+/** One frame on its own canvas (map snapshots draw the beaver at its start). */
+export const paintBeaverFrame = (view: number, pose: number): HTMLCanvasElement => {
+  const [c, ctx] = canvas(BEAVER.w * BEAVER.res, BEAVER.h * BEAVER.res);
+  ctx.scale(BEAVER.res, BEAVER.res);
+  ctx.translate(BEAVER.ox, BEAVER.oy);
+  paintFrame(ctx, viewAngle(view), poseOf(pose));
+  return c;
+};

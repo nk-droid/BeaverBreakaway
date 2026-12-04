@@ -38,12 +38,19 @@ export const traceRoute = (manifest: DailyManifest, frames: readonly InputFrame[
 
 /** Map plus route: a cream line with a dark edge, a start dot, the end beaver and deposit pins. */
 export const drawRoute = (canvas: HTMLCanvasElement, manifest: DailyManifest, trace: RouteTrace, cssSize: number): void => {
-  drawMapPreview(canvas, manifest, cssSize, { showCosts: cssSize >= 160, openBridges: trace.openBridges });
-  const ctx = canvas.getContext('2d');
-  if (!ctx || trace.points.length === 0) return;
-  const scale = canvas.width / (manifest.world.widthTiles * manifest.world.tileSizeUnits);
+  drawMapPreview(canvas, manifest, cssSize, {
+    showCosts: cssSize >= 160,
+    openBridges: trace.openBridges,
+    // Drawn over the flat picture and again over the diorama when it arrives.
+    overlay: (ctx, scale) => paintRoute(ctx, canvas.width, scale, trace),
+  });
+};
+
+const paintRoute = (ctx: CanvasRenderingContext2D, width: number, scale: number, trace: RouteTrace): void => {
+  if (trace.points.length === 0) return;
   const px = (p: { x: number; y: number }): [number, number] => [p.x * scale, p.y * scale];
-  const unit = canvas.width / 220;
+  const unit = width / 220;
+  ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   const path = (): void => {
@@ -79,4 +86,5 @@ export const drawRoute = (canvas: HTMLCanvasElement, manifest: DailyManifest, tr
   }
   const [ex, ey] = px(trace.points[trace.points.length - 1]!);
   dot(ex, ey, unit * 3.4, '#8a5a32');
+  ctx.restore();
 };
