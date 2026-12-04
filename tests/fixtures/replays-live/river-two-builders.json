@@ -1,0 +1,155 @@
+{
+  "name": "river-two-builders",
+  "description": "Inline river map: both press at one bridge on tick 0; slot 0 builds it, slot 1 fails, then each crosses in turn, collects and banks.",
+  "rulesVersion": "bb-live-1",
+  "contentHash": "e581281ed66dabf07f52263e0f31fb388d4603db557036b99d49ed863ee8bfd3",
+  "manifest": {
+    "inline": {
+      "schemaVersion": 1,
+      "challengeId": "engine-test-map",
+      "dailyNumber": 1,
+      "dayKey": "2026-12-04",
+      "title": "Engine test map",
+      "description": "A synthetic map for engine tests.",
+      "templateId": "engine-test",
+      "templateVersion": 1,
+      "generatorVersion": "engine-test-1",
+      "rulesVersion": "bb-rules-1",
+      "seed": 1,
+      "opensAt": "2026-12-04T00:00:00.000Z",
+      "closesAt": "2026-12-05T00:00:00.000Z",
+      "durationTicks": 1800,
+      "world": {
+        "widthTiles": 24,
+        "heightTiles": 24,
+        "tileSizeUnits": 1024,
+        "tiles": [
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+          0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        ]
+      },
+      "playerStart": {
+        "positionX": 7680,
+        "positionY": 5632
+      },
+      "lodge": {
+        "positionX": 3584,
+        "positionY": 12800,
+        "bankRadius": 1126
+      },
+      "logs": [
+        {"id": "a-1", "positionX": 7680, "positionY": 5632},
+        {"id": "a-2", "positionX": 7680, "positionY": 5632},
+        {"id": "a-3", "positionX": 7680, "positionY": 5632},
+        {"id": "b-1", "positionX": 7680, "positionY": 6656},
+        {"id": "b-2", "positionX": 7680, "positionY": 6656},
+        {"id": "b-3", "positionX": 7680, "positionY": 6656},
+        {"id": "e-1", "positionX": 13824, "positionY": 4608},
+        {"id": "e-2", "positionX": 14848, "positionY": 5632},
+        {"id": "e-3", "positionX": 15872, "positionY": 6656},
+        {"id": "e-4", "positionX": 16896, "positionY": 7680}
+      ],
+      "bridges": [
+        {
+          "id": "bridge-a",
+          "cost": 3,
+          "cells": [128, 129],
+          "anchors": [
+            {"positionX": 7680, "positionY": 5632},
+            {"positionX": 10752, "positionY": 5632}
+          ]
+        }
+      ],
+      "contentHash": "e581281ed66dabf07f52263e0f31fb388d4603db557036b99d49ed863ee8bfd3"
+    }
+  },
+  "players": 2,
+  "frames": [
+    [
+      [256, 1, 1],
+      [256, 0, 5],
+      [0, 0, 8],
+      [243, 0, 6],
+      [242, 0, 1],
+      [243, 0, 1],
+      [28, 0, 3],
+      [29, 0, 1],
+      [128, 0, 9],
+      [129, 0, 1],
+      [128, 0, 9],
+      [163, 0, 1],
+      [162, 0, 1],
+      [163, 0, 1],
+      [162, 0, 1],
+      [78, 0, 23],
+      [256, 0, 528]
+    ],
+    [
+      [256, 1, 1],
+      [256, 0, 109],
+      [192, 0, 3],
+      [2, 0, 4],
+      [1, 0, 1],
+      [2, 0, 2],
+      [1, 0, 1],
+      [8, 0, 12],
+      [9, 0, 1],
+      [8, 0, 1],
+      [35, 0, 3],
+      [141, 0, 4],
+      [140, 0, 1],
+      [141, 0, 1],
+      [140, 0, 1],
+      [141, 0, 2],
+      [140, 0, 1],
+      [141, 0, 1],
+      [140, 0, 1],
+      [141, 0, 1],
+      [140, 0, 1],
+      [141, 0, 1],
+      [140, 0, 1],
+      [129, 0, 6],
+      [128, 0, 1],
+      [129, 0, 1],
+      [86, 0, 20],
+      [85, 0, 2],
+      [256, 0, 416]
+    ]
+  ],
+  "expectedSummaries": [
+    {"slot": 0, "score": 2, "bestHaul": 2, "deposits": 1, "bridgesBuilt": 1, "bumps": 0, "logsLost": 0, "firstDepositTick": 206},
+    {"slot": 1, "score": 5, "bestHaul": 5, "deposits": 1, "bridgesBuilt": 0, "bumps": 0, "logsLost": 0, "firstDepositTick": 542}
+  ],
+  "expectedFinalStateHash": "3a53404de78c54a80ece76355129959e33b4b9e35065d0ff0911f557f22ad1b2",
+  "expectedEventsHash": "1d00d8f224dd0a6acd895287fe2f3d6082cc7f9c145b409980a71f9e5269ae5c",
+  "keyEvents": [
+    {"type": "buildStart", "tick": 0, "slot": 0, "bridgeId": "bridge-a", "cost": 3},
+    {"type": "buildFail", "tick": 0, "slot": 1, "reason": "MOVE_CLOSER", "bridgeId": null, "need": 0},
+    {"type": "bridgeOpen", "tick": 15, "slot": 0, "bridgeId": "bridge-a"},
+    {"type": "deposit", "tick": 206, "slot": 0, "count": 2, "score": 2},
+    {"type": "deposit", "tick": 542, "slot": 1, "count": 5, "score": 5},
+    {"type": "finished", "tick": 1799, "scores": [2, 5]}
+  ]
+}
