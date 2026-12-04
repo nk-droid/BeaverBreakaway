@@ -6,11 +6,13 @@ import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
 import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticksDueAt } from '../game/driver.ts';
 import { announcementFor, hudStateOf, sameHint } from '../game/hud.ts';
+import type { MiniMapBeaver } from '../game/minimap.ts';
 import type { FrameResult, SceneDriver, SceneExtension, SceneRuntime } from '../game/scene-runtime.ts';
 import type { BuildHint, InputController } from '../input/controller.ts';
 import type { HudController } from '../shell/session.ts';
 import type { SettingsStore } from '../shell/settings.ts';
 import { InputBatcher } from './batcher.ts';
+import { slotColour } from './colours.ts';
 import { liveBuildTarget, liveEngine, type LiveEngine } from './engine.ts';
 import { InputTable } from './inputs.ts';
 import type { LiveNet, NetStatus } from './net.ts';
@@ -119,6 +121,7 @@ export class LiveRuntime implements SceneRuntime {
       get game() {
         return facade();
       },
+      startAtMs: session.startAtMs,
       pose: (alpha) => this.pose(alpha),
       timeLeftMs: (now) => this.timeLeftMs(now),
     };
@@ -363,6 +366,15 @@ export class LiveRuntime implements SceneRuntime {
     return { context: { manifest: this.session.manifest, rules: this.rules, blocked: this.sim.game.blocked, logPositions: this.logPositions }, state };
   }
 
+  /** Every beaver for the mini-map, each in its slot colour; ours drawn as self at the scene's pose. */
+  minimapBeavers(self: { x: number; y: number; facing: number }): MiniMapBeaver[] {
+    return this.sim.game.state.beavers.map((b) =>
+      b.slot === this.session.mySlot
+        ? { ...self, self: true, color: slotColour(b.slot).css, label: String(b.slot + 1) }
+        : { x: b.playerX, y: b.playerY, facing: b.facing, color: slotColour(b.slot).css, label: String(b.slot + 1) }
+    );
+  }
+
   logsVersion(): number {
     return this.logsKey;
   }
@@ -435,11 +447,12 @@ export class LiveRuntime implements SceneRuntime {
         const theirs = events.find((x) => x.type === 'scatter' && x.slot === other && x.tick === e.tick);
         const lostN = lost?.type === 'scatter' ? lost.logs.length : 0;
         const theirN = theirs?.type === 'scatter' ? theirs.logs.length : 0;
+        const logs = (n: number): string => `${n} ${n === 1 ? 'log' : 'logs'}`;
         const text =
           lostN > 0
-            ? `Bumped by ${this.nameOf(other)}: you dropped ${lostN} ${lostN === 1 ? 'log' : 'logs'}`
+            ? `${this.nameOf(other)} bumped you: ${logs(lostN)} dropped`
             : theirN > 0
-              ? `You bumped ${this.nameOf(other)}: ${theirN} ${theirN === 1 ? 'log' : 'logs'} scattered`
+              ? `You bumped ${this.nameOf(other)}: ${logs(theirN)} loose`
               : `Bumped into ${this.nameOf(other)}`;
         if (!quiet) {
           this.hooks.hud.announce(text);

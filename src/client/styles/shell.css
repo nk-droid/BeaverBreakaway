@@ -3202,6 +3202,8 @@ dialog.settings {
 .live-play .play-toast {
   top: auto;
   bottom: 8px;
+  white-space: normal;
+  text-align: center;
 }
 
 .live-banner {

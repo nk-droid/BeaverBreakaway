@@ -103,6 +103,7 @@ export const liveResultsView = (
     el,
     focus: place,
     confirm: (result) => {
+      if (el.dataset.state === 'confirmed') return;
       el.dataset.state = 'confirmed';
       status.dataset.tone = 'verified';
       status.querySelector('.spinner')?.remove();
