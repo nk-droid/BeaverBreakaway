@@ -106,7 +106,7 @@ type Label = { text: Phaser.GameObjects.Text; age: number; life: number; x: numb
  * actors and text are drawn larger than their tile footprint to stay
  * legible; collision is the engine's and is unaffected.
  */
-const S = { beaver: 1.6, log: 1.3, trainLog: 0.98, lodge: 1.22, stake: 1.3, badge: 1.15, badgeTarget: 1.5 } as const;
+const S = { beaver: 1.7, log: 1.3, trainLog: 0.98, lodge: 1.22, stake: 1.3, badge: 1.15, badgeTarget: 1.5 } as const;
 
 /** Walk-cycle frame length in world px travelled. */
 const STRIDE_PX = 15;

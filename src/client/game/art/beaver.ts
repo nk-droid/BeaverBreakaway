@@ -28,8 +28,8 @@ export const beaverFrame = (view: number, pose: number): string => `b${view}-${p
 /** Local point (forward, side, up) of the tail tip, where the log train's rope ties on. */
 export const BEAVER_TAIL: Vec3 = [-34, 0, 3];
 
-const FUR: Tones = { light: '#c88d55', base: '#8e5a31', dark: '#4b2b15' };
-const FUR_HEAD: Tones = { light: '#d29a60', base: '#97623a', dark: '#523018' };
+const FUR: Tones = { light: '#b87a48', base: '#774526', dark: '#3a1f0e' };
+const FUR_HEAD: Tones = { light: '#c98d56', base: '#83502c', dark: '#442612' };
 const MUZZLE: Tones = { light: '#f6dcb0', base: '#d6a674', dark: '#93653d' };
 const PAW: Tones = { light: '#7a5236', base: '#4a2d18', dark: '#22130a' };
 const EAR: Tones = { light: '#8b5c38', base: '#5e3a1f', dark: '#2e1b0d' };
@@ -78,8 +78,8 @@ const poseOf = (index: number): Pose => {
   return { stride: 0, lift: [0, 0], bob: 0.2, squash: 0.2, sway: 0, build: index === 5 ? 1 : 2 };
 };
 
-const BELLY: Tones = { light: '#e2b07a', base: '#b98150', dark: '#7d5130' };
-const BACK: Tones = { light: '#8a5a34', base: '#5c3519', dark: '#3a200d' };
+const BELLY: Tones = { light: '#d6a06a', base: '#a87046', dark: '#6e4628' };
+const BACK: Tones = { light: '#7a4a28', base: '#4e2b13', dark: '#2e1809' };
 
 /**
  * Tone bands inside a body part: a lighter belly low down, a darker back
