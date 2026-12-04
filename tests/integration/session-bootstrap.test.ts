@@ -261,13 +261,14 @@ describe('GET /api/bootstrap: an old post (D06)', () => {
     assert.equal(final.nextDayAt, isoOf(dayWindow(TODAY).closesAt));
   });
 
-  it('offers ranked only while an assigned start would still precede the close', async () => {
+  it("offers ranked (live, D-037) only while the day's last round can still be joined", async () => {
     const closesAt = dayWindow(TODAY).closesAt;
-    const { p, app } = setup(closesAt - 3_001);
+    // The last round starts a minute before the close; joining it closes 3 s earlier.
+    const { p, app } = setup(closesAt - 63_000);
     const today = await seedDay(p, TODAY);
     visit(p, today);
     assert.equal((await bootstrap(app)).features.ranked, true);
-    p.clock.set(closesAt - 3_000);
+    p.clock.set(closesAt - 62_999);
     const late = await bootstrap(app);
     assert.equal(late.challenge?.competition.state, 'OPEN');
     assert.equal(late.features.ranked, false);

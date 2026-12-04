@@ -1,16 +1,15 @@
 import type { BootstrapResponse, CompetitionStatus, RunStatusResponse, StreakView } from '../../shared/contracts/api.ts';
 import { parsePostData } from '../../shared/contracts/manifest.ts';
+import { nextRoundStart } from '../../shared/contracts/live.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import type { ChallengeRecord } from '../../shared/contracts/storage.ts';
 import {
   DAY_MS,
-  canStartRanked,
   competitionState,
   dayKeyOf,
   dayStartMs,
   dayWindow,
   isoOf,
-  runWindow,
   type DayKey,
 } from '../../shared/contracts/time.ts';
 import { loadChallenge, readDayIndex } from '../storage/challenges.ts';
@@ -136,11 +135,15 @@ export const buildBootstrap = async (deps: Deps): Promise<BootstrapResponse> => 
   const competition = challenge ? competitionStatusOf(challenge, now, standing.participants) : null;
   const playable = challenge !== null && resolved.unavailable === null;
   const canonical = resolved.post?.canonical === true;
+  // Ranked play is live (D-037): today's canonical open daily with a live round
+  // still to start before the close. Independent of sign-in, so the client can
+  // offer the sign-in prompt for it.
   const ranked =
     playable &&
     canonical &&
     competition?.state === 'OPEN' &&
-    canStartRanked(runWindow(now), dayWindow(challenge.manifest.dayKey).closesAt);
+    challenge.manifest.dayKey === today &&
+    nextRoundStart(now) < dayWindow(challenge.manifest.dayKey).closesAt;
 
   const practiceAlternative = resolved.unavailable
     ? await guarded(
