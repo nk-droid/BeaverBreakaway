@@ -3,7 +3,7 @@
  * 30, 60 and 120 FPS or with jittery frame times, yields the same events,
  * summary and final state hash as replayRun. G14: long neutral intervals and
  * hidden-page fast-forwards keep the clock running and grant no extra time.
- * Also a replay-time guard against the spec's p95 < 200 ms target.
+ * Also a replay-time guard (CPU time) against the spec's p95 < 200 ms target.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -185,16 +185,19 @@ describe('G14 long neutral intervals and hidden pages', () => {
 
 describe('replay performance', () => {
   it('replays a busy m0 run well under the 200 ms p95 target', () => {
+    // CPU time, not wall time: the test runner runs files in parallel, so
+    // wall time measures contention rather than the replay's cost.
     const manifest = loadM0();
     const frames = busyScript(11);
     const times: number[] = [];
     for (let i = 0; i < 25; i += 1) {
-      const started = performance.now();
+      const started = process.cpuUsage();
       assert.ok(replayRun(manifest, frames).ok);
-      times.push(performance.now() - started);
+      const used = process.cpuUsage(started);
+      times.push((used.user + used.system) / 1000);
     }
     times.sort((a, b) => a - b);
     const p95 = times[Math.ceil(times.length * 0.95) - 1]!;
-    assert.ok(p95 < 200, `p95 ${p95.toFixed(2)} ms`);
+    assert.ok(p95 < 200, `p95 ${p95.toFixed(2)} ms of CPU`);
   });
 });
