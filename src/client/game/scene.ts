@@ -3,48 +3,87 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { buildTarget } from '../../shared/game/index.ts';
 import {
-  LODGE_SIZE,
-  TILE_PX,
-  WORLD_PX,
+  BEAVER,
+  BEAVER_POSE,
+  BEAVER_TAIL,
+  beaverFrame,
   bridgeBox,
+  facingAngle,
+  growFromEnd,
+  inRect,
+  layoutProps,
+  LODGE,
+  lodgeBase,
+  LOG,
   paintArrow,
   paintBadge,
-  paintBeaver,
-  paintBridgeDeck,
+  paintBeaverAtlas,
+  paintBridge,
+  paintCaustics,
   paintChip,
+  paintDrop,
   paintLodge,
   paintLog,
+  paintPine,
   paintPuff,
+  paintRing,
   paintRipple,
+  paintRock,
+  paintShadow,
   paintSpark,
   paintStake,
   paintTerrain,
+  paintTree,
+  PINE_VARIANTS,
+  projectPoint,
   ripplePoints,
+  ROCK_VARIANTS,
+  STAKE,
+  TILE_PX,
+  TREE_VARIANTS,
   unitsToPx,
+  uprightAngle,
+  viewOf,
+  waterTiles,
+  WORLD_PX,
+  type BridgeArt,
+  type PropSprite,
 } from './art.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
 import type { GameRuntime } from './runtime.ts';
-import { TrainPath, type Pose } from './train.ts';
+import { logBounce, ropeSag, TrainPath, type Pose } from './train.ts';
 
 /**
  * Renders the runtime's engine state. Everything here is presentation: it
  * reads state and events after each simulation step and never writes back.
  * The whole 24 x 24 world is always visible (same bounds on every device);
  * the camera only scales it to the square field.
+ *
+ * Depth: the ground, water shimmer, bridge decks and the bank ring lie flat;
+ * shadows sit on top of them; everything that stands up (the beaver, its
+ * logs, trees, rocks, the lodge, stakes and front bridge rails) is y-sorted
+ * by its ground point, so the beaver walks behind a tree it is north of and
+ * in front of one it is south of. A tall prop the beaver is hidden behind
+ * fades so the beaver stays readable.
  */
 
 const D = {
   ground: 0,
-  ripples: 1,
+  caustics: 1,
+  ripples: 1.5,
   deck: 2,
   outline: 3,
   ring: 4,
+  shadows: 5,
+  rope: 9,
   sorted: 10,
   badge: 40,
   fx: 45,
   arrow: 46,
   label: 50,
 } as const;
+
+const sortedDepth = (y: number): number => D.sorted + y / WORLD_PX;
 
 type Particle = {
   img: Phaser.GameObjects.Image;
@@ -67,19 +106,38 @@ type Label = { text: Phaser.GameObjects.Text; age: number; life: number; x: numb
  * actors and text are drawn larger than their tile footprint to stay
  * legible; collision is the engine's and is unaffected.
  */
-const S = { beaver: 1.6, log: 1.35, trainLog: 1.05, lodge: 1.3, stake: 1.5, badge: 1.15, badgeTarget: 1.5 } as const;
+const S = { beaver: 1.6, log: 1.3, trainLog: 0.98, lodge: 1.22, stake: 1.3, badge: 1.15, badgeTarget: 1.5 } as const;
+
+/** Walk-cycle frame length in world px travelled. */
+const STRIDE_PX = 15;
+/** A tall prop in front of the beaver fades to this (the lodge a little less). */
+const FADED = 0.55;
+const FADED_LODGE = 0.7;
 
 type BridgeView = {
   spec: BridgeSpec;
   box: ReturnType<typeof bridgeBox>;
+  art: BridgeArt;
   deck: Phaser.GameObjects.Image;
-  deckLength: number;
+  rail: Phaser.GameObjects.Image | null;
   outline: Phaser.GameObjects.Graphics;
   badge: Phaser.GameObjects.Image;
   badgeY: number;
   stakes: Phaser.GameObjects.Image[];
   dustAt: number;
+  /** Planks run out from the far end (east or south) of the box. */
+  fromEnd: boolean;
 };
+
+type Tall = {
+  img: Phaser.GameObjects.Image;
+  /** Ground point and visual box (world px), for occlusion. */
+  y: number;
+  box: { x: number; y: number; w: number; h: number };
+  alpha: number;
+};
+
+type Carried = { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
 
 const LABEL_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
@@ -96,17 +154,21 @@ export class RiverScene extends Phaser.Scene {
   private readonly runtime: GameRuntime;
   private readonly options: SceneOptions;
   private beaver!: Phaser.GameObjects.Image;
+  private beaverShadow!: Phaser.GameObjects.Image;
   private rope!: Phaser.GameObjects.Graphics;
   private ring!: Phaser.GameObjects.Graphics;
   private lodge!: Phaser.GameObjects.Image;
+  private lodgeTall!: Tall;
   private arrow!: Phaser.GameObjects.Image;
-  private readonly logs = new Map<string, Phaser.GameObjects.Image>();
-  private readonly train: Phaser.GameObjects.Image[] = [];
+  private readonly logs = new Map<string, Carried>();
+  private readonly train: Carried[] = [];
   private readonly trainJoin = new Map<string, { from: { x: number; y: number }; age: number }>();
   private lastTrain: { x: number; y: number }[] = [];
   private readonly path = new TrainPath();
   private readonly bridges: BridgeView[] = [];
+  private readonly talls: Tall[] = [];
   private ripples: { img: Phaser.GameObjects.Image; x: number; y: number; phase: number }[] = [];
+  private caustics: { a: Phaser.GameObjects.Image; b: Phaser.GameObjects.Image; phase: number }[] = [];
   private readonly particles: Particle[] = [];
   private readonly flyers: Flyer[] = [];
   private readonly labels: Label[] = [];
@@ -130,58 +192,120 @@ export class RiverScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- setup
 
+  private addCanvas(key: string, canvas: HTMLCanvasElement): void {
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
+  }
+
+  /** Adds a prop texture and returns a sprite factory standing on its ground point. */
+  private propTexture(key: string, sprite: PropSprite): (x: number, y: number, scale: number) => { img: Phaser.GameObjects.Image; box: Tall['box'] } {
+    this.addCanvas(key, sprite.canvas);
+    const w = sprite.canvas.width;
+    const h = sprite.canvas.height;
+    return (x, y, scale) => {
+      const img = this.add
+        .image(x, y, key)
+        .setOrigin(sprite.ox / w, sprite.oy / h)
+        .setScale(scale / sprite.res)
+        .setDepth(sortedDepth(y));
+      const b = sprite.bounds;
+      return { img, box: { x: x + b.left * scale, y: y + b.top * scale, w: (b.right - b.left) * scale, h: (b.bottom - b.top) * scale } };
+    };
+  }
+
   create(): void {
     const manifest = this.runtime.session.manifest;
-    const add = (key: string, canvas: HTMLCanvasElement): void => {
-      if (!this.textures.exists(key)) this.textures.addCanvas(key, canvas);
-    };
-    add('bb-terrain', paintTerrain(manifest));
+    const add = (key: string, canvas: HTMLCanvasElement): void => this.addCanvas(key, canvas);
+    const props = layoutProps(manifest);
+    const base = lodgeBase(manifest);
+    add('bb-terrain', paintTerrain(manifest, props, { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height }));
     add('bb-log', paintLog());
-    add('bb-beaver-0', paintBeaver(0));
-    add('bb-beaver-1', paintBeaver(1));
-    add('bb-lodge', paintLodge());
+    add('bb-shadow', paintShadow());
     add('bb-stake', paintStake());
     add('bb-spark', paintSpark());
     add('bb-chip', paintChip());
     add('bb-puff', paintPuff());
     add('bb-ripple', paintRipple());
+    add('bb-drop', paintDrop());
+    add('bb-ring', paintRing());
+    add('bb-caustic-0', paintCaustics(0));
+    add('bb-caustic-1', paintCaustics(1));
     add('bb-arrow', paintArrow());
+    if (!this.textures.exists('bb-beaver')) {
+      const atlas = paintBeaverAtlas();
+      const texture = this.textures.addCanvas('bb-beaver', atlas.canvas);
+      for (const f of atlas.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
+    }
 
-    this.cameras.main.setBackgroundColor('#4a7a3c');
+    this.cameras.main.setBackgroundColor('#3f6b35');
     this.add.image(0, 0, 'bb-terrain').setOrigin(0, 0).setDepth(D.ground);
 
+    // Caustic light on every water tile: two patterns cross-fading in a wave.
+    this.caustics = waterTiles(manifest).map((t) => {
+      const make = (key: string): Phaser.GameObjects.Image =>
+        this.add.image(t.x, t.y, key).setOrigin(0, 0).setDepth(D.caustics).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+      return { a: make('bb-caustic-0'), b: make('bb-caustic-1'), phase: t.x / 90 - t.y / 140 };
+    });
     this.ripples = ripplePoints(manifest).map((p) => ({
-      img: this.add.image(p.x, p.y, 'bb-ripple').setDepth(D.ripples).setAlpha(0.5).setScale(1.2),
+      img: this.add.image(p.x, p.y, 'bb-ripple').setDepth(D.ripples).setAlpha(0.5).setScale(1.1),
       ...p,
     }));
 
     for (const spec of manifest.bridges) this.bridges.push(this.makeBridge(spec));
 
+    // Trees, pines and rocks stand on their tiles and y-sort with the beaver.
+    const factories = {
+      tree: Array.from({ length: TREE_VARIANTS }, (_, v) => this.propTexture(`bb-tree-${v}`, paintTree(v))),
+      pine: Array.from({ length: PINE_VARIANTS }, (_, v) => this.propTexture(`bb-pine-${v}`, paintPine(v))),
+      rock: Array.from({ length: ROCK_VARIANTS }, (_, v) => this.propTexture(`bb-rock-${v}`, paintRock(v))),
+    };
+    for (const p of props) {
+      const { img, box } = factories[p.kind][p.variant]!(p.x, p.y, p.scale);
+      // The border forest sits in deeper shade.
+      if (p.border) img.setTint(0xc9d6c4);
+      if (p.kind !== 'rock' && !p.border) this.talls.push({ img, y: p.y, box, alpha: 1 });
+    }
+
     this.lodgePx = { x: unitsToPx(manifest.lodge.positionX), y: unitsToPx(manifest.lodge.positionY) };
     this.ring = this.add.graphics().setDepth(D.ring);
-    // The cabin sits behind its bank ring: the door opens onto the deposit yard.
-    const lodgeY = this.lodgePx.y - TILE_PX * 0.3;
-    this.lodge = this.add
-      .image(this.lodgePx.x, lodgeY, 'bb-lodge')
-      .setOrigin(0.5, LODGE_SIZE.anchorY / LODGE_SIZE.h)
-      .setScale(S.lodge)
-      .setDepth(D.sorted + lodgeY / WORLD_PX);
+    // The lodge sits behind its bank ring: the door opens onto the deposit yard.
+    const lodge = this.propTexture('bb-lodge', paintLodge())(base.x, base.y, S.lodge);
+    this.lodge = lodge.img;
+    this.lodgeTall = { img: lodge.img, y: base.y, box: lodge.box, alpha: 1 };
+    this.talls.push(this.lodgeTall);
 
     for (const log of manifest.logs) {
       const x = unitsToPx(log.positionX);
       const y = unitsToPx(log.positionY);
       const angle = ((log.id.charCodeAt(log.id.length - 1) * 37) % 60) - 30;
-      this.logs.set(log.id, this.add.image(x, y, 'bb-log').setAngle(angle).setScale(S.log).setDepth(D.sorted + y / WORLD_PX));
+      const shadow = this.add
+        .image(x + 3, y + 5, 'bb-shadow')
+        .setAngle(angle)
+        .setScale(0.62 * S.log, 0.42 * S.log)
+        .setDepth(D.shadows);
+      const img = this.add
+        .image(x, y, 'bb-log')
+        .setAngle(angle)
+        .setScale(S.log / LOG.res)
+        .setDepth(sortedDepth(y));
+      this.logs.set(log.id, { img, shadow });
     }
 
-    this.rope = this.add.graphics().setDepth(D.sorted - 0.5);
+    this.rope = this.add.graphics().setDepth(D.rope);
     for (let i = 0; i < this.runtime.driver.game.context.rules.carryLimit; i += 1) {
-      this.train.push(this.add.image(0, 0, 'bb-log').setVisible(false).setScale(S.trainLog));
+      this.train.push({
+        img: this.add.image(0, 0, 'bb-log').setVisible(false).setScale(S.trainLog / LOG.res),
+        shadow: this.add.image(0, 0, 'bb-shadow').setVisible(false).setScale(0.55 * S.trainLog, 0.4 * S.trainLog).setDepth(D.shadows),
+      });
     }
     const start = this.runtime.driver.pose(1);
     this.path.reset(start.x, start.y);
     this.lastPose = { x: unitsToPx(start.x), y: unitsToPx(start.y) };
-    this.beaver = this.add.image(this.lastPose.x, this.lastPose.y, 'bb-beaver-0').setRotation(this.angle).setScale(S.beaver);
+    this.angle = facingAngle(this.runtime.driver.game.state.facing);
+    this.beaverShadow = this.add.image(this.lastPose.x, this.lastPose.y, 'bb-shadow').setDepth(D.shadows).setAlpha(0.95);
+    this.beaver = this.add
+      .image(this.lastPose.x, this.lastPose.y, 'bb-beaver', beaverFrame(viewOf(this.angle), BEAVER_POSE.idle))
+      .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
+      .setScale(S.beaver / BEAVER.res);
     this.arrow = this.add.image(0, 0, 'bb-arrow').setDepth(D.arrow).setVisible(false);
 
     this.fit();
@@ -206,12 +330,21 @@ export class RiverScene extends Phaser.Scene {
   private makeBridge(spec: BridgeSpec): BridgeView {
     const box = bridgeBox(spec);
     const length = box.horizontal ? box.w : box.h;
+    const art = paintBridge(length, box.horizontal);
     const key = `bb-deck-${spec.id}`;
-    if (!this.textures.exists(key)) this.textures.addCanvas(key, paintBridgeDeck(length));
-    const cx = box.x + box.w / 2;
-    const cy = box.y + box.h / 2;
-    const deck = this.add.image(cx, cy, key).setDepth(D.deck).setAlpha(0);
-    if (!box.horizontal) deck.setRotation(Math.PI / 2);
+    this.addCanvas(key, art.deck);
+    const left = box.x - art.ox;
+    const top = box.y - art.oy;
+    const deck = this.add.image(left, top, key).setOrigin(0, 0).setDepth(D.deck).setAlpha(0);
+    let rail: Phaser.GameObjects.Image | null = null;
+    if (art.rail) {
+      this.addCanvas(`${key}-rail`, art.rail);
+      rail = this.add
+        .image(left, top, `${key}-rail`)
+        .setOrigin(0, 0)
+        .setDepth(sortedDepth(box.y + box.h - 8))
+        .setAlpha(0);
+    }
     const outline = this.add.graphics().setDepth(D.outline);
     outline.lineStyle(5, 0xfff6e3, 0.95);
     const inset = 6;
@@ -236,15 +369,20 @@ export class RiverScene extends Phaser.Scene {
     edge(x0 + w, y0 + h, x0, y0 + h);
     edge(x0, y0 + h, x0, y0);
     const badgeKey = `bb-badge-${spec.cost}`;
-    if (!this.textures.exists(badgeKey)) this.textures.addCanvas(badgeKey, paintBadge(spec.cost));
+    this.addCanvas(badgeKey, paintBadge(spec.cost));
+    const cx = box.x + box.w / 2;
     const badgeY = box.y < TILE_PX * 1.5 ? box.y + box.h + 40 : box.y - 40;
     const badge = this.add.image(cx, badgeY, badgeKey).setDepth(D.badge).setScale(S.badge);
     const stakes = spec.anchors.map((anchor) => {
       const x = unitsToPx(anchor.positionX);
       const y = unitsToPx(anchor.positionY);
-      return this.add.image(x, y, 'bb-stake').setOrigin(0.5, 0.86).setScale(S.stake).setDepth(D.sorted + y / WORLD_PX);
+      return this.add
+        .image(x, y, 'bb-stake')
+        .setOrigin(STAKE.ox / STAKE.w, STAKE.oy / STAKE.h)
+        .setScale(S.stake / STAKE.res)
+        .setDepth(sortedDepth(y));
     });
-    return { spec, box, deck, deckLength: deck.width, outline, badge, badgeY, stakes, dustAt: 0 };
+    return { spec, box, art, deck, rail, outline, badge, badgeY, stakes, dustAt: 0, fromEnd: false };
   }
 
   // ---------------------------------------------------------------- frame
@@ -263,11 +401,12 @@ export class RiverScene extends Phaser.Scene {
     const few = this.reduced;
     switch (event.type) {
       case 'pickup': {
-        const img = this.logs.get(event.logId);
-        if (img) {
-          img.setVisible(false);
-          this.burst('bb-chip', img.x, img.y, few ? 1 : 5, 90, 420);
-          this.trainJoin.set(event.logId, { from: { x: img.x, y: img.y }, age: 0 });
+        const log = this.logs.get(event.logId);
+        if (log) {
+          log.img.setVisible(false);
+          log.shadow.setVisible(false);
+          this.burst('bb-chip', log.img.x, log.img.y, few ? 1 : 5, 90, 420);
+          this.trainJoin.set(event.logId, { from: { x: log.img.x, y: log.img.y }, age: 0 });
         }
         break;
       }
@@ -294,6 +433,7 @@ export class RiverScene extends Phaser.Scene {
         const positions = this.trainPositions();
         const carriedBefore = this.runtime.driver.game.state.carried.length + event.cost;
         if (view) {
+          view.fromEnd = growFromEnd(view.box, this.lastPose);
           const target = { x: view.box.x + view.box.w / 2, y: view.box.y + view.box.h / 2 };
           positions.slice(Math.max(0, carriedBefore - event.cost), carriedBefore).forEach((from, i) => this.fly(from, target, i * 60));
         }
@@ -305,22 +445,41 @@ export class RiverScene extends Phaser.Scene {
         break;
       case 'bridgeOpen': {
         const view = this.bridges.find((b) => b.spec.id === event.bridgeId);
-        if (view) {
-          const n = few ? 1 : 8;
-          for (let i = 0; i < n; i += 1) {
-            const t = (i + 0.5) / n;
-            const x = view.box.horizontal ? view.box.x + view.box.w * t : view.box.x + view.box.w / 2;
-            const y = view.box.horizontal ? view.box.y + view.box.h / 2 : view.box.y + view.box.h * t;
-            this.burst('bb-puff', x, y, 1, 40, 600, 1.4);
-          }
-          this.burst('bb-spark', view.box.x + view.box.w / 2, view.box.y + view.box.h / 2, few ? 1 : 5, 200, 600);
-        }
+        if (view) this.splash(view, few);
         break;
       }
       case 'finished':
         void time;
         break;
     }
+  }
+
+  /** A bridge opens: dust along the deck, a splash and rings on the water either side. */
+  private splash(view: BridgeView, few: boolean): void {
+    const { box } = view;
+    const n = few ? 1 : 6;
+    for (let i = 0; i < n; i += 1) {
+      const t = (i + 0.5) / n;
+      const x = box.horizontal ? box.x + box.w * t : box.x + box.w / 2;
+      const y = box.horizontal ? box.y + box.h / 2 : box.y + box.h * t;
+      this.burst('bb-puff', x, y, 1, 40, 600, 1.3);
+    }
+    if (!few) {
+      const sides = box.horizontal
+        ? [
+            { x: box.x + box.w * 0.3, y: box.y + box.h + 6 },
+            { x: box.x + box.w * 0.7, y: box.y - 2 },
+          ]
+        : [
+            { x: box.x - 6, y: box.y + box.h * 0.35 },
+            { x: box.x + box.w + 6, y: box.y + box.h * 0.65 },
+          ];
+      for (const s of sides) {
+        this.spawn('bb-ring', s.x, s.y, 0, 0, 700, 0.6, 2.2, 0, 0.9);
+        this.burst('bb-drop', s.x, s.y, 4, 120, 500, 1);
+      }
+    }
+    this.burst('bb-spark', box.x + box.w / 2, box.y + box.h / 2, few ? 1 : 5, 200, 600);
   }
 
   private draw(alpha: number, time: number, delta: number): void {
@@ -335,82 +494,120 @@ export class RiverScene extends Phaser.Scene {
     if (state.worldLogs.length !== this.worldLogCount) {
       this.worldLogCount = state.worldLogs.length;
       const present = new Set(state.worldLogs);
-      for (const [id, img] of this.logs) img.setVisible(present.has(id));
+      for (const [id, log] of this.logs) {
+        log.img.setVisible(present.has(id));
+        log.shadow.setVisible(present.has(id));
+      }
     }
 
-    // Beaver: smooth turn toward its facing, paddle while moving.
-    const target = (state.facing / 256) * Math.PI * 2;
+    // Beaver: turn smoothly through the eight drawn facings toward the engine's facing.
+    const target = facingAngle(state.facing);
     let diff = target - this.angle;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     this.angle += reduced ? diff : diff * Math.min(1, delta / 70);
+    const view = viewOf(this.angle);
     const moved = Math.hypot(px.x - this.lastPose.x, px.y - this.lastPose.y);
     this.walk += moved;
-    const frame = moved > 0.01 ? Math.floor(this.walk / 14) % 2 : 0;
-    this.beaver
-      .setTexture(frame === 0 ? 'bb-beaver-0' : 'bb-beaver-1')
-      .setPosition(px.x, px.y)
-      .setRotation(this.angle)
-      .setDepth(D.sorted + px.y / WORLD_PX + 0.001);
+    const walking = moved > 0.01;
     const constructing = state.construction !== null;
-    this.beaver.setScale(S.beaver * (constructing && !reduced ? 1 + Math.sin(time / 45) * 0.03 : 1));
+    let pose8: number = BEAVER_POSE.idle;
+    let breathe = 0;
+    if (constructing) {
+      pose8 = reduced ? BEAVER_POSE.build[0] : BEAVER_POSE.build[Math.floor(time / 120) % 2]!;
+    } else if (walking) {
+      const step = Math.floor(this.walk / STRIDE_PX);
+      // Reduced motion keeps the legs stepping but drops the bob (contact poses only).
+      pose8 = reduced ? (step % 2 === 0 ? 1 : 3) : BEAVER_POSE.walk[step % 4]!;
+    } else if (!reduced) {
+      breathe = Math.sin(time / 520) * 0.018;
+    }
+    const k = S.beaver / BEAVER.res;
+    this.beaver
+      .setFrame(beaverFrame(view, pose8))
+      .setPosition(px.x, px.y)
+      .setScale(k * (1 - breathe * 0.5), k * (1 + breathe))
+      .setDepth(sortedDepth(px.y) + 0.001);
+    // Its shadow: long when side-on, short and deep when facing up or down the screen.
+    const side = Math.abs(Math.cos(this.angle));
+    this.beaverShadow.setPosition(px.x + 4, px.y + 3).setScale(0.8 + 0.6 * side, 1.25 - 0.25 * side);
     this.lastPose = px;
 
-    // Log train along the recorded path, with a little rope sway.
+    // Log train along the recorded path: each log bobs a little as the beaver walks,
+    // and the rope sags between them.
     this.path.push(pose.x, pose.y);
     const carried = state.carried;
     const slots: Pose[] = this.path.slots(carried.length, pose);
     const positions: { x: number; y: number }[] = [];
-    this.rope.clear();
-    this.rope.lineStyle(5, 0xe8d3a3, 0.95);
-    this.rope.beginPath();
-    const tail = { x: px.x - Math.cos(this.angle) * 40, y: px.y - Math.sin(this.angle) * 40 };
-    this.rope.moveTo(tail.x, tail.y);
-    this.train.forEach((img, i) => {
+    const tail = projectPoint(BEAVER_TAIL, this.angle);
+    const ropePoints: { x: number; y: number }[] = [{ x: px.x + tail.x * S.beaver, y: px.y + tail.y * S.beaver }];
+    this.train.forEach((log, i) => {
       const slot = slots[i];
       const id = carried[i];
       if (!slot || id === undefined) {
-        img.setVisible(false);
+        log.img.setVisible(false);
+        log.shadow.setVisible(false);
         return;
       }
-      const sway = reduced ? 0 : Math.sin(time / 160 + i * 0.9) * 3;
+      const sway = reduced ? 0 : Math.sin(time / 160 + i * 0.9) * 2.5;
       let x = unitsToPx(slot.x) - Math.sin(slot.angle) * sway;
       let y = unitsToPx(slot.y) + Math.cos(slot.angle) * sway;
+      let lift = reduced || !walking ? 0 : logBounce(this.walk, i);
       const join = this.trainJoin.get(id);
       if (join) {
         join.age += delta;
         const t = Math.min(1, join.age / 220);
         const e = 1 - (1 - t) * (1 - t);
         x = join.from.x + (x - join.from.x) * e;
-        y = join.from.y + (y - join.from.y) * e - Math.sin(t * Math.PI) * 18;
+        y = join.from.y + (y - join.from.y) * e;
+        lift += Math.sin(t * Math.PI) * 18;
         if (t >= 1) this.trainJoin.delete(id);
       }
-      img.setVisible(true).setPosition(x, y).setRotation(slot.angle).setDepth(D.sorted + y / WORLD_PX);
-      this.rope.lineTo(x, y);
+      const rotation = uprightAngle(slot.angle);
+      log.img.setVisible(true).setPosition(x, y - lift).setRotation(rotation).setDepth(sortedDepth(y));
+      log.shadow.setVisible(true).setPosition(x + 3, y + 4).setRotation(rotation).setAlpha(1 - Math.min(0.5, lift / 30));
+      ropePoints.push({ x, y: y - lift - 1 });
       positions.push({ x, y });
     });
-    if (positions.length > 0) this.rope.strokePath();
+    this.rope.clear();
+    if (positions.length > 0) {
+      const sag = reduced ? 3 : 3 + Math.sin(time / 300) * 0.8;
+      const curve: { x: number; y: number }[] = [ropePoints[0]!];
+      for (let i = 1; i < ropePoints.length; i += 1) curve.push(...ropeSag(ropePoints[i - 1]!, ropePoints[i]!, sag, 5).slice(1));
+      for (const [width, color, a] of [
+        [5, 0x3a2313, 0.9],
+        [2.4, 0xecd8a8, 1],
+      ] as const) {
+        this.rope.lineStyle(width, color, a);
+        this.rope.beginPath();
+        this.rope.moveTo(curve[0]!.x, curve[0]!.y);
+        for (const p of curve.slice(1)) this.rope.lineTo(p.x, p.y);
+        this.rope.strokePath();
+      }
+    }
     this.rope.setVisible(positions.length > 0);
     this.lastTrain = positions;
 
-    // Bridges: dashed and badged when closed, planks growing while building, railed when open.
+    // Bridges: dashed and badged when closed, planks running out from the
+    // builder's bank while building, railed when open.
     const targetBridge = !state.finished && state.construction === null ? buildTarget(driver.game) : null;
     for (const view of this.bridges) {
       const status = state.bridges[view.spec.id];
       const targeted = targetBridge?.bridgeId === view.spec.id;
       if (status === 'OPEN') {
         view.deck.setAlpha(1).setCrop();
+        view.rail?.setAlpha(1).setCrop();
         view.outline.setVisible(false);
         view.badge.setVisible(false);
       } else if (status === 'BUILDING') {
         const left = state.construction?.ticksLeft ?? 0;
         const total = driver.game.context.rules.buildTicks;
         const progress = Math.min(1, (total - left + alpha) / total);
-        view.deck.setAlpha(1).setCrop(0, 0, view.deckLength * progress, view.deck.height);
+        this.cropBridge(view, progress);
         view.outline.setVisible(true).setAlpha(0.6);
         view.badge.setVisible(false);
         if (!reduced && time - view.dustAt > 110) {
           view.dustAt = time;
-          const t = progress;
+          const t = view.fromEnd ? 1 - progress : progress;
           const x = view.box.horizontal ? view.box.x + view.box.w * t : view.box.x + view.box.w / 2;
           const y = view.box.horizontal ? view.box.y + view.box.h / 2 : view.box.y + view.box.h * t;
           this.burst('bb-chip', x, y, 2, 70, 360);
@@ -418,6 +615,7 @@ export class RiverScene extends Phaser.Scene {
       } else {
         const pulse = reduced ? 0.5 : 0.38 + Math.sin(time / 260) * 0.14;
         view.deck.setAlpha(targeted ? pulse : 0).setCrop();
+        view.rail?.setAlpha(targeted ? pulse : 0).setCrop();
         view.outline.setVisible(true).setAlpha(targeted ? 1 : 0.75);
         const bob = targeted && !reduced ? Math.sin(time / 180) * 4 : 0;
         view.badge.setVisible(true).setScale(targeted ? S.badgeTarget : S.badge).setY(view.badgeY + bob);
@@ -444,10 +642,22 @@ export class RiverScene extends Phaser.Scene {
     // Lodge bounce after a deposit, and a little chimney smoke.
     this.lodgeBounce = Math.max(0, this.lodgeBounce - delta / 260);
     const squash = Math.sin(this.lodgeBounce * Math.PI) * 0.06;
-    this.lodge.setScale(S.lodge * (1 + squash), S.lodge * (1 - squash));
+    const lk = S.lodge / LODGE.res;
+    this.lodge.setScale(lk * (1 + squash), lk * (1 - squash));
     if (!reduced && time - this.smokeAt > 900) {
       this.smokeAt = time;
-      this.spawn('bb-puff', this.lodge.x + 41, this.lodge.y - 128, 6 - Math.random() * 12, -30, 2200, 0.8, 2, 0, 0.55);
+      const mouth = { x: this.lodge.x + LODGE.chimney.x * S.lodge, y: this.lodge.y + LODGE.chimney.y * S.lodge };
+      this.spawn('bb-puff', mouth.x, mouth.y - 4, 6 - Math.random() * 12, -30, 2200, 0.7, 1.9, 0, 0.55);
+    }
+
+    // Tall props the beaver is behind fade so it stays readable.
+    const body = { x: px.x, y: px.y - 14 };
+    for (const tall of this.talls) {
+      const hidden = tall.y > px.y && inRect(body, tall.box);
+      const want = hidden ? (tall === this.lodgeTall ? FADED_LODGE : FADED) : 1;
+      if (tall.alpha === want) continue;
+      tall.alpha = reduced ? want : tall.alpha + Math.sign(want - tall.alpha) * Math.min(Math.abs(want - tall.alpha), delta / 250);
+      tall.img.setAlpha(tall.alpha);
     }
 
     // Home arrow in the final seconds.
@@ -464,7 +674,7 @@ export class RiverScene extends Phaser.Scene {
       this.arrow.setVisible(false);
     }
 
-    // Water ripples drift gently (still under reduced motion).
+    // Water: ripples drift and caustics shimmer (both hold still under reduced motion).
     for (const ripple of this.ripples) {
       if (reduced) {
         ripple.img.setPosition(ripple.x, ripple.y).setAlpha(0.45);
@@ -474,8 +684,30 @@ export class RiverScene extends Phaser.Scene {
           .setAlpha(0.3 + (Math.sin(time / 800 + ripple.phase) + 1) * 0.22);
       }
     }
+    for (const c of this.caustics) {
+      const wave = reduced ? 0 : Math.sin(time / 1500 + c.phase);
+      c.a.setAlpha(0.09 + 0.07 * wave);
+      c.b.setAlpha(0.09 - 0.07 * wave);
+    }
 
     this.stepEffects(delta);
+  }
+
+  /** Shows `progress` of a building bridge, growing from the builder's end. */
+  private cropBridge(view: BridgeView, progress: number): void {
+    const [s0, s1] = view.art.span;
+    const shown = (s1 - s0) * progress;
+    for (const img of [view.deck, view.rail]) {
+      if (!img) continue;
+      img.setAlpha(1);
+      const w = img.width;
+      const h = img.height;
+      if (view.box.horizontal) {
+        if (view.fromEnd) img.setCrop(s1 - shown, 0, w - (s1 - shown), h);
+        else img.setCrop(0, 0, s0 + shown, h);
+      } else if (view.fromEnd) img.setCrop(0, s1 - shown, w, h - (s1 - shown));
+      else img.setCrop(0, 0, w, s0 + shown);
+    }
   }
 
   // ---------------------------------------------------------------- effects
@@ -498,8 +730,9 @@ export class RiverScene extends Phaser.Scene {
       particle = { img: this.add.image(0, 0, key).setDepth(D.fx), vx: 0, vy: 0, life: 1, age: 0, spin: 0, scale0: 1, scale1: 1, gravity: 0 };
       this.particles.push(particle);
     }
-    particle.img.setTexture(key).setPosition(x, y).setVisible(true).setAlpha(alpha).setScale(scale0);
-    Object.assign(particle, { vx, vy, life, age: 0, spin: (Math.random() - 0.5) * 8, scale0, scale1, gravity });
+    particle.img.setTexture(key).setPosition(x, y).setVisible(true).setAlpha(alpha).setScale(scale0).setRotation(0);
+    const spin = key === 'bb-ring' || key === 'bb-puff' ? 0 : (Math.random() - 0.5) * 8;
+    Object.assign(particle, { vx, vy, life, age: 0, spin, scale0, scale1, gravity });
   }
 
   private burst(key: string, x: number, y: number, count: number, speed: number, life: number, scale = 1): void {
@@ -511,7 +744,10 @@ export class RiverScene extends Phaser.Scene {
   }
 
   private fly(from: { x: number; y: number }, to: { x: number; y: number }, delay: number): void {
-    const img = this.add.image(from.x, from.y, 'bb-log').setDepth(D.fx).setScale(S.trainLog);
+    const img = this.add
+      .image(from.x, from.y, 'bb-log')
+      .setDepth(D.fx)
+      .setScale(S.trainLog / LOG.res);
     this.flyers.push({ img, from, to, delay, age: 0, dur: 300 });
   }
 
@@ -549,7 +785,7 @@ export class RiverScene extends Phaser.Scene {
       const e = t * t * (3 - 2 * t);
       f.img
         .setPosition(f.from.x + (f.to.x - f.from.x) * e, f.from.y + (f.to.y - f.from.y) * e - Math.sin(t * Math.PI) * 40)
-        .setScale(S.trainLog * (1 - 0.5 * t))
+        .setScale((S.trainLog / LOG.res) * (1 - 0.5 * t))
         .setAlpha(1 - Math.max(0, t - 0.7) / 0.3);
       if (t >= 1) {
         f.img.destroy();
