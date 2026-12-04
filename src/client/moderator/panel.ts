@@ -14,6 +14,7 @@ import type {
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { addDays, type DayKey } from '../../shared/contracts/time.ts';
 import { h, icon, type Child } from '../shell/dom.ts';
+import type { IconName } from '../shell/icons.ts';
 import { describeMap, drawMapPreview } from '../shell/map-preview.ts';
 import { ModRequestError, modApi, type ModApi } from './api.ts';
 
@@ -25,12 +26,12 @@ import { ModRequestError, modApi, type ModApi } from './api.ts';
  */
 
 type TabId = 'today' | 'queue' | 'import' | 'rankings' | 'health';
-const TABS: [TabId, string][] = [
-  ['today', 'Today'],
-  ['queue', 'Queue'],
-  ['import', 'Import'],
-  ['rankings', 'Rankings'],
-  ['health', 'Health and audit'],
+const TABS: [TabId, string, IconName][] = [
+  ['today', 'Today', 'calendar'],
+  ['queue', 'Queue', 'flag'],
+  ['import', 'Import', 'share'],
+  ['rankings', 'Rankings', 'podium'],
+  ['health', 'Health and audit', 'signal'],
 ];
 
 export type PanelOptions = { opener?: HTMLElement | null; api?: ModApi; host?: HTMLElement };
@@ -166,15 +167,19 @@ class ModeratorPanel {
     this.api = options.api ?? modApi;
     this.opener = options.opener ?? null;
     const tablist = h('div', { class: 'mod-tabs', role: 'tablist', label: 'Moderator sections' });
-    for (const [id, label] of TABS) {
-      const button = h('button', {
-        class: 'mod-tab',
-        role: 'tab',
-        id: `mod-tab-${id}`,
-        text: label,
-        attrs: { 'aria-controls': 'mod-tabpanel', 'aria-selected': 'false', tabindex: '-1' },
-        onClick: () => this.select(id),
-      });
+    for (const [id, label, name] of TABS) {
+      const button = h(
+        'button',
+        {
+          class: 'mod-tab',
+          role: 'tab',
+          id: `mod-tab-${id}`,
+          attrs: { 'aria-controls': 'mod-tabpanel', 'aria-selected': 'false', tabindex: '-1' },
+          onClick: () => this.select(id),
+        },
+        icon(name),
+        h('span', { text: label })
+      );
       button.addEventListener('keydown', (event) => this.tabKey(event, id));
       this.tabButtons.set(id, button);
       tablist.append(button);

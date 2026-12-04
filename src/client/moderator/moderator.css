@@ -64,7 +64,10 @@ dialog.mod-panel[data-busy] {
 }
 
 .mod-tab {
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 6px;
   min-height: var(--tap);
   padding: 8px 14px;
   border: 2px solid transparent;
@@ -74,6 +77,11 @@ dialog.mod-panel[data-busy] {
   color: var(--ink-soft);
   font-weight: 800;
   cursor: pointer;
+}
+
+.mod-tab .icon {
+  width: 18px;
+  height: 18px;
 }
 
 .mod-tab[aria-selected='true'] {
