@@ -2,45 +2,61 @@
   <!-- Beaver Breakaway backdrop: a river valley at golden hour, lit from the upper left like the game. Hand-authored. -->
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f9cf8a"/>
-      <stop offset=".5" stop-color="#f4b072"/>
-      <stop offset="1" stop-color="#e8946a"/>
+      <stop offset="0" stop-color="#f9cf8a"/><stop offset=".5" stop-color="#f4b072"/><stop offset="1" stop-color="#e8946a"/>
     </linearGradient>
-    <radialGradient id="glow" cx=".3" cy=".44" r=".42">
-      <stop offset="0" stop-color="#fff4cc" stop-opacity=".95"/>
-      <stop offset=".45" stop-color="#ffe1a0" stop-opacity=".35"/>
-      <stop offset="1" stop-color="#ffe1a0" stop-opacity="0"/>
+    <radialGradient id="glow" cx=".3" cy=".44" r=".45">
+      <stop offset="0" stop-color="#fff4cc" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe1a0" stop-opacity=".35"/><stop offset="1" stop-color="#ffe1a0" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#bfe3ea"/>
-      <stop offset=".35" stop-color="#6db4cf"/>
-      <stop offset="1" stop-color="#2a7a9b"/>
+    <linearGradient id="far" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dba07c"/><stop offset="1" stop-color="#b9786a"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#a9ad66"/><stop offset=".6" stop-color="#8a9455"/><stop offset="1" stop-color="#6e7c46"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#7aa452"/><stop offset=".55" stop-color="#5e8a45"/><stop offset="1" stop-color="#47733a"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#5a8a44"/><stop offset="1" stop-color="#3a6331"/></linearGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8fd0dc"/><stop offset=".3" stop-color="#4f9fc2"/><stop offset=".7" stop-color="#2d779e"/><stop offset="1" stop-color="#6fb6cc"/>
     </linearGradient>
+    <linearGradient id="crest" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="400" y2="0"><stop offset="0" stop-color="#fff0b8" stop-opacity=".75"/><stop offset="1" stop-color="#fff0b8" stop-opacity=".08"/></linearGradient>
+    <!-- A conifer: three skirts, each lit on the left and shaded on the right, on a short trunk. -->
+    <g id="fir">
+      <path d="M-1.5 0h3v6h-3z" fill="#4a2c16"/>
+      <path d="M0-30 L-9-14 L-6-14 L-12-4 L-8-4 L-14 4 L0 4Z" fill="#4f8a55"/>
+      <path d="M0-30 L9-14 L6-14 L12-4 L8-4 L14 4 L0 4Z" fill="#244a33"/>
+      <path d="M0-30 L-9-14 L-6-14 L-12-4 L-8-4 L-14 4" fill="none" stroke="#ffd98f" stroke-width=".9" stroke-linejoin="round" opacity=".55"/>
+      <path d="M-6-14h12M-8-4h16" stroke="#173322" stroke-width="1.1" opacity=".5"/>
+    </g>
+    <!-- A round tree: a shaded crown with a sunlit lobe. -->
+    <g id="oak">
+      <path d="M-1.5 0h3v7h-3z" fill="#4a2c16"/>
+      <circle cy="-8" r="10" fill="#2f5a37"/><circle cx="-3" cy="-11" r="7" fill="#4f8a4a"/><circle cx="-5" cy="-13.5" r="3.2" fill="#8fbf5e"/>
+    </g>
+    <g id="shade"><ellipse cx="9" cy="5" rx="12" ry="2.6" fill="#1f3a22" opacity=".35"/></g>
   </defs>
   <rect width="400" height="300" fill="url(#sky)"/>
   <rect width="400" height="300" fill="url(#glow)"/>
   <circle cx="118" cy="140" r="20" fill="#fff2c2"/>
-  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146V300H0Z" fill="#c98868" opacity=".6"/>
-  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180V300H0Z" fill="#8f9a5c"/>
-  <path d="M0 214C64 198 130 202 196 212S318 196 400 206V300H0Z" fill="#5e8a45"/>
-  <path d="M0 246C80 232 150 238 220 244S340 234 400 240V300H0Z" fill="#4a7a3c"/>
+  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146V300H0Z" fill="url(#far)" opacity=".7"/>
+  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146" fill="none" stroke="url(#crest)" stroke-width="1.5"/>
+  <g fill="#9a7a6a" opacity=".45">
+    <path d="M182 160l4-11 4 11zM190 159l3-8 3 8zM248 150l4-12 4 12zM258 151l3-9 3 9zM300 152l3-9 3 9z"/>
+  </g>
+  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180V300H0Z" fill="url(#mid)"/>
+  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180" fill="none" stroke="url(#crest)" stroke-width="1.6"/>
+  <path d="M0 214C64 198 130 202 196 212S318 196 400 206V300H0Z" fill="url(#near)"/>
+  <path d="M0 214C64 198 130 202 196 212S318 196 400 206" fill="none" stroke="url(#crest)" stroke-width="1.6" opacity=".8"/>
+  <use href="#shade" transform="translate(117 221) scale(.8)"/><use href="#oak" transform="translate(117 221) scale(.8)"/>
+  <use href="#shade" transform="translate(298 211) scale(.6)"/><use href="#fir" transform="translate(298 211) scale(.6)"/>
+  <path d="M0 246C80 232 150 238 220 244S340 234 400 240V300H0Z" fill="url(#front)"/>
+  <path d="M0 246C80 232 150 238 220 244S340 234 400 240" fill="none" stroke="url(#crest)" stroke-width="1.6" opacity=".6"/>
   <path d="M168 300C178 276 226 266 236 248S222 222 246 212L258 212C238 224 258 240 250 254S206 280 206 300Z" fill="url(#river)"/>
-  <path d="M214 270C220 266 228 266 234 262M226 250C230 248 236 248 240 246" stroke="#e6f5f8" stroke-width="2" stroke-linecap="round" fill="none" opacity=".7"/>
-  <g fill="#2f5233">
-    <path d="M26 232l11-32 11 32z"/><path d="M44 236l9-26 9 26z"/><path d="M8 238l8-22 8 22z"/>
-    <path d="M330 226l11-34 11 34z"/><path d="M350 230l9-27 9 27z"/><path d="M372 228l10-30 10 30z"/>
-    <path d="M110 222l7-20 7 20z"/><path d="M298 214l6-18 6 18z"/>
-  </g>
-  <!-- One light from the upper left, as in the game: each conifer's right side in shade, a warm edge on its left. -->
-  <g fill="#1f3a25" opacity=".75">
-    <path d="M37 200l11 32H37z"/><path d="M53 210l9 26H53z"/><path d="M16 216l8 22H16z"/>
-    <path d="M341 192l11 34H341z"/><path d="M359 203l9 27H359z"/><path d="M382 198l10 30H382z"/>
-    <path d="M117 202l7 20H117z"/><path d="M304 196l6 18H304z"/>
-  </g>
-  <g fill="none" stroke="#ffd98f" stroke-width="1.2" stroke-linecap="round" opacity=".55">
-    <path d="M37 200l-9 26M53 210l-7 21M341 192l-9 28M359 203l-7 22M382 198l-8 25"/>
-  </g>
-  <g fill="#3a2313">
-    <path d="M36 232h2v6h-2zM52 236h2v5h-2zM340 226h2v6h-2zM381 228h2v6h-2z"/>
+  <path d="M168 300C178 276 226 266 236 248S222 222 246 212" fill="none" stroke="#3f2a18" stroke-width="1.4" opacity=".35"/>
+  <path d="M214 270C220 266 228 266 234 262M226 250C230 248 236 248 240 246M244 226C247 224 250 224 252 222" stroke="#e6f5f8" stroke-width="2" stroke-linecap="round" fill="none" opacity=".75"/>
+  <g>
+    <use href="#shade" transform="translate(37 232) scale(1.1)"/><use href="#fir" transform="translate(37 232) scale(1.1)"/>
+    <use href="#shade" transform="translate(53 238) scale(.9)"/><use href="#fir" transform="translate(53 238) scale(.9)"/>
+    <use href="#shade" transform="translate(16 240) scale(.75)"/><use href="#fir" transform="translate(16 240) scale(.75)"/>
+    <use href="#shade" transform="translate(76 241) scale(.7)"/><use href="#oak" transform="translate(76 241) scale(.7)"/>
+    <use href="#shade" transform="translate(341 228) scale(1.15)"/><use href="#fir" transform="translate(341 228) scale(1.15)"/>
+    <use href="#shade" transform="translate(360 232) scale(.95)"/><use href="#fir" transform="translate(360 232) scale(.95)"/>
+    <use href="#shade" transform="translate(383 230) scale(1.05)"/><use href="#fir" transform="translate(383 230) scale(1.05)"/>
+    <use href="#shade" transform="translate(320 238) scale(.65)"/><use href="#oak" transform="translate(320 238) scale(.65)"/>
   </g>
 </svg>
