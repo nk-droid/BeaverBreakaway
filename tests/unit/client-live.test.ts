@@ -359,6 +359,30 @@ describe('live net: realtime, gaps and polling', () => {
     assert.equal(table.confirmedBelow(), 3);
   });
 
+  it('asks the server about our own samples whose answer was lost, instead of assuming they were dropped', async () => {
+    const stored = snapshotOf([{ slot: 0, from: 2, directions: [64, null], builds: [] }], 3);
+    const r = rig(null, stored);
+    const table = new InputTable(2);
+    const batcher = new InputBatcher('1-0', START);
+    r.net.attachMatch(table, batcher, 0, { startAtMs: START, finishAtMs: START + 60_000 });
+    for (const k of [2, 3]) {
+      batcher.record(k, 64, false);
+      table.set(0, k, 64, false);
+    }
+    // The request for 2..3 is lost after the server stored sample 2; both deadlines pass unanswered.
+    const batch = batcher.take(START + 300)!;
+    batcher.failed(batch);
+    r.advance(START + sampleDeadline(0, 3) + 50 - (START + 1_000));
+    r.net.flush();
+    assert.deepEqual(r.net.uncertainOwn, [2, 3]);
+    assert.equal(table.cell(0, 2), 64, 'kept as our best guess meanwhile');
+    await r.net.poll();
+    assert.equal(r.polls.at(-1), 0, 'the poll starts no later than the earliest uncertain sample');
+    assert.equal(table.cell(0, 2), 64, 'the server holds it: it counts');
+    assert.equal(table.cell(0, 3), 'missing', 'the server never got it: no input');
+    assert.deepEqual(r.net.uncertainOwn, []);
+  });
+
   it('shows reconnecting after repeated failures', async () => {
     const r = rig(null, snapshotOf([], -1), true);
     r.net.start();

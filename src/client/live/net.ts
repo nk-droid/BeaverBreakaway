@@ -34,7 +34,7 @@ export type LiveNetEvents = {
   snapshot?(snapshot: LiveMatchSnapshot): void;
   result?(matchId: string): void;
   status?(status: NetStatus): void;
-  /** Our own samples that ended up final as "no input" (late, or never acknowledged). */
+  /** Our own samples the server called late: final as "no input". */
   lostOwn?(samples: number[]): void;
 };
 
@@ -71,7 +71,13 @@ export class LiveNet {
   private failures = 0;
   private pollTimer = 0;
   private sendTimer = 0;
-  private polling = false;
+  private inflight: Promise<LiveMatchSnapshot | null> | null = null;
+  /**
+   * Our samples whose deadline passed without an acknowledgement: the server
+   * may or may not hold them (a request can time out after it was stored).
+   * Polls start at the earliest of them until a snapshot settles each one.
+   */
+  private readonly ownUncertain = new Set<number>();
   private stopped = false;
   private lastPollAt = Number.NEGATIVE_INFINITY;
   private startAtMs: number;
@@ -190,11 +196,23 @@ export class LiveNet {
         run.directions.forEach((direction, i) => {
           const sample = run.from + i;
           if (direction === null) {
-            if (sample <= snapshot.confirmedThrough) table.set(run.slot, sample, null, false, true);
+            if (sample <= snapshot.confirmedThrough) {
+              table.set(run.slot, sample, null, false, true);
+              if (run.slot === this.mySlot) this.ownUncertain.delete(sample);
+            }
             return;
           }
           table.set(run.slot, sample, direction, builds.has(sample), true);
+          if (run.slot === this.mySlot) this.ownUncertain.delete(sample);
         });
+      }
+      // An uncertain sample the snapshot did not list (beyond its range) and that is final is "no input".
+      for (const sample of [...this.ownUncertain]) {
+        const listed = snapshot.inputs.some((run) => run.slot === this.mySlot && sample >= run.from && sample < run.from + run.directions.length);
+        if (!listed && sample <= snapshot.confirmedThrough) {
+          table.set(this.mySlot, sample, null, false, true);
+          this.ownUncertain.delete(sample);
+        }
       }
       table.finalizeThrough(snapshot.confirmedThrough);
     }
@@ -220,15 +238,31 @@ export class LiveNet {
 
   private nextPollDelay(): number {
     const now = this.options.clock.now();
-    const needed = this.realtime !== 'on' || this.failures > 0 || this.table?.hasGap() === true || this.lagging(now);
+    const needed = this.realtime !== 'on' || this.failures > 0 || this.ownUncertain.size > 0 || this.table?.hasGap() === true || this.lagging(now);
     return needed ? POLL_RECOVERY_MS : POLL_HEALTHY_MS;
   }
 
-  /** One snapshot request (also callable directly, e.g. to resume after reopening). */
-  async poll(): Promise<LiveMatchSnapshot | null> {
-    if (this.polling || this.stopped) return null;
-    this.polling = true;
-    const since = this.table ? this.table.firstUnknown() : 0;
+  /** The sample a snapshot should start from: the first one unknown anywhere, or an uncertain one of ours. */
+  private since(): number {
+    if (!this.table) return 0;
+    let since = this.table.firstUnknown();
+    for (const sample of this.ownUncertain) since = Math.min(since, sample);
+    return since;
+  }
+
+  /** One snapshot request (also callable directly, e.g. to resume or settle); joins one already in flight. */
+  poll(): Promise<LiveMatchSnapshot | null> {
+    if (this.stopped) return Promise.resolve(null);
+    if (this.inflight) return this.inflight;
+    const run = this.pollOnce().finally(() => {
+      this.inflight = null;
+    });
+    this.inflight = run;
+    return run;
+  }
+
+  private async pollOnce(): Promise<LiveMatchSnapshot | null> {
+    const since = this.since();
     const sentAt = this.monotonic();
     let snapshot: LiveMatchSnapshot | null = null;
     try {
@@ -240,14 +274,18 @@ export class LiveNet {
       this.applySnapshot(snapshot);
     } catch {
       this.failures += 1;
-    } finally {
-      this.polling = false;
     }
     this.refreshStatus();
-    if (!this.stopped && !(snapshot?.phase === 'FINISHED' && this.options.clock.now() > this.finishAtMs + 2_000)) {
+    const settled = snapshot?.phase === 'FINISHED' && this.options.clock.now() > this.finishAtMs + 2_000 && this.ownUncertain.size === 0;
+    if (!this.stopped && !settled) {
       this.schedulePoll(this.nextPollDelay());
     }
     return snapshot;
+  }
+
+  /** Our samples awaiting the server's word (diagnostics and tests). */
+  get uncertainOwn(): number[] {
+    return [...this.ownUncertain].sort((a, b) => a - b);
   }
 
   get msSinceLastPoll(): number {
@@ -269,8 +307,11 @@ export class LiveNet {
     const batcher = this.batcher;
     if (!batcher || this.stopped) return;
     const now = this.options.clock.now();
-    const lost = batcher.expire(now);
-    if (lost.length > 0) this.events.lostOwn?.(lost);
+    const expired = batcher.expire(now);
+    if (expired.length > 0) {
+      for (const sample of expired) this.ownUncertain.add(sample);
+      this.schedulePoll(0);
+    }
     const batch = batcher.take(now, force);
     if (batch) void this.send(batch);
     if (now < this.finishAtMs + 1_000) this.flushSoon();
