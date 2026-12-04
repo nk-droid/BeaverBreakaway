@@ -108,12 +108,15 @@ export type LiveGameState = {
 
 export type LiveGame = { manifest: DailyManifest; players: number; state: LiveGameState; blocked: Uint8Array };
 
+export type LiveBuildFailReason = BuildFailReason | 'TAKEN';
+
 export type LiveEvent =
   | { type: 'pickup'; tick: number; slot: number; logId: string; carried: number }
   | { type: 'capacityReached'; tick: number; slot: number }
   | { type: 'deposit'; tick: number; slot: number; count: number; score: number }
   | { type: 'buildStart'; tick: number; slot: number; bridgeId: string; cost: number }
-  | { type: 'buildFail'; tick: number; slot: number; reason: BuildFailReason; bridgeId: string | null; need: number }
+  /** TAKEN (live only): another beaver is already building this bridge (D-040). */
+  | { type: 'buildFail'; tick: number; slot: number; reason: LiveBuildFailReason; bridgeId: string | null; need: number }
   | { type: 'bridgeOpen'; tick: number; slot: number; bridgeId: string }
   | { type: 'bump'; tick: number; slots: [number, number]; x: number; y: number }
   | { type: 'scatter'; tick: number; slot: number; logs: { id: string; x: number; y: number }[] }
