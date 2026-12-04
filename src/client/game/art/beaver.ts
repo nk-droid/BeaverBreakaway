@@ -36,7 +36,7 @@ const EAR: Tones = { light: '#8b5c38', base: '#5e3a1f', dark: '#2e1b0d' };
 const TAIL: Tones = { light: '#7c6658', base: '#4a3a32', dark: '#211713' };
 const TAIL_UNDER: Tones = { light: '#3d2f29', base: '#2a1f1a', dark: '#140d0a' };
 const NOSE: Tones = { light: '#6a4a3a', base: '#2b1a0e', dark: '#120a05' };
-const MALLET: Tones = { light: '#f0c58a', base: '#c48a52', dark: '#7a4a24' };
+const MALLET: Tones = { light: '#ffe0a8', base: '#d9a062', dark: '#8a5428' };
 
 const OUTLINE = 1.35;
 
@@ -263,8 +263,8 @@ const parts = (pose: Pose): Part[] => {
   if (build !== 0) {
     // Front paws gripping a little mallet: raised overhead (1) or striking the ground ahead (2).
     const raised = build === 1;
-    const grip: Vec3 = raised ? [10, 0, 26] : [20, 0, 7];
-    const malletAt: Vec3 = raised ? [3, 0, 33] : [29, 0, 3.4];
+    const grip: Vec3 = raised ? [12, 0, 25] : [20, 0, 8];
+    const malletAt: Vec3 = raised ? [9, 0, 40] : [31, 0, 4.6];
     list.push({
       c: malletAt,
       r: [0, 0, 0],
@@ -276,16 +276,16 @@ const parts = (pose: Pose): Part[] => {
         const b = projectPoint(malletAt, heading);
         ctx.lineCap = 'round';
         ctx.strokeStyle = P.ink;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.6;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
-        ctx.strokeStyle = '#c08a52';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#e0b070';
+        ctx.lineWidth = 1.9;
         ctx.stroke();
         // The mallet head lies across the handle: shape from the turned heading, centre from the real one.
-        const shape = projectEllipsoid([0, 0, 0], [3.4, 5.2, 3.4], heading + Math.PI / 2);
+        const shape = projectEllipsoid([0, 0, 0], [4.4, 6.6, 4.4], heading + Math.PI / 2);
         ctx.lineWidth = OUTLINE * 2;
         ctx.strokeStyle = P.ink;
         ctx.beginPath();
