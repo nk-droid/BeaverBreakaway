@@ -276,8 +276,10 @@ describe('live net: realtime, gaps and polling', () => {
       { slot: 1, displayName: 'bob', isMe: false },
     ],
   };
-  const snapshotOf = (inputs: { slot: number; from: number; directions: (number | null)[]; builds: number[] }[], confirmedThrough: number) => ({
+  /** A snapshot read well after the deadlines unless `serverNowMs` says otherwise. */
+  const snapshotOf = (inputs: { slot: number; from: number; directions: (number | null)[]; builds: number[] }[], confirmedThrough: number, serverNowMs = START + 30_000) => ({
     ...join,
+    serverNow: new Date(serverNowMs).toISOString(),
     phase: 'RUNNING' as const,
     inputs,
     confirmedThrough,
@@ -381,6 +383,29 @@ describe('live net: realtime, gaps and polling', () => {
     assert.equal(table.cell(0, 2), 64, 'the server holds it: it counts');
     assert.equal(table.cell(0, 3), 'missing', 'the server never got it: no input');
     assert.deepEqual(r.net.uncertainOwn, []);
+  });
+
+  it('counts an empty sample as final only a margin past its deadline, and a relay corrects one written off', () => {
+    let deliver: ((m: LiveRealtimeMessage) => void) | null = null;
+    const r = rig(({ onMessage, onConnect }) => {
+      deliver = onMessage;
+      onConnect();
+      return { disconnect: () => undefined };
+    });
+    r.net.start();
+    const table = new InputTable(2);
+    r.net.attachMatch(table, new InputBatcher('1-0', START), 0, { startAtMs: START, finishAtMs: START + 60_000 });
+    // Read 100 ms past sample 4's deadline: the server calls it final, but a write may still be landing.
+    r.net.applySnapshot(snapshotOf([{ slot: 1, from: 0, directions: [0, 0, 0, 0, null], builds: [] }], 4, sampleDeadline(START, 4) + 100));
+    assert.equal(table.cell(1, 4), 'unknown', 'not final yet');
+    deliver!({ t: 'inputs', slot: 1, from: 4, d: [64], b: [] });
+    assert.equal(table.cell(1, 4), 64, 'the stored value arrives');
+    r.net.applySnapshot(snapshotOf([{ slot: 1, from: 5, directions: [null], builds: [] }], 5));
+    assert.equal(table.cell(1, 5), 'missing');
+    table.takeDirty();
+    deliver!({ t: 'inputs', slot: 1, from: 5, d: [128], b: [] });
+    assert.equal(table.cell(1, 5), 128, 'a relay is the server’s stored value: it corrects a written-off sample');
+    assert.equal(table.takeDirty(), 5, 'and the simulation rolls back to it');
   });
 
   it('shows reconnecting after repeated failures', async () => {

@@ -1,4 +1,5 @@
 import type { LiveInputAck, LiveInputBatch, LiveJoinResponse, LiveMatchSnapshot, LiveRealtimeMessage } from '../../shared/contracts/live.ts';
+import { LIVE_RULES } from '../../shared/contracts/live.ts';
 import { parseIso } from '../../shared/contracts/time.ts';
 import type { InputBatcher } from './batcher.ts';
 import type { InputTable } from './inputs.ts';
@@ -51,6 +52,8 @@ export type LiveNetOptions = {
 };
 
 export const POLL_RECOVERY_MS = 500;
+/** An empty sample is final only this long after its deadline (writes accepted in time may still be landing). */
+export const FINAL_MARGIN_MS = 1_000;
 export const POLL_HEALTHY_MS = 2_000;
 /** Samples still unknown this long after their deadline count as missed messages. */
 const MISSED_AFTER_MS = 300;
@@ -174,7 +177,8 @@ export class LiveNet {
     switch (message.t) {
       case 'inputs': {
         if (!this.table || message.slot === this.mySlot) return;
-        this.table.apply(message.slot, { from: message.from, directions: message.d, builds: message.b });
+        // Relays carry only values the server stored, so they may correct a sample we had written off.
+        this.table.apply(message.slot, { from: message.from, directions: message.d, builds: message.b }, true);
         if (this.table.hasGap()) this.schedulePoll(0);
         return;
       }
@@ -191,12 +195,17 @@ export class LiveNet {
   applySnapshot(snapshot: LiveMatchSnapshot): void {
     const table = this.table;
     if (table) {
+      // A sample accepted just before its deadline can still be being written when a snapshot
+      // is read, so an empty sample counts as final only a margin past its deadline.
+      const serverNow = parseIso(snapshot.serverNow) ?? this.options.clock.now();
+      const settled = Math.floor((serverNow - this.startAtMs - LIVE_RULES.inputGraceMs - FINAL_MARGIN_MS) / 100) - 1;
+      const finalThrough = Math.min(snapshot.confirmedThrough, settled);
       for (const run of snapshot.inputs) {
         const builds = new Set(run.builds);
         run.directions.forEach((direction, i) => {
           const sample = run.from + i;
           if (direction === null) {
-            if (sample <= snapshot.confirmedThrough) {
+            if (sample <= finalThrough) {
               table.set(run.slot, sample, null, false, true);
               if (run.slot === this.mySlot) this.ownUncertain.delete(sample);
             }
@@ -209,12 +218,12 @@ export class LiveNet {
       // An uncertain sample the snapshot did not list (beyond its range) and that is final is "no input".
       for (const sample of [...this.ownUncertain]) {
         const listed = snapshot.inputs.some((run) => run.slot === this.mySlot && sample >= run.from && sample < run.from + run.directions.length);
-        if (!listed && sample <= snapshot.confirmedThrough) {
+        if (!listed && sample <= finalThrough) {
           table.set(this.mySlot, sample, null, false, true);
           this.ownUncertain.delete(sample);
         }
       }
-      table.finalizeThrough(snapshot.confirmedThrough);
+      table.finalizeThrough(finalThrough);
     }
     this.events.snapshot?.(snapshot);
   }
@@ -289,6 +298,20 @@ export class LiveNet {
       this.schedulePoll(this.nextPollDelay());
     }
     return snapshot;
+  }
+
+  /**
+   * After the last deadline: polls (fresh) until every slot's every sample is
+   * final and none of ours is uncertain, or `timeoutMs` passes.
+   */
+  async settleInputs(timeoutMs = 4_000): Promise<boolean> {
+    const until = this.monotonic() + timeoutMs;
+    for (;;) {
+      await this.poll({ fresh: true });
+      const done = this.table !== null && this.table.confirmedBelow() >= 600 && this.ownUncertain.size === 0;
+      if (done || this.stopped || this.monotonic() >= until) return done;
+      await new Promise((resolve) => this.setTimer(() => resolve(undefined), 300));
+    }
   }
 
   /** Our samples awaiting the server's word (diagnostics and tests). */
