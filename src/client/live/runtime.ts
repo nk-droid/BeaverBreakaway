@@ -257,7 +257,13 @@ export class LiveRuntime implements SceneRuntime {
     const target = ticksDueAt(now - this.session.startAtMs);
     const fromTick = this.sim.tick;
     const liveEvents = this.sim.advanceTo(target);
-    if (this.sim.tick > fromTick) this.prev = { x: prevX, y: prevY };
+    // Interpolation runs from the previous tick: after several ticks in one frame, an even
+    // share of the distance back (a rollback correction in it is smoothed by the scene).
+    const ran = this.sim.tick - fromTick;
+    if (ran > 0) {
+      const after = this.me();
+      this.prev = ran === 1 ? { x: prevX, y: prevY } : { x: after.playerX - (after.playerX - prevX) / ran, y: after.playerY - (after.playerY - prevY) / ran };
+    }
     this.trackFlights(liveEvents);
     this.facade = this.buildFacade();
     const events = this.mapEvents(liveEvents);

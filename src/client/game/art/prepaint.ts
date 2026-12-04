@@ -3,6 +3,7 @@ import { paintBeaverAtlas } from './beaver.ts';
 import { TILE_PX } from './core.ts';
 import { paintArrow, paintCaustics, paintChip, paintDrop, paintPuff, paintRing, paintRipple, paintSpark } from './effects.ts';
 import { KIT_PARTS, spriteOf, type ArtKit } from './kit.ts';
+import { paintCloudShadow, paintGlow, paintMote } from './light.ts';
 import { layoutDecorations, layoutProps, lodgeBase } from './layout.ts';
 import { paintBadge, paintBridge, paintLog, paintShadow, paintStake, type BridgeArt } from './pieces.ts';
 import { LODGE } from './props.ts';
@@ -33,6 +34,9 @@ const PIECES = {
   'caustic-0': () => paintCaustics(0),
   'caustic-1': () => paintCaustics(1),
   arrow: paintArrow,
+  glow: paintGlow,
+  cloud: paintCloudShadow,
+  mote: paintMote,
 } as const;
 
 export type PieceName = keyof typeof PIECES;

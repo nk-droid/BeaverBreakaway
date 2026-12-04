@@ -30,6 +30,8 @@ export type SceneKit = {
   reducedMotion(): boolean;
   /** Device px per CSS px of the canvas (for things drawn at CSS size, like name tags). */
   pixelRatio(): number;
+  /** Where the scene drew the player's beaver this frame (world px, interpolated and smoothed). */
+  player?(): { x: number; y: number };
 };
 
 /** Extra layers drawn by the runtime's owner (the live match draws the other beavers). */

@@ -6,6 +6,7 @@ import { BONK, bonkFrame, paintBonkPuff, paintBonkStar, paintTakenBadge, scatter
 import { paintNameTag, releaseNameTags, stackTags, TAG_LIFT, type TagSize } from '../game/art/nametags.ts';
 import { sceneArt } from '../game/art/prepaint.ts';
 import { ME_RING, meRingPulse, paintMeRing, paintRivalAtlas, releaseRivalAtlases } from '../game/art/rivals.ts';
+import { PoseSmoother, Spring } from '../game/motion.ts';
 import type { SceneExtension, SceneKit } from '../game/scene-runtime.ts';
 import { TICK_MS } from '../game/driver.ts';
 import { logBounce, TrainPath } from '../game/train.ts';
@@ -23,8 +24,10 @@ import type { ScatterFlight } from './runtime.ts';
  *    log's arc to where the engine put it, landing when it can be picked up;
  *  - a "taken" badge in the builder's look on a bridge someone else builds.
  * Every effect has a still variant under reduced motion. Positions come
- * from the predicted LiveGameState; other beavers glide over rollback
- * corrections (anything past three tiles snaps). Presentation only.
+ * from the predicted LiveGameState, interpolated between ticks like our
+ * own beaver; other beavers glide over rollback corrections (anything past
+ * three tiles snaps), stretch as they set off and settle as they stop.
+ * Presentation only.
  */
 
 export type BeaverSource = {
@@ -44,12 +47,23 @@ type Rival = {
   key: string;
   body: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Image;
+  /** Tight contact shadow under the feet. */
+  ao: Phaser.GameObjects.Image;
   logs: Phaser.GameObjects.Image[];
   path: TrainPath;
+  /** Drawn position (world px). */
   x: number;
   y: number;
   angle: number;
   walk: number;
+  /** The engine's position at the previous and the current tick (world units), for interpolation. */
+  prev: { x: number; y: number };
+  cur: { x: number; y: number };
+  tick: number;
+  smooth: PoseSmoother;
+  squash: Spring;
+  walking: boolean;
+  gaitFor: number;
 };
 
 type Tag = { slot: number; img: Phaser.GameObjects.Image };
@@ -58,6 +72,8 @@ type Flight = { arc: ScatterArc; startMs: number; img: Phaser.GameObjects.Image;
 type Taken = { spec: BridgeSpec; x: number; y: number; img: Phaser.GameObjects.Image | null; builder: number };
 
 const SNAP_PX = TILE_PX * 3;
+/** bb-live-1 top speed: 128 world units a tick, 30 ticks a second. */
+const SPEED_UNITS_S = 128 * 30;
 const STRIDE_PX = 15;
 const MAX_TAG_LIFT = 40;
 
@@ -112,10 +128,12 @@ export class LiveBeaversView implements SceneExtension {
       }
       const x = unitsToPx(beaver.playerX);
       const y = unitsToPx(beaver.playerY);
+      const at = { x: beaver.playerX, y: beaver.playerY };
       const rival: Rival = {
         slot: beaver.slot,
         key,
         shadow: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows).setAlpha(0.9),
+        ao: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows + 0.1).setAlpha(0.5),
         body: scene.add
           .image(x, y, key, beaverFrame(viewOf(facingAngle(beaver.facing)), BEAVER_POSE.idle))
           .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
@@ -126,6 +144,13 @@ export class LiveBeaversView implements SceneExtension {
         y,
         angle: facingAngle(beaver.facing),
         walk: 0,
+        prev: at,
+        cur: at,
+        tick: state.tick,
+        smooth: new PoseSmoother({ maxSpeed: SPEED_UNITS_S, snap: SNAP_PX * (1024 / TILE_PX) }),
+        squash: new Spring(300, 15),
+        walking: false,
+        gaitFor: 0,
       };
       rival.path.reset(beaver.playerX, beaver.playerY);
       this.rivals.push(rival);
@@ -146,35 +171,54 @@ export class LiveBeaversView implements SceneExtension {
   draw(alpha: number, time: number, delta: number): void {
     const state = this.source.state();
     const reduced = this.kit.reducedMotion();
-    const follow = reduced ? 1 : Math.min(1, delta / 70);
     const now = performance.now();
+    const a = Math.min(1, Math.max(0, alpha));
 
     for (const event of this.pending.splice(0)) this.begin(event, state, now);
     const recoil = this.stepBonks(now, reduced);
 
-    // Mine: the ground ring under the scene's own beaver.
-    const me = this.source.myPose(alpha);
-    const mx = unitsToPx(me.x);
-    const my = unitsToPx(me.y);
+    // Mine: the ground ring under the scene's own beaver (where the scene drew it).
+    const drawn = this.kit.player?.() ?? null;
+    const me = drawn ? null : this.source.myPose(alpha);
+    const mx = drawn ? drawn.x : unitsToPx(me!.x);
+    const my = drawn ? drawn.y : unitsToPx(me!.y);
     this.ring.setPosition(mx, my).setScale((this.kit.scale.beaver / ME_RING.res) * meRingPulse(time, reduced));
 
     const grounds = new Map<number, { x: number; y: number }>([[this.source.mySlot, { x: mx, y: my }]]);
     for (const rival of this.rivals) {
       const beaver = state.beavers[rival.slot];
       if (!beaver) continue;
-      const tx = unitsToPx(beaver.playerX);
-      const ty = unitsToPx(beaver.playerY);
-      if (Math.hypot(tx - rival.x, ty - rival.y) > SNAP_PX) {
-        rival.x = tx;
-        rival.y = ty;
-        rival.path.reset(beaver.playerX, beaver.playerY);
+      // Interpolate between the last two ticks; a rollback correction (the
+      // position changing under the same tick) is absorbed by the smoother.
+      if (state.tick !== rival.tick) {
+        const n = state.tick - rival.tick;
+        rival.prev =
+          n === 1
+            ? rival.cur
+            : { x: beaver.playerX - (beaver.playerX - rival.cur.x) / Math.max(1, n), y: beaver.playerY - (beaver.playerY - rival.cur.y) / Math.max(1, n) };
+        rival.tick = state.tick;
       }
-      const nx = rival.x + (tx - rival.x) * follow;
-      const ny = rival.y + (ty - rival.y) * follow;
-      const moved = Math.hypot(nx - rival.x, ny - rival.y);
+      rival.cur = { x: beaver.playerX, y: beaver.playerY };
+      const target = { x: rival.prev.x + (rival.cur.x - rival.prev.x) * a, y: rival.prev.y + (rival.cur.y - rival.prev.y) * a };
+      const at = rival.smooth.update(target, delta, reduced);
+      const nx = unitsToPx(at.x);
+      const ny = unitsToPx(at.y);
+      let moved = Math.hypot(nx - rival.x, ny - rival.y);
+      if (moved > SNAP_PX) {
+        rival.path.reset(at.x, at.y);
+        moved = 0;
+      }
       rival.walk += moved;
       rival.x = nx;
       rival.y = ny;
+      const walking = moved > 0.05;
+      if (walking === rival.walking) rival.gaitFor = 0;
+      else if ((rival.gaitFor += delta) > 60) {
+        rival.walking = walking;
+        rival.gaitFor = 0;
+        if (!reduced && beaver.construction === null && Math.abs(rival.squash.value) < 0.03) rival.squash.kick(walking ? 1.2 : -1.4);
+      }
+      const sq = reduced ? 0 : rival.squash.step(delta);
       let diff = facingAngle(beaver.facing) - rival.angle;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       rival.angle += reduced ? diff : diff * Math.min(1, delta / 70);
@@ -189,12 +233,16 @@ export class LiveBeaversView implements SceneExtension {
               : BEAVER_POSE.walk[Math.floor(rival.walk / STRIDE_PX) % 4]!
             : BEAVER_POSE.idle;
       const push = recoil.get(rival.slot) ?? { x: 0, y: 0 };
+      const k = this.kit.scale.beaver / BEAVER.res;
       rival.body
         .setFrame(beaverFrame(viewOf(rival.angle), pose))
         .setPosition(nx + push.x, ny + push.y)
+        .setScale(k * (1 - sq * 0.55), k * (1 + sq))
         .setDepth(this.kit.sortedDepth(ny) + 0.0005);
       const side = Math.abs(Math.cos(rival.angle));
-      rival.shadow.setPosition(nx + push.x + 4, ny + push.y + 3).setScale(0.8 + 0.6 * side, 1.25 - 0.25 * side);
+      const rise = 1 - sq * 1.1;
+      rival.shadow.setPosition(nx + push.x + 4, ny + push.y + 3).setScale((0.8 + 0.6 * side) * rise, (1.25 - 0.25 * side) * rise);
+      rival.ao.setPosition(nx + push.x + 2, ny + push.y + 4).setScale((0.5 + 0.3 * side) * rise, 0.42 * rise);
       grounds.set(rival.slot, { x: nx + push.x, y: ny + push.y });
 
       const wx = (nx * 1024) / TILE_PX;
