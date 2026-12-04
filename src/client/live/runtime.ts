@@ -58,6 +58,9 @@ export type LiveHooks = {
 /** A per-sample input source for harness pilots (`?livepilot=`), given the predicted game. */
 export type LivePilot = (sample: number, state: LiveGameState, slot: number) => { direction: number; build: boolean };
 
+/** A build press at a bridge another beaver is already building (D-040). */
+export const TAKEN_TEXT = 'Someone else is building this';
+
 type DebugGlobals = { __bbDebug?: boolean; __bbLive?: LiveRuntime; __bbRuntime?: unknown };
 
 export const placesOf = <T extends { score: number; slot: number }>(rows: T[]): (T & { place: number })[] => {
@@ -367,7 +370,8 @@ export class LiveRuntime implements SceneRuntime {
           if (e.slot === mine) out.push({ type: 'buildStart', tick: e.tick, bridgeId: e.bridgeId, cost: e.cost });
           break;
         case 'buildFail':
-          if (e.slot === mine) out.push({ type: 'buildFail', tick: e.tick, reason: e.reason, bridgeId: e.bridgeId, need: e.need });
+          // TAKEN (live only, D-040) is announced by reactLive; the scene knows solo reasons.
+          if (e.slot === mine && e.reason !== 'TAKEN') out.push({ type: 'buildFail', tick: e.tick, reason: e.reason, bridgeId: e.bridgeId, need: e.need });
           break;
         case 'bridgeOpen':
           out.push({ type: 'bridgeOpen', tick: e.tick, bridgeId: e.bridgeId });
@@ -398,6 +402,13 @@ export class LiveRuntime implements SceneRuntime {
   private reactLive(events: LiveEvent[], quiet: boolean): void {
     const mine = this.session.mySlot;
     for (const e of events) {
+      if (e.type === 'buildFail' && e.slot === mine && e.reason === 'TAKEN') {
+        if (!quiet) {
+          this.hooks.hud.announce(TAKEN_TEXT);
+          sfx.buildFail();
+        }
+        continue;
+      }
       if (e.type === 'bump' && e.slots.includes(mine)) {
         const other = e.slots[0] === mine ? e.slots[1] : e.slots[0];
         const lost = events.find((x) => x.type === 'scatter' && x.slot === mine && x.tick === e.tick);
