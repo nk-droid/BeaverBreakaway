@@ -137,8 +137,8 @@ export const mountLeaderboard: MountLeaderboard = (container, context, actions, 
           'p',
           { class: 'board-count', attrs: { title: 'Ties share a rank' } },
           icon('users'),
-          h('b', { attrs: { 'aria-hidden': 'true' }, text: String(data.participants) }),
-          h('span', { class: 'sr-only', text: `${plural(data.participants, 'player')} · ties share a rank` })
+          h('span', { class: 'sr-only', text: `${plural(data.participants, 'player')} · ties share a rank` }),
+          h('b', { attrs: { 'aria-hidden': 'true' }, text: String(data.participants) })
         )
       ),
       meLine,

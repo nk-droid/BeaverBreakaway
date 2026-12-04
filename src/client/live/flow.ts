@@ -536,8 +536,8 @@ export class LiveFlow {
       'p',
       { class: 'live-next', attrs: { title: 'Next round you can join' } },
       icon('hourglass'),
-      h('span', { class: 'sr-only', text: 'Next round you can join starts in ' }),
       h('span', { attrs: { 'aria-hidden': 'true' }, text: 'Next race' }),
+      h('span', { class: 'sr-only', text: 'Next round you can join starts in ' }),
       time
     );
     const update = (): void => {
