@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { RETURN_HOME_MS, announcementFor, buildFailShort, buildFailText, buildHintOf, hudStateOf, toastFor } from '../../src/client/game/hud.ts';
+import { RETURN_HOME_MS, announcementFor, buildFailText, buildHintOf, hudStateOf, toastFor } from '../../src/client/game/hud.ts';
 import { TRAIN_LEAD, TRAIN_SPACING, TrainPath } from '../../src/client/game/train.ts';
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import { createGame } from '../../src/shared/game/index.ts';
@@ -46,14 +46,12 @@ describe('HUD bindings', () => {
   });
 
   it('shows moments as an icon and a word or two, keeping the sentence for screen readers', () => {
-    assert.equal(buildFailShort({ type: 'buildFail', tick: 3, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 }), 'Move closer');
-    assert.equal(buildFailShort({ type: 'buildFail', tick: 3, reason: 'NEED_LOGS', bridgeId: 'b', need: 2 }), 'Need 2 more');
     assert.deepEqual(toastFor({ type: 'buildFail', tick: 3, reason: 'MOVE_CLOSER', bridgeId: null, need: 0 }), { icon: 'bridge', text: 'Get closer' });
     assert.deepEqual(toastFor({ type: 'buildFail', tick: 3, reason: 'NEED_LOGS', bridgeId: 'b', need: 2 }), { icon: 'log', text: 'Need 2 more' });
-    assert.deepEqual(toastFor({ type: 'capacityReached', tick: 3 }), { icon: 'lodge', text: 'Full! Bank it' });
     assert.deepEqual(toastFor({ type: 'bridgeOpen', tick: 3, bridgeId: 'b' }), { icon: 'bridge', text: 'Open!' });
-    // The scene already draws a deposit's +N at the lodge: screen readers only.
+    // The scene already draws a deposit's +N at the lodge and "Full!" over the beaver: screen readers only.
     assert.equal(toastFor({ type: 'deposit', tick: 9, count: 4, score: 10 }), null);
+    assert.equal(toastFor({ type: 'capacityReached', tick: 3 }), null);
   });
 });
 

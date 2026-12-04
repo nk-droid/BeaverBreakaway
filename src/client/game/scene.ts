@@ -31,7 +31,7 @@ import {
 import { LODGE_SCALE, sceneArt, type SceneArt } from './art/prepaint.ts';
 import { edgePin, FollowCamera, introProgress, type CameraView } from './camera.ts';
 import { HOME_PIN_CSS, HOME_PIN_PX, paintHomePin } from './guide.ts';
-import { buildFailShort, RETURN_HOME_MS } from './hud.ts';
+import { RETURN_HOME_MS } from './hud.ts';
 import type { MiniMap } from './minimap.ts';
 import type { SceneRuntime } from './scene-runtime.ts';
 import { logBounce, ropeSag, TrainPath, type Pose } from './train.ts';
@@ -481,8 +481,7 @@ export class RiverScene extends Phaser.Scene {
         break;
       }
       case 'buildFail':
-        // Above the cost badge, which sits over the bridge the beaver is next to.
-        this.label(buildFailShort(event), this.lastPose.x, this.lastPose.y - 118, 1700, 50);
+        // Said once, by the toast over the field (an icon and two words), not again in the world.
         break;
       case 'bridgeOpen': {
         const view = this.bridges.find((b) => b.spec.id === event.bridgeId);

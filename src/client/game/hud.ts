@@ -40,18 +40,13 @@ export const buildFailText = (event: Extract<GameEvent, { type: 'buildFail' }>):
     ? 'Move closer to a bridge marker'
     : `Need ${event.need} more ${event.need === 1 ? 'log' : 'logs'} to build`;
 
-/** The in-world label for a failed build press: two or three words over the beaver. */
-export const buildFailShort = (event: Extract<GameEvent, { type: 'buildFail' }>): string =>
-  event.reason === 'MOVE_CLOSER' ? 'Move closer' : `Need ${event.need} more`;
-
 /**
  * What the toast over the field shows for a moment (an icon and a word or
- * two); null when the scene already shows it in the world (a deposit's +N).
+ * two); null when the scene already says it in the world (a deposit's +N,
+ * "Full!" over the beaver), so each moment shows once.
  */
 export const toastFor = (event: GameEvent): HudToast | null => {
   switch (event.type) {
-    case 'capacityReached':
-      return { icon: 'lodge', text: 'Full! Bank it' };
     case 'buildStart':
       return { icon: 'hammer', text: `−${event.cost}` };
     case 'bridgeOpen':
