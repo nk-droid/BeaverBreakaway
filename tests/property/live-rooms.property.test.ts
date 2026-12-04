@@ -84,7 +84,12 @@ describe('live rooms under concurrent joins and leaves (property)', () => {
             }
             if (action === 2) {
               leaving.add(userId);
-              const left = await call(apps.get(userId)!, 'POST', '/api/live/leave', { matchId: first.body.matchId });
+              // Like joins, a leave is retried while the answer is retryable.
+              let left = await call<ApiError>(apps.get(userId)!, 'POST', '/api/live/leave', { matchId: first.body.matchId });
+              for (let attempt = 1; left.status === 503 && attempt < 5; attempt += 1) {
+                assert.equal(left.body.retryable, true);
+                left = await call<ApiError>(apps.get(userId)!, 'POST', '/api/live/leave', { matchId: first.body.matchId });
+              }
               assert.equal(left.status, 200);
             }
           })

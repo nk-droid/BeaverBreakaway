@@ -256,7 +256,8 @@ export const leaveLive = async (deps: Deps, body: unknown): Promise<LiveLeaveRes
       await putMatch(tx, left);
       if (pointer === matchId) await tx.del(LiveKeys.current(userId));
     });
-  });
+    // Joiners to the same room rewrite its record, so a leave gets the join's retry budget.
+  }, { maxRetries: 6 });
   if (result.status === 'conflict') return fail('VERIFICATION_BUSY', 'The lobby is busy. Try again.', BUSY_RETRY_MS);
   const decision = result.value;
   if (decision.kind === 'missing') return fail('NOT_FOUND', 'That match does not exist.');
