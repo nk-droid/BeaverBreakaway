@@ -139,8 +139,10 @@ type JoinDecision = { kind: 'joined' | 'existing'; match: LiveMatchRecord } | { 
  * POST /api/live/join. Returns the caller's current or next match if they
  * have one. Otherwise joins the first room of the next round with a free
  * slot, opening room index+1 when every room is full, in one optimistic
- * transaction over the round's room set, its rooms and the caller's
- * pointer (concurrent joiners never overfill a room or get two slots).
+ * transaction over the round's room set, the target room and the caller's
+ * pointer: concurrent joiners never overfill a room, create a room twice or
+ * get two seats. Contention past the retry budget answers a retryable
+ * VERIFICATION_BUSY.
  * The post must be today's canonical open daily and the round must start
  * before the day's close. Joining closes LIVE_RULES.joinCloseMs before a
  * round (inclusive): later joins go to the round after.
@@ -168,31 +170,38 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
   if (start >= day.closesAt) return fail('DAILY_CLOSED', "Today's last live round has already started. A new daily opens at 00:00 UTC.");
   const displayName = username ?? (await deps.reddit.displayName(userId).catch(() => null)) ?? UNAVAILABLE_PLAYER;
 
-  for (let round = 0; round < 4; round += 1) {
+  for (let round = 0; round < 8; round += 1) {
+    // Choose a target outside the transaction, then watch only what the seat
+    // depends on: the round's room set (a new room changes it), the target
+    // room (its seats) and the caller's pointer (one seat per player).
     const rooms = await readRoundRooms(deps.redis, start);
-    const watched = rooms.map((room) => room.matchId);
+    const matches = await Promise.all(rooms.map((room) => readMatch(deps, room.matchId)));
+    const openIndex = matches.findIndex((match) => match !== null && match.slots.length < LIVE_RULES.maxPlayers);
+    const roomIndex =
+      openIndex >= 0 ? rooms[openIndex]!.roomIndex : rooms.length === 0 ? 0 : Math.max(...rooms.map((room) => room.roomIndex)) + 1;
+    const matchId = liveMatchId(start, roomIndex);
+    const roomSet = rooms.map((room) => room.matchId).join();
     const result = await withTransaction<JoinDecision>(
       deps.redis,
-      [LiveKeys.round(start), LiveKeys.current(userId), ...watched.map((id) => LiveKeys.match(id))],
+      [LiveKeys.round(start), LiveKeys.current(userId), LiveKeys.match(matchId)],
       async () => {
         const mine = await currentMatch(deps, userId, now);
         if (mine) return abort({ kind: 'existing', match: mine });
-        const fresh = await readRoundRooms(deps.redis, start);
-        if (fresh.map((room) => room.matchId).join() !== watched.join()) return abort({ kind: 'retry' });
-        const matches = await Promise.all(fresh.map((room) => readMatch(deps, room.matchId)));
-        const open = matches.find((match) => match !== null && match.slots.length < LIVE_RULES.maxPlayers) ?? null;
+        if ((await readRoundRooms(deps.redis, start)).map((room) => room.matchId).join() !== roomSet) return abort({ kind: 'retry' });
+        const target = await readMatch(deps, matchId);
         const seat = { userId, displayName, joinedAt: now };
-        if (open) {
-          const joined: LiveMatchRecord = { ...open, slots: [...open.slots, seat] };
+        if (openIndex >= 0) {
+          if (!target || target.slots.length >= LIVE_RULES.maxPlayers) return abort({ kind: 'retry' });
+          const joined: LiveMatchRecord = { ...target, slots: [...target.slots, seat] };
           return commit<JoinDecision>({ kind: 'joined', match: joined }, async (tx) => {
             await putMatch(tx, joined);
             await setWithExpiry(tx, LiveKeys.current(userId), joined.matchId, liveExpiresAt(start));
             await indexSlotInputs(tx, joined, joined.slots.length - 1);
           });
         }
-        const roomIndex = fresh.length === 0 ? 0 : Math.max(...fresh.map((room) => room.roomIndex)) + 1;
+        if (target) return abort({ kind: 'retry' });
         const created: LiveMatchRecord = {
-          matchId: liveMatchId(start, roomIndex),
+          matchId,
           dayKey: manifest.dayKey,
           challengeId: manifest.challengeId,
           contentHash: manifest.contentHash,
@@ -203,13 +212,13 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
         };
         return commit<JoinDecision>({ kind: 'joined', match: created }, async (tx) => {
           await putMatch(tx, created);
-          await tx.zAdd(LiveKeys.round(start), { member: created.matchId, score: roomIndex });
+          await tx.zAdd(LiveKeys.round(start), { member: matchId, score: roomIndex });
           await expireAtAbsolute(tx, LiveKeys.round(start), liveExpiresAt(start));
-          await setWithExpiry(tx, LiveKeys.current(userId), created.matchId, liveExpiresAt(start));
+          await setWithExpiry(tx, LiveKeys.current(userId), matchId, liveExpiresAt(start));
           await indexSlotInputs(tx, created, 0);
         });
       },
-      { maxRetries: 6 }
+      { maxRetries: 3 }
     );
     if (result.status === 'conflict' || result.value.kind === 'retry') continue;
     const { match } = result.value;
