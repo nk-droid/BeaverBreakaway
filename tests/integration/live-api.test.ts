@@ -9,6 +9,7 @@ import {
   liveChannel,
   nextRoundStart,
   sampleDeadline,
+  sampleFinalAt,
   type LiveInputAck,
   type LiveJoinResponse,
   type LiveLeaveResponse,
@@ -314,7 +315,7 @@ describe('GET /api/live/match/:matchId', () => {
     w.p.clock.set(start + 400);
     await send(a, joined.matchId, 0, [10, 11, 12, 13], [2]);
     await send(b, joined.matchId, 2, [20]);
-    w.p.clock.set(start + 701);
+    w.p.clock.set(sampleFinalAt(start, 1) + 1);
     const snap = await snapshot(a, joined.matchId, 1);
     assert.deepEqual(
       [snap.body.phase, snap.body.confirmedThrough, snap.body.players],
@@ -331,7 +332,9 @@ describe('GET /api/live/match/:matchId', () => {
       { slot: 0, from: 1, directions: [11, 12, 13], builds: [2] },
       { slot: 1, from: 1, directions: [null, 20], builds: [] },
     ]);
-    w.p.clock.set(start + 60_000 + 600);
+    w.p.clock.set(sampleFinalAt(start, 599));
+    assert.equal((await snapshot(a, joined.matchId)).body.confirmedThrough, 598, 'not final at its final instant itself');
+    w.p.clock.set(sampleFinalAt(start, 599) + 1);
     const done = await snapshot(liveAs(w, undefined), joined.matchId);
     assert.deepEqual([done.body.phase, done.body.confirmedThrough, done.body.players[0]?.isMe], ['FINISHED', 599, false]);
     assert.equal((await snapshot(a, joined.matchId, 600)).body.code, 'INPUT_INVALID');

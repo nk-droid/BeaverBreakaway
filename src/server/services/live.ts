@@ -6,6 +6,7 @@ import {
   liveChannel,
   nextRoundStart,
   sampleDeadline,
+  sampleFinalAt,
   type LiveInputAck,
   type LiveInputBatch,
   type LiveJoinResponse,
@@ -82,9 +83,12 @@ export const liveTiming = (match: Pick<LiveMatchRecord, 'matchId' | 'dayKey' | '
 export const livePhase = (roundStartMs: number, now: number): LiveMatchPhase =>
   now < roundStartMs ? 'LOBBY' : now < liveFinishAt(roundStartMs) ? 'RUNNING' : 'FINISHED';
 
-/** Highest sample whose acceptance deadline has passed (-1 before the first). */
+/**
+ * Highest sample that is final everywhere: its sampleFinalAt has passed
+ * (D-042), so no accepted write can still be landing. -1 before the first.
+ */
 export const confirmedThrough = (roundStartMs: number, now: number): number => {
-  const past = now - roundStartMs - LIVE_RULES.inputGraceMs;
+  const past = now - sampleFinalAt(roundStartMs, 0);
   return past <= 0 ? -1 : Math.min(SAMPLES - 1, Math.ceil(past / 100) - 1);
 };
 
