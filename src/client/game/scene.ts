@@ -3,7 +3,6 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { buildTarget } from '../../shared/game/index.ts';
 import {
-  bakeProps,
   BEAVER,
   BEAVER_POSE,
   BORDER_TINT,
@@ -13,30 +12,12 @@ import {
   facingAngle,
   growFromEnd,
   inRect,
-  layoutDecorations,
   layoutProps,
   LODGE,
   lodgeBase,
   LOG,
-  paintArrow,
-  paintBadge,
-  paintBeaverAtlas,
-  paintBridge,
-  paintCaustics,
-  paintChip,
-  paintDrop,
-  paintArtKit,
-  paintLog,
-  paintPuff,
-  paintRing,
-  paintRipple,
-  paintShadow,
-  paintSpark,
-  paintStake,
-  paintTerrain,
   projectPoint,
   ripplePoints,
-  spriteOf,
   STAKE,
   TILE_PX,
   unitsToPx,
@@ -47,6 +28,7 @@ import {
   type BridgeArt,
   type PropSprite,
 } from './art.ts';
+import { LODGE_SCALE, sceneArt, type SceneArt } from './art/prepaint.ts';
 import { buildFailText, RETURN_HOME_MS } from './hud.ts';
 import type { GameRuntime } from './runtime.ts';
 import { logBounce, ropeSag, TrainPath, type Pose } from './train.ts';
@@ -104,7 +86,7 @@ type Label = { text: Phaser.GameObjects.Text; age: number; life: number; x: numb
  * actors and text are drawn larger than their tile footprint to stay
  * legible; collision is the engine's and is unaffected.
  */
-const S = { beaver: 1.7, log: 1.3, trainLog: 0.98, lodge: 1.22, stake: 1.3, badge: 1.15, badgeTarget: 1.5 } as const;
+const S = { beaver: 1.7, log: 1.3, trainLog: 0.98, lodge: LODGE_SCALE, stake: 1.3, badge: 1.15, badgeTarget: 1.5 } as const;
 
 /** Walk-cycle frame length in world px travelled. */
 const STRIDE_PX = 15;
@@ -177,6 +159,7 @@ export class RiverScene extends Phaser.Scene {
   private smokeAt = 0;
   private lodgePx = { x: 0, y: 0 };
   private worldLogCount = -1;
+  private art!: SceneArt;
 
   constructor(runtime: GameRuntime, options: SceneOptions) {
     super({ key: 'river' });
@@ -215,34 +198,15 @@ export class RiverScene extends Phaser.Scene {
     const add = (key: string, canvas: HTMLCanvasElement): void => this.addCanvas(key, canvas);
     const props = layoutProps(manifest);
     const base = lodgeBase(manifest);
-    const kit = paintArtKit();
-    const decorations = layoutDecorations(manifest);
-    if (!this.textures.exists('bb-terrain')) {
-      const terrain = paintTerrain(manifest, {
-        props,
-        decorations,
-        lodge: { x: base.x, y: base.y, scale: S.lodge, rx: LODGE.rx, height: LODGE.height },
-        bushes: kit.bush,
-      });
-      bakeProps(terrain, props, spriteOf(kit));
-      add('bb-terrain', terrain);
-    }
-    add('bb-log', paintLog());
-    add('bb-shadow', paintShadow());
-    add('bb-stake', paintStake());
-    add('bb-spark', paintSpark());
-    add('bb-chip', paintChip());
-    add('bb-puff', paintPuff());
-    add('bb-ripple', paintRipple());
-    add('bb-drop', paintDrop());
-    add('bb-ring', paintRing());
-    add('bb-caustic-0', paintCaustics(0));
-    add('bb-caustic-1', paintCaustics(1));
-    add('bb-arrow', paintArrow());
+    // Painted ahead (during loading) when the shell prepared this challenge; painted now otherwise.
+    const art = sceneArt(manifest);
+    this.art = art;
+    const kit = art.kit;
+    add('bb-terrain', art.terrain);
+    for (const [name, canvas] of Object.entries(art.pieces)) add(`bb-${name}`, canvas);
     if (!this.textures.exists('bb-beaver')) {
-      const atlas = paintBeaverAtlas();
-      const texture = this.textures.addCanvas('bb-beaver', atlas.canvas);
-      for (const f of atlas.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
+      const texture = this.textures.addCanvas('bb-beaver', art.beaver.canvas);
+      for (const f of art.beaver.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
     }
 
     this.cameras.main.setBackgroundColor('#3f6b35');
@@ -342,7 +306,7 @@ export class RiverScene extends Phaser.Scene {
   private makeBridge(spec: BridgeSpec): BridgeView {
     const box = bridgeBox(spec);
     const length = box.horizontal ? box.w : box.h;
-    const art = paintBridge(length, box.horizontal);
+    const art = this.art.bridge(length, box.horizontal);
     const key = `bb-deck-${spec.id}`;
     this.addCanvas(key, art.deck);
     const left = box.x - art.ox;
@@ -381,7 +345,7 @@ export class RiverScene extends Phaser.Scene {
     edge(x0 + w, y0 + h, x0, y0 + h);
     edge(x0, y0 + h, x0, y0);
     const badgeKey = `bb-badge-${spec.cost}`;
-    this.addCanvas(badgeKey, paintBadge(spec.cost));
+    this.addCanvas(badgeKey, this.art.badge(spec.cost));
     // Above an east-west bridge (its anchors are at the sides); beside a
     // north-south one, so it never covers a beaver standing at an anchor.
     const badgeX = box.horizontal ? box.x + box.w / 2 : box.x + box.w > WORLD_PX - TILE_PX * 2 ? box.x - 44 : box.x + box.w + 44;

@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import type { GameModule, MountGame } from '../shell/session.ts';
+import { prepaint } from './art/prepaint.ts';
 import { debugParam, GameRuntime } from './runtime.ts';
 import { RiverScene } from './scene.ts';
 
@@ -62,6 +63,7 @@ export const mountGame: MountGame = (container, session, hooks) => {
 };
 
 export const gameModule: GameModule = {
-  prepare: async () => undefined,
+  // Paints the round's textures ahead (the shell calls this while it loads), so the scene starts at once.
+  prepare: (manifest) => prepaint(manifest),
   mountGame,
 };
