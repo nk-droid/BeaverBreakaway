@@ -5,13 +5,13 @@ import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/rules.ts';
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
 import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticksDueAt } from '../game/driver.ts';
-import { announcementFor, buildHintOf, hudStateOf, sameHint } from '../game/hud.ts';
+import { announcementFor, hudStateOf, sameHint } from '../game/hud.ts';
 import type { FrameResult, SceneDriver, SceneExtension, SceneRuntime } from '../game/scene-runtime.ts';
 import type { BuildHint, InputController } from '../input/controller.ts';
 import type { HudController } from '../shell/session.ts';
 import type { SettingsStore } from '../shell/settings.ts';
 import { InputBatcher } from './batcher.ts';
-import { liveEngine, type LiveEngine } from './engine.ts';
+import { liveBuildTarget, liveEngine, type LiveEngine } from './engine.ts';
 import { InputTable } from './inputs.ts';
 import type { LiveNet, NetStatus } from './net.ts';
 import { LiveSimulation } from './rollback.ts';
@@ -260,7 +260,7 @@ export class LiveRuntime implements SceneRuntime {
       this.reactLive(liveEvents, quiet);
     }
 
-    const hint = buildHintOf(this.facade);
+    const hint = this.buildHint();
     if (!sameHint(hint, this.hint)) {
       this.hint = hint;
       this.session.input.setBuildHint(hint);
@@ -288,6 +288,26 @@ export class LiveRuntime implements SceneRuntime {
       ? 1
       : Math.min(1, Math.max(0, ((now - this.session.startAtMs) * 30) / 1000 - this.sim.tick));
     return { alpha, events, running: !this.sim.game.state.finished };
+  }
+
+  /** The build prompt from the engine's own live rule (shared bridges, D-040). */
+  private buildHint(): BuildHint {
+    const target = liveBuildTarget(this.sim.game, this.session.mySlot);
+    if (target === null) return { kind: 'none' };
+    if (target.status === 'BUILDING') return { kind: 'building' };
+    if (target.status === 'TAKEN') return { kind: 'taken' };
+    if (target.affordable) return { kind: 'ready', cost: target.cost };
+    return { kind: 'short', cost: target.cost, need: target.need };
+  }
+
+  /**
+   * After the bell: applies every input that arrived since (the last ~0.6 s
+   * of samples are final only after their deadlines) and returns the settled
+   * local result. Called once all samples are final.
+   */
+  settle(): LiveLocalResult {
+    this.sim.advanceTo(DURATION_TICKS);
+    return this.localResult();
   }
 
   private pose(alpha: number): { x: number; y: number } {

@@ -21,7 +21,9 @@ export type BuildHint =
   /** Next to a closed bridge without enough logs. */
   | { kind: 'short'; cost: number; need: number }
   /** Construction in progress; movement is locked. */
-  | { kind: 'building' };
+  | { kind: 'building' }
+  /** Live only (D-040): another beaver is building the bridge in reach. */
+  | { kind: 'taken' };
 
 /** Button copy for a hint: always text, never colour alone. */
 export const buildHintLabel = (hint: BuildHint): { label: string; detail: string } => {
@@ -32,6 +34,8 @@ export const buildHintLabel = (hint: BuildHint): { label: string; detail: string
       return { label: 'Build', detail: `Need ${hint.need} more ${hint.need === 1 ? 'log' : 'logs'}` };
     case 'building':
       return { label: 'Building', detail: 'Hold tight' };
+    case 'taken':
+      return { label: 'Build', detail: 'Someone else is building this' };
     case 'none':
       return { label: 'Build', detail: 'Find a bridge marker' };
   }
