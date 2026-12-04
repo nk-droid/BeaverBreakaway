@@ -1,6 +1,6 @@
 import { RUN_ID_PATTERN, type ProfileDeleteRequest, type ProfileDeleteResponse } from '../../shared/contracts/api.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
-import { Keys } from '../../shared/contracts/storage.ts';
+import { Keys, RATE_LIMITS } from '../../shared/contracts/storage.ts';
 import { isDayKey, type DayKey } from '../../shared/contracts/time.ts';
 import { fail, requireUser } from '../routes/http.ts';
 import {
@@ -8,10 +8,13 @@ import {
   commit,
   queueRankingRemove,
   readProfile,
+  rateWindow,
   readRun,
   withTransaction,
+  type RateKind,
   type TxResult,
 } from '../storage/index.ts';
+import { forgetLivePlayer } from './live.ts';
 import { BUSY_RETRY_MS } from './session.ts';
 
 /**
@@ -23,7 +26,14 @@ import { BUSY_RETRY_MS } from './session.ts';
  *    profile): the best record, ranking membership and score bucket (one
  *    transaction per day, so rankings stay consistent), and the diagnostic
  *    replay sample;
- *  - the profile and the userDays index itself.
+ *  - the profile and the userDays index itself;
+ *  - the player's current rate-limit counters;
+ *  - live play (C7): the current-match pointer, and in every retained match
+ *    the player's seat (freed in the lobby, otherwise tombstoned to "Deleted
+ *    player" keeping its slot, inputs and score so other players' standings
+ *    stay the same), then the per-user match index. Stored live results hold
+ *    no names. Live seats are handled before the days, so a match result
+ *    landing later can never recreate a best record.
  * Their cleanup-index entries (whose member names contain the user ID) are
  * removed with them.
  *
@@ -36,9 +46,8 @@ import { BUSY_RETRY_MS } from './session.ts';
  *
  * Kept on purpose (minimal abuse records): moderator ExclusionRecords, so a
  * player cannot delete and return to dodge an exclusion (they expire 30
- * days after the day's close); rate-limit counters (they expire within ten
- * minutes). Settled run records other than the active one are not indexed
- * per user; they expire 24 hours after their finish.
+ * days after the day's close). Settled run records other than the active
+ * one are not indexed per user; they expire 24 hours after their finish.
  */
 
 export const DELETE_DAYS_PER_REQUEST = 60;
@@ -63,6 +72,14 @@ const settled = <T>(result: TxResult<T>, deps: Deps): T => {
     return fail('STORAGE_UNAVAILABLE', 'The game service is busy. Try again.', BUSY_RETRY_MS);
   }
   return result.value;
+};
+
+/** The player's rate-limit counters: only each kind's current window can still exist. */
+const forgetRateCounters = async (deps: Deps, userId: string): Promise<void> => {
+  const now = deps.clock.now();
+  const keys = (Object.keys(RATE_LIMITS) as RateKind[]).map((kind) => Keys.rate(kind, userId, rateWindow(kind, now).start));
+  await deps.redis.del(...keys);
+  await deps.redis.zRem(Keys.expiryIndex(), keys);
 };
 
 /** Removes the active pointer and the caller's run it points at. */
@@ -123,6 +140,8 @@ export const deletePlayerData = async (
   maxDays = DELETE_DAYS_PER_REQUEST
 ): Promise<DeletionProgress> => {
   await stopActiveRun(deps, userId);
+  await forgetRateCounters(deps, userId);
+  const live = await forgetLivePlayer(deps, userId);
   // The userDays index is the work list and the durable progress marker.
   const members = (await deps.redis.zRange(Keys.userDays(userId), 0, -1)).map((row) => row.member);
   const days = members.filter((day) => isDayKey(day)).sort();
@@ -130,6 +149,7 @@ export const deletePlayerData = async (
   for (const day of batch) await removeDay(deps, userId, day);
   const daysRemaining = days.length - batch.length;
   if (daysRemaining > 0) return { daysRemoved: batch.length, daysRemaining, complete: false };
+  if (live.remaining > 0) return { daysRemoved: batch.length, daysRemaining: 0, complete: false };
 
   // Safety sweep before the profile goes: a day the profile lists whose best
   // record survived outside the index (at most PROFILE_DAYS_KEPT reads).
