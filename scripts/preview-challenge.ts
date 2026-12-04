@@ -43,6 +43,18 @@
  * which enables harness-only switches on game.html: `?autopilot=1` plays
  * the m0 route by itself, `?fps=30|60|120` fixes Phaser's frame rate, and
  * the finished transcript is left in `globalThis.__bbLastRun`.
+ *
+ * Live matches (C7, D-037) use the real /api/live routes. Their realtime
+ * messages reach pages through the hub in preview-live.ts (an injected shim
+ * makes `connectRealtime` work over EventSource). While the server's live
+ * scorer is still the pending one, POST /api/live/result is answered by the
+ * same server route module with the client's stand-in engine, so results
+ * work end to end. Extra controls:
+ *   liveNext=<ms>      shift the server clock so the next live round starts that soon
+ *                      (set it before opening pages: they sync their clocks on load)
+ *   realtime=0|1       refuse or allow realtime subscriptions (clients fall back to polling)
+ *   rtDelay=<ms>       delay every realtime message
+ * Pages also accept `?livepilot=chase|east|idle` (deterministic live input).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -52,11 +64,15 @@ import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { createApp } from '../src/server/app.ts';
+import { createLiveRoutes } from '../src/server/routes/live.ts';
+import { defaultLiveEngine, pendingLiveEngine, type LiveScorer } from '../src/server/services/live-engine.ts';
 import { createTestPlatform } from '../src/server/platform/fakes.ts';
 import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } from '../src/shared/contracts/api.ts';
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
 import { Keys, type BestRecord, type ChallengeRecord, type PostRecord, type PublicationRecord, type Settings } from '../src/shared/contracts/storage.ts';
+import { LIVE_RULES } from '../src/shared/contracts/live.ts';
+import { createRealtimeHub, realtimeShim } from './preview-live.ts';
 import {
   DAY_MS,
   competitionState,
@@ -101,8 +117,27 @@ const anonymous: RequestContext = {
   subredditName: SUBREDDIT,
   postData: undefined,
 };
-const deps: Deps = { ...platform, context: () => contextStore.getStore() ?? anonymous };
+const hub = createRealtimeHub();
+const deps: Deps = {
+  ...platform,
+  // Recorded by the fake as before, and delivered to subscribed pages.
+  realtime: {
+    send: async (channel, message) => {
+      await platform.realtime.send(channel, message);
+      hub.publish(channel, message);
+    },
+  },
+  context: () => contextStore.getStore() ?? anonymous,
+};
 const game = createApp(deps);
+/**
+ * Until the shared live engine lands the server's scorer refuses, so results
+ * come from the same route module scored with the client's stand-in engine
+ * (loaded by URL: the scripts project does not compile client code).
+ */
+const STUB_ENGINE_URL = new URL('../src/client/live/stub-engine.ts', import.meta.url).href;
+const stubScorer = defaultLiveEngine === pendingLiveEngine ? ((await import(STUB_ENGINE_URL)) as LiveScorer) : null;
+const liveResults = stubScorer ? createLiveRoutes(deps, { replayLiveMatch: stubScorer.replayLiveMatch }) : null;
 
 type User = { id: string; name: string } | null;
 const userFrom = (cookie: string | undefined): User => {
@@ -343,7 +378,7 @@ const injectDevvit = (html: string, origin: string, page: string, user: User, s:
     token: 'preview',
   };
   const json = JSON.stringify(devvit).replace(/</g, '\\u003c');
-  const script = `<script>globalThis.devvit=${json};globalThis.__bbDebug=true;(${effectRecorder.toString()})(${follow});</script>`;
+  const script = `<script>globalThis.devvit=${json};globalThis.__bbDebug=true;(${effectRecorder.toString()})(${follow});(${realtimeShim.toString()})();</script>`;
   return html.replace('<head>', `<head>${script}`);
 };
 
@@ -367,6 +402,14 @@ app.get('/__ctl', (c) => {
   const userParam = (v: string | undefined): string | null => (v && /^[A-Za-z0-9_-]{1,20}$/.test(v) && v !== 'none' ? v : null);
   if (q.dropSubmitFor !== undefined) ctl.dropSubmitFor = userParam(q.dropSubmitFor);
   if (q.post !== undefined) ctl.post = q.post === 'probe' ? 'probe' : 'daily';
+  hub.control(q);
+  if (q.liveNext !== undefined) {
+    // The next round starts on a minute boundary: put that boundary `liveNext` ms from now.
+    const lead = Math.max(LIVE_RULES.joinCloseMs + 500, Math.min(55_000, Number(q.liveNext) || 0));
+    const base = Date.now() + lead;
+    ctl.offset = Math.ceil(base / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs - base;
+    platform.clock.set(now());
+  }
   if (q.dayIndex === '0') seeds.push(platform.redis.del(Keys.dayChallenge()));
   if (q.dayIndex === '1') {
     seed = null;
@@ -383,7 +426,16 @@ app.get('/__ctl', (c) => {
     );
   }
   return Promise.all(seeds).then(() =>
-    c.json({ ...ctl, mockApi: MOCK_API, redditCreateCalls: platform.reddit.createCalls, posts: platform.reddit.posts.length, seededPlayers: seededPlayers.size })
+    c.json({
+      ...ctl,
+      ...hub.status(),
+      liveScorer: stubScorer ? 'stand-in' : 'server',
+      nextLiveRoundAt: new Date(Math.ceil((now() + LIVE_RULES.joinCloseMs) / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs).toISOString(),
+      mockApi: MOCK_API,
+      redditCreateCalls: platform.reddit.createCalls,
+      posts: platform.reddit.posts.length,
+      seededPlayers: seededPlayers.size,
+    })
   );
 });
 
@@ -409,7 +461,8 @@ app.all('/api/*', async (c) => {
   if (submitting && user && ctl.failSubmitFor === user.name) {
     return apiError(c, 'STORAGE_UNAVAILABLE', 'The game service is unavailable. Try again.', true, 500);
   }
-  const response = await contextStore.run(ctx, () => game.fetch(c.req.raw));
+  const scoredHere = liveResults !== null && c.req.method === 'POST' && path === '/api/live/result';
+  const response = await contextStore.run(ctx, () => (scoredHere ? liveResults : game).fetch(c.req.raw));
   if (submitting && user && ctl.dropSubmitFor === user.name) {
     // Processed by the server, but the answer never reaches the player.
     ctl.dropSubmitFor = null;
@@ -421,6 +474,7 @@ app.all('/api/*', async (c) => {
   return response;
 });
 
+app.get('/__rt', (c) => hub.sse(c));
 app.get('/', (c) => c.redirect('/splash.html'));
 // showShareSheet checks for the app icon before sharing.
 app.on(['GET', 'HEAD'], '/$devvit_icon.png', async (c) => c.body(new Uint8Array(await readFile(new URL('assets/ui/favicon.svg', DIST))), 200, { 'content-type': 'image/svg+xml' }));
