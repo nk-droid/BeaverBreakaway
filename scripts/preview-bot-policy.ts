@@ -50,8 +50,6 @@ const TRIP_SHARE = 6;
 /** A rival carrying at least this many logs, within this many tiles, is worth running down. */
 const CHASE_LOAD = 4;
 const CHASE_RANGE = 6;
-/** Tiles within which a loaded bot that evades veers away from a rival. */
-const EVADE_RADIUS = 2;
 
 export type BotSkill = 'easy' | 'normal' | 'hard';
 export const BOT_SKILLS: readonly BotSkill[] = ['easy', 'normal', 'hard'];
@@ -80,14 +78,14 @@ export type BotProfile = {
   buildReach: number;
   /** Runs down loaded rivals outside the lodge's safe radius. */
   bumps: boolean;
-  /** Veers away from rivals while carrying outside the safe radius. */
-  evade: boolean;
+  /** Tiles within which it steers clear of a bump that would cost logs (0: never). */
+  evade: number;
 };
 
 export const BOT_PROFILES: Readonly<Record<BotSkill, BotProfile>> = {
-  easy: { thinkEvery: 7, load: [2, 4], wander: 0.15, dawdle: 0.04, homeMargin: 75, route: 'straight', yieldTo: 0, buildChance: 0, buildMargin: Infinity, buildReach: 0, bumps: false, evade: false },
-  normal: { thinkEvery: 3, load: [6, 9], wander: 0, dawdle: 0, homeMargin: 40, route: 'nearest', yieldTo: 0.6, buildChance: 0.5, buildMargin: 2, buildReach: 7, bumps: false, evade: false },
-  hard: { thinkEvery: 1, load: [12, 12], wander: 0, dawdle: 0, homeMargin: 21, route: 'rate', yieldTo: 1, buildChance: 1, buildMargin: 0, buildReach: 16, bumps: true, evade: true },
+  easy: { thinkEvery: 7, load: [2, 4], wander: 0.15, dawdle: 0.04, homeMargin: 75, route: 'straight', yieldTo: 0, buildChance: 0, buildMargin: Infinity, buildReach: 0, bumps: false, evade: 0 },
+  normal: { thinkEvery: 3, load: [6, 9], wander: 0, dawdle: 0, homeMargin: 40, route: 'nearest', yieldTo: 0.6, buildChance: 0.5, buildMargin: 2, buildReach: 7, bumps: false, evade: 1.5 },
+  hard: { thinkEvery: 1, load: [12, 12], wander: 0, dawdle: 0, homeMargin: 21, route: 'rate', yieldTo: 1, buildChance: 1, buildMargin: 0, buildReach: 16, bumps: true, evade: 2 },
 };
 
 export type BotDecision = { direction: number; build: boolean };
@@ -307,7 +305,8 @@ type Goal =
   | { kind: 'home' }
   | { kind: 'log'; id: string }
   | { kind: 'wander'; tile: number; until: number }
-  | { kind: 'chase'; slot: number; until: number }
+  /** Runs at `slot` while it carries at least `load` and we carry at most `mine`. */
+  | { kind: 'chase'; slot: number; until: number; load: number; mine: number }
   | { kind: 'build'; bridgeId: string; anchor: number; logId: string | null; since: number };
 
 type Candidate = { id: string; x: number; y: number; tile: number; steps: number; home: number };
@@ -342,6 +341,8 @@ export class BotBrain {
   private bumpsSeen = 0;
   private nextBuildLook = 0;
   private chaseReadyAt = 0;
+  /** A build waiting while a chase knocks logs loose for it. */
+  private pendingBuild: Extract<Goal, { kind: 'build' }> | null = null;
   /** Logs given up on, until a sample. */
   private readonly shunned = new Map<string, number>();
   /** Build presses sent and rivals run down, for tests and the debug line. */
@@ -380,7 +381,7 @@ export class BotBrain {
     if (goal.kind === 'chase' && this.goal.kind !== 'chase') {
       this.chases += 1;
       // One run at a time, with a breather after it.
-      this.chaseReadyAt = Math.max(this.chaseReadyAt, goal.until + 30);
+      this.chaseReadyAt = Math.max(this.chaseReadyAt, goal.until + 20);
     }
     this.goal = goal;
     if (!same) {
@@ -452,10 +453,10 @@ export class BotBrain {
         return (
           target !== undefined &&
           sample < g.until &&
-          target.carried.length >= 3 &&
+          target.carried.length >= g.load &&
           target.bumpCooldown === 0 &&
           me.bumpCooldown === 0 &&
-          me.carried.length <= 2 &&
+          me.carried.length <= g.mine &&
           this.outsideSafety(target)
         );
       }
@@ -476,8 +477,32 @@ export class BotBrain {
     const homeSteps = toLodge[here]!;
     const homeTicks = homeSteps < 0 ? Number.POSITIVE_INFINITY : (homeSteps + 1) * TICKS_PER_TILE + HOME_SAFETY_TICKS;
 
-    // A build under way carries on while it can still finish.
-    if (this.goal.kind === 'build' && this.keepBuilding(game, sample, fromMe, ticksLeft)) return;
+    // A chase called off early (the target banked or got away) leaves us ready again soon.
+    if (this.goal.kind === 'chase' && sample < this.goal.until && !this.goalHolds(game, sample)) this.chaseReadyAt = sample + 10;
+    // A chase that ended hands back to the build it was freeing logs for.
+    const pending = this.pendingBuild;
+    if (pending && !(this.goal.kind === 'chase' && this.goalHolds(game, sample))) {
+      this.pendingBuild = null;
+      if (state.bridges[pending.bridgeId] === 'CLOSED') this.setGoal(pending);
+    }
+    // A build under way carries on while it can still finish. With no free
+    // log left to gather, a bot that bumps knocks some loose from a carrier,
+    // holding what it has meanwhile; others give up.
+    if (this.goal.kind === 'build') {
+      const kept = this.keepBuilding(game, sample, fromMe, ticksLeft);
+      if (kept === 'ok') return;
+      if (kept === 'starved') {
+        const build = this.goal;
+        const chase = this.profile.bumps ? this.findChase(game, sample, ticksLeft, true) : null;
+        if (chase) {
+          this.pendingBuild = build;
+          this.setGoal(chase);
+          return;
+        }
+        if (this.profile.bumps && carried > 0) return;
+        this.goal = { kind: 'rest' };
+      }
+    }
     // Full, or the clock says so: bank.
     if (carried > 0 && (carried >= R.carryLimit || ticksLeft <= homeTicks + this.profile.homeMargin)) {
       this.setGoal({ kind: 'home' });
@@ -486,7 +511,7 @@ export class BotBrain {
     // A loaded rival to knock over (hard).
     if (this.goal.kind === 'chase' && this.goalHolds(game, sample)) return;
     if (this.profile.bumps) {
-      const chase = this.findChase(game, sample, ticksLeft);
+      const chase = this.findChase(game, sample, ticksLeft, false);
       if (chase) {
         this.setGoal(chase);
         return;
@@ -497,8 +522,7 @@ export class BotBrain {
       const build = this.findBuild(game, sample, fromMe, toLodge, ticksLeft);
       if (build) {
         this.setGoal(build);
-        this.keepBuilding(game, sample, fromMe, ticksLeft);
-        return;
+        if (this.keepBuilding(game, sample, fromMe, ticksLeft) !== false) return;
       }
     }
     // A stroll (easy).
@@ -565,16 +589,12 @@ export class BotBrain {
     const route = this.profile.route;
     if (route !== 'rate' && carried >= this.tripLoad) return null;
     if (route === 'straight') {
-      let best = pool[0]!;
-      let bestD = Number.POSITIVE_INFINITY;
-      for (const c of pool) {
-        const d = squared(c.x - me.playerX, c.y - me.playerY);
-        if (d < bestD) {
-          bestD = d;
-          best = c;
-        }
-      }
-      return best.id;
+      // One of the few nearest as the crow flies, mostly the nearest (two easy bots rarely pick alike).
+      const near = pool
+        .map((c) => ({ id: c.id, d: squared(c.x - me.playerX, c.y - me.playerY) }))
+        .sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1))
+        .slice(0, 3);
+      return near[Math.floor(this.random() ** 2 * near.length)]!.id;
     }
     if (route === 'nearest') {
       let best = pool[0]!;
@@ -643,20 +663,23 @@ export class BotBrain {
    * Hard bots with (nearly) nothing to lose go for a rival carrying four or
    * more who is outside the lodge's safe radius and will not reach it first.
    */
-  private findChase(game: LiveGame, sample: number, ticksLeft: number): Goal | null {
+  private findChase(game: LiveGame, sample: number, ticksLeft: number, starved: boolean): Goal | null {
     const me = game.state.beavers[this.slot]!;
-    if (sample < this.chaseReadyAt || me.carried.length > 2 || me.bumpCooldown > 0 || ticksLeft < 90) return null;
+    // Starved for a build, any carrier will do and our own few logs are worth the risk.
+    const load = starved ? 1 : CHASE_LOAD;
+    const range = starved ? 2 * CHASE_RANGE : CHASE_RANGE;
+    if (sample < this.chaseReadyAt || me.carried.length > (starved ? 4 : 2) || me.bumpCooldown > 0 || ticksLeft < 90) return null;
     const lodge = this.terrain.lodge;
     const safe = LIVE_RULES.lodgeSafeRadius;
     let best: { slot: number; value: number } | null = null;
     for (const other of game.state.beavers) {
-      if (other.slot === this.slot || other.carried.length < CHASE_LOAD || other.bumpCooldown > 0) continue;
+      if (other.slot === this.slot || other.carried.length < load || other.bumpCooldown > 0) continue;
       const dx = lodge.x - other.playerX;
       const dy = lodge.y - other.playerY;
       const toLodge = Math.sqrt(squared(dx, dy));
       if (toLodge < safe + SIZE / 2) continue;
       const gap = Math.sqrt(squared(other.playerX - me.playerX, other.playerY - me.playerY));
-      if (gap > CHASE_RANGE * SIZE) continue;
+      if (gap > range * SIZE) continue;
       // Walking home, it must not reach safety before we reach it.
       const [vx, vy] = R.directions[other.direction] ?? [0, 0];
       const homeward = other.construction === null && (vx * dx + vy * dy) > 0.5 * Math.hypot(vx, vy) * toLodge;
@@ -664,7 +687,7 @@ export class BotBrain {
       const value = other.carried.length - gap / SIZE;
       if (best === null || value > best.value) best = { slot: other.slot, value };
     }
-    return best ? { kind: 'chase', slot: best.slot, until: sample + 40 } : null;
+    return best ? { kind: 'chase', slot: best.slot, until: sample + 40, load: Math.min(load, 3), mine: starved ? 4 : 2 } : null;
   }
 
   /**
@@ -717,8 +740,11 @@ export class BotBrain {
     return best?.goal ?? null;
   }
 
-  /** Re-picks the build's next log; false (and the goal dropped) when it can no longer finish in time. */
-  private keepBuilding(game: LiveGame, sample: number, fromMe: Int32Array, ticksLeft: number): boolean {
+  /**
+   * Re-picks the build's next log. 'starved' when no free log is left to
+   * gather; false (and the goal dropped) when it can no longer finish.
+   */
+  private keepBuilding(game: LiveGame, sample: number, fromMe: Int32Array, ticksLeft: number): 'ok' | 'starved' | false {
     const g = this.goal;
     if (g.kind !== 'build') return false;
     const bridge = this.terrain.manifest.bridges.find((b) => b.id === g.bridgeId);
@@ -735,7 +761,7 @@ export class BotBrain {
     }
     if (me.carried.length >= bridge.cost) {
       g.logId = null;
-      return true;
+      return 'ok';
     }
     // Gather on the way: each next log minimizes the walk to it plus on to the anchor.
     const toAnchor = this.terrain.field(game, anchorTile, true);
@@ -752,12 +778,8 @@ export class BotBrain {
         pick = log.id;
       }
     }
-    if (pick === null) {
-      this.goal = { kind: 'rest' };
-      return false;
-    }
     g.logId = pick;
-    return true;
+    return pick === null ? 'starved' : 'ok';
   }
 
   // ------------------------------------------------------------ acting
@@ -768,7 +790,7 @@ export class BotBrain {
     const g = this.goal;
     switch (g.kind) {
       case 'rest':
-        return this.say(IDLE);
+        return this.say(this.stepAside(game, me) ?? IDLE);
       case 'home':
         return this.walk(game, this.terrain.lodge, this.terrain.lodgeTile, false);
       case 'log': {
@@ -799,8 +821,11 @@ export class BotBrain {
         if (!bridge) return this.say(IDLE);
         if (me.carried.length < bridge.cost) {
           const log = g.logId === null ? undefined : state.worldLogs.find((l) => l.id === g.logId);
-          if (!log) return this.say(IDLE);
-          return this.walk(game, log, tileOf(log.x, log.y), true);
+          if (log) return this.walk(game, log, tileOf(log.x, log.y), true);
+          // Nothing to gather yet: wait by the anchor with what we have.
+          const anchor = bridge.anchors[g.anchor]!;
+          if (squared(anchor.positionX - me.playerX, anchor.positionY - me.playerY) <= (2 * SIZE) ** 2) return this.say(this.stepAside(game, me) ?? IDLE);
+          return this.walk(game, { x: anchor.positionX, y: anchor.positionY }, tileOf(anchor.positionX, anchor.positionY), true);
         }
         const anchor = bridge.anchors[g.anchor]!;
         const reach = (R.bridgeActivation - R.speedPerTick) ** 2;
@@ -843,20 +868,51 @@ export class BotBrain {
       return this.say(this.detourDirection);
     }
     const aim = this.terrain.aim(game, { x: me.playerX, y: me.playerY }, point, targetTile, avoid, this.stalls > 0);
-    return this.say(this.evade(game, me, aim) ?? directionToward(aim.x - me.playerX, aim.y - me.playerY));
+    const direction = this.evade(game, me, aim) ?? directionToward(aim.x - me.playerX, aim.y - me.playerY);
+    return this.say(direction === IDLE ? (this.stepAside(game, me) ?? IDLE) : direction);
   }
 
   /**
-   * A loaded bot outside the safe radius veers away from a rival that could
-   * bump it, as long as the first steps that way are open; null to keep on.
+   * Standing still on top of another beaver outside the safe radius invites
+   * a bump every time the cooldown ends: a step away from it, if open.
+   */
+  private stepAside(game: LiveGame, me: LiveBeaverState): number | null {
+    if (!this.outsideSafety(me, -SIZE / 4)) return null;
+    let near: LiveBeaverState | null = null;
+    let nearD = 1.2 * SIZE;
+    for (const other of game.state.beavers) {
+      if (other.slot === this.slot) continue;
+      const d = Math.hypot(other.playerX - me.playerX, other.playerY - me.playerY);
+      if (d < nearD) {
+        near = other;
+        nearD = d;
+      }
+    }
+    if (near === null) return null;
+    const away = nearD > 0 ? directionToward(Math.round(me.playerX - near.playerX), Math.round(me.playerY - near.playerY)) : Math.floor(this.random() * 256);
+    for (const turn of [0, 32, 224, 64, 192]) {
+      const direction = (away + turn) % 256;
+      const [vx, vy] = R.directions[direction] ?? [0, 0];
+      if (this.terrain.lineClear(game.blocked, { x: me.playerX, y: me.playerY }, { x: me.playerX + vx * 3, y: me.playerY + vy * 3 }, false)) return direction;
+    }
+    return null;
+  }
+
+  /**
+   * Steers clear of a bump that would cost logs (either beaver carrying,
+   * both outside the safe radius, neither cooling down): veers away from the
+   * nearest such rival as long as the first steps that way are open; null
+   * to keep on. A chase is the only bump a bot means.
    */
   private evade(game: LiveGame, me: LiveBeaverState, aim: Point): number | null {
-    if (!this.profile.evade || this.goal.kind === 'chase' || me.carried.length < 2 || me.bumpCooldown > 0 || !this.outsideSafety(me, -SIZE / 2)) return null;
-    const radius = EVADE_RADIUS * SIZE;
+    if (this.profile.evade <= 0 || this.goal.kind === 'chase' || me.bumpCooldown > 0 || !this.outsideSafety(me, -SIZE / 4)) return null;
+    const radius = this.profile.evade * SIZE;
     let threat: LiveBeaverState | null = null;
     let threatD = radius;
     for (const other of game.state.beavers) {
       if (other.slot === this.slot || other.bumpCooldown > 0 || other.construction !== null) continue;
+      if (me.carried.length === 0 && other.carried.length === 0) continue;
+      if (!this.outsideSafety(other, -SIZE / 4)) continue;
       const d = Math.hypot(other.playerX - me.playerX, other.playerY - me.playerY);
       if (d < threatD) {
         threat = other;
@@ -871,7 +927,7 @@ export class BotBrain {
     const ry = me.playerY - threat.playerY;
     const rl = Math.hypot(rx, ry) || 1;
     const push = (2 * (radius - threatD)) / radius;
-    const direction = directionToward(Math.round(((ax / al) + (rx / rl) * push) * 1000), Math.round(((ay / al) + (ry / rl) * push) * 1000));
+    const direction = directionToward(Math.round((ax / al + (rx / rl) * push) * 1000), Math.round((ay / al + (ry / rl) * push) * 1000));
     const [vx, vy] = R.directions[direction] ?? [0, 0];
     const probe = { x: me.playerX + vx * 3, y: me.playerY + vy * 3 };
     return this.terrain.lineClear(game.blocked, { x: me.playerX, y: me.playerY }, probe, false) ? direction : null;
