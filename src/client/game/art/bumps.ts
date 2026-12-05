@@ -1,7 +1,7 @@
 import { LIVE_RULES } from '../../../shared/contracts/live.ts';
 import { canvas, ellipse, linear, P, roundRect, shadedEllipse, softShadow } from './core.ts';
 import { TILT } from './geometry.ts';
-import { drawShape, slotLook } from './rivals.ts';
+import { slotLook } from './rivals.ts';
 
 /**
  * Live-match effects (D-037, D-040): the bump "bonk" (an impact star where
@@ -189,9 +189,11 @@ export const TAKEN_BADGE = { w: 68, h: 72, x: 33, y: 31 } as const;
 
 /**
  * The badge over a bridge someone else is building (`TAKEN`): the cost
- * coin's face with a mallet on it and the builder's marker shape in their
- * colour, ringed by a dashed edge. Frame 0 has the mallet raised, frame 1
- * striking; `takenBadgeFrame` alternates them (reduced motion holds 0).
+ * coin's face with a mallet on it, ringed by a dashed edge in the builder's
+ * colour. The mallet says "being built" without colour; no marker shape
+ * stands for the builder (D-044), whose name tag is right beside the bridge.
+ * Frame 0 has the mallet raised, frame 1 striking; `takenBadgeFrame`
+ * alternates them (reduced motion holds 0).
  */
 export const paintTakenBadge = (builderSlot: number, frame: 0 | 1 = 0): HTMLCanvasElement => {
   const start = performance.now();
@@ -241,18 +243,6 @@ export const paintTakenBadge = (builderSlot: number, frame: 0 | 1 = 0): HTMLCanv
   ctx.strokeStyle = P.ink;
   ctx.stroke();
   ctx.restore();
-  // The builder's shape, so it reads without colour.
-  ctx.lineJoin = 'round';
-  drawShape(ctx, look.marker, x + 13, y + 13, 7);
-  ctx.lineWidth = 3.4;
-  ctx.strokeStyle = '#fff6e3';
-  ctx.stroke();
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = P.ink;
-  ctx.stroke();
-  drawShape(ctx, look.marker, x + 13, y + 13, 7);
-  ctx.fillStyle = look.color;
-  ctx.fill();
   performance.measure?.('bb-taken-badge', { start, detail: { slot: look.slot, frame } });
   return c;
 };
