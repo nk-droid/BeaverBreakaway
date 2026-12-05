@@ -14,6 +14,8 @@
  *    mini-map and toasts never overlap.
  *  - With realtime refused the match runs on polling (ann on `livepilot=patrol`); the keyboard steers;
  *    a dropped connection shows "Reconnecting…"; reopening mid-match resumes.
+ *  - A logged-out visitor (`u=none`, with the harness's per-browser loid) races as a guest under a
+ *    stand-in name: Guest badges, named in everyone's chips (never a shape), scored, never ranked.
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -278,6 +280,53 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       assert.deepEqual([...phone.errors, ...bob.errors, ...cy.errors], []);
     } finally {
       for (const p of [phone, bob, cy]) await p.context.close();
+    }
+  });
+
+  it('lets a logged-out visitor race as a guest: a stand-in name, Guest badges, scored but never ranked (D-044, D-046)', async () => {
+    await control('liveNext=16000');
+    const guest = await open('none', 'livepilot=chase', { width: 390, height: 844 });
+    const ann = await open('guestann', 'livepilot=chase', { width: 1280, height: 800 });
+    try {
+      await waitScreen(guest.page, 'Launch');
+      assert.match((await guest.page.textContent('.launch-play')) ?? '', /Race live/);
+      assert.equal(await guest.page.getAttribute('.page-launch .status .mode-badge', 'data-mode'), 'guest');
+      assert.equal(await guest.page.locator('.page-launch .sign-in').count(), 1, 'sign in to rank stays offered');
+      for (const p of [guest, ann]) {
+        await waitScreen(p.page, 'Launch');
+        await p.page.click('.launch-play');
+      }
+      await waitScreen(guest.page, 'Lobby');
+      await guest.page.waitForSelector('.lobby-beaver[data-me="true"]', { timeout: 10_000 });
+      assert.equal(await guest.page.getAttribute('.lobby-kind .mode-badge', 'data-mode'), 'guest');
+      const myName = (await guest.page.textContent('.lobby-beaver[data-me="true"] .lobby-name')) ?? '';
+      assert.match(myName, /^[A-Z][a-z]+ [A-Z][a-z]+$/, 'a friendly stand-in, never an ID');
+      await waitScreen(guest.page, 'LivePlaying', 90_000);
+      await waitScreen(ann.page, 'LivePlaying', 90_000);
+      assert.equal(await guest.page.getAttribute('.play-hud .mode-badge', 'data-mode'), 'guest');
+      // Everyone's chips name the guest; no marker shape stands in for anyone.
+      await ann.page.waitForFunction((name) => [...document.querySelectorAll('.live-chip-name')].some((el) => el.textContent === name), myName, { timeout: 10_000 });
+      assert.equal(await ann.page.locator('.live-chip .slot-dot, .lobby-stump .slot-dot').count(), 0);
+      for (const p of [guest, ann]) {
+        await waitScreen(p.page, 'LiveResults', 75_000);
+        await p.page.waitForSelector('.page-live-results[data-state="confirmed"]', { timeout: 20_000 });
+      }
+      type Result = { server: { standings: { displayName: string }[]; me: { guest: boolean; dailyRank: number | null } | null } };
+      const mine = await guest.page.evaluate(() => (globalThis as unknown as { __bbLiveResult: Result }).__bbLiveResult);
+      assert.ok(mine.server.standings.some((s) => s.displayName === myName), 'the guest is in the standings');
+      assert.deepEqual([mine.server.me?.guest, mine.server.me?.dailyRank], [true, null]);
+      assert.equal(await guest.page.locator('.live-standing .live-guest').count(), 1, 'a Guest chip');
+      const standing = (await guest.page.textContent('.live-standing')) ?? '';
+      assert.match(standing, /Sign in to rank/);
+      assert.doesNotMatch(standing, /Your best today|Rank \d/, 'never a daily best or rank');
+      assert.match((await ann.page.textContent('.live-standing')) ?? '', /Your best today/);
+      const board = (await (await fetch(`${base}/api/leaderboard`, { headers: { cookie: 'u=guestann' } })).json()) as { rows: { displayName: string }[] };
+      assert.ok(board.rows.some((r) => r.displayName === 'guestann'), 'the player is ranked');
+      assert.ok(!board.rows.some((r) => r.displayName === myName), 'the guest is not');
+      assert.deepEqual([...guest.errors, ...ann.errors], []);
+    } finally {
+      await guest.context.close();
+      await ann.context.close();
     }
   });
 

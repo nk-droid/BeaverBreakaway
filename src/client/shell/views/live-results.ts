@@ -12,11 +12,14 @@ import { pageClass, type View } from './view.ts';
  * replaces it as soon as it arrives and is the only truth (places, scores,
  * the daily best and rank). Places are medals, the columns are icons, each
  * beaver is its name (striped in its slot's colour, never a shape: D-044),
- * and every sentence stays for screen readers.
+ * and every sentence stays for screen readers. A logged-out guest's own
+ * results (D-046) carry a Guest chip and "Sign in to rank" instead of a
+ * daily best or rank: the race is scored, never ranked.
  */
 
 export type LiveResultsState = 'checking' | 'confirmed' | 'unconfirmed';
-export type LiveResultsActions = { raceAgain(): void; leaderboard(): void; toLaunch(): void };
+export type LiveResultsActions = { raceAgain(): void; leaderboard(): void; toLaunch(): void; signIn(): void };
+export type LiveResultsOptions = { guest?: boolean };
 
 type Row = { slot: number; place: number; name: string; score: number; bumps: number; logsLost: number; me: boolean };
 
@@ -26,12 +29,26 @@ const col = (name: IconName | null, word: string): HTMLTableCellElement =>
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** A guest's standing line: a Guest chip and the way to rank, never a best or a rank. */
+const guestStanding = (signIn: () => void): HTMLElement[] => {
+  const said = 'Guest race: your score counts in this race but is not ranked. Sign in to rank.';
+  const tag = chip('user', 'Guest', said, 'river', 'live-guest');
+  tag.setAttribute('aria-hidden', 'true');
+  return [
+    h('span', { class: 'sr-only', text: said }),
+    tag,
+    h('button', { class: 'btn btn-quiet sign-in', onClick: () => signIn() }, icon('signIn'), h('span', { text: 'Sign in to rank' })),
+  ];
+};
+
 export const liveResultsView = (
   local: LiveLocalResult,
   mySlot: number,
   title: string,
-  actions: LiveResultsActions
+  actions: LiveResultsActions,
+  options: LiveResultsOptions = {}
 ): View & { confirm(result: LiveResultResponse): void; fail(message: string): void } => {
+  const guest = options.guest === true;
   const place = h('h1', { id: 'live-results-title' });
   const stampWord = h('b', { text: 'Checking' });
   const statusText = h('span', { class: 'result-status-text sr-only' });
@@ -100,6 +117,12 @@ export const liveResultsView = (
   };
 
   showRows(local.standings.map((s) => ({ slot: s.slot, place: s.place, name: s.name, score: s.score, bumps: s.bumps, logsLost: s.logsLost, me: s.me })));
+  if (guest) {
+    // Nothing about a guest's standing waits for the server: it is never ranked.
+    el.dataset.guest = 'true';
+    fill(standing, ...guestStanding(() => actions.signIn()));
+    standing.hidden = false;
+  }
   el.dataset.state = 'checking';
   status.dataset.tone = 'pending';
   setText(statusText, 'Your device’s count. Checking with the server…');
@@ -119,7 +142,11 @@ export const liveResultsView = (
       status.title = 'Verified by the server from everyone’s inputs.';
       showRows(result.standings.map((s) => ({ slot: s.slot, place: s.place, name: s.displayName, score: s.score, bumps: s.bumps, logsLost: s.logsLost, me: s.slot === mySlot })));
       const me = result.me;
-      if (me) {
+      if (me?.guest === true && !guest) {
+        el.dataset.guest = 'true';
+        fill(standing, ...guestStanding(() => actions.signIn()));
+        standing.hidden = false;
+      } else if (me && !me.guest && !guest) {
         const bits = [`Your best today: ${plural(me.personalBest, 'log')}`];
         if (me.dailyRank !== null) bits.push(`rank ${me.dailyRank} of ${me.participants}`);
         fill(

@@ -3489,6 +3489,11 @@ dialog.settings {
   grid-area: auto;
 }
 
+/* The badge's holder lays out as if the badge sat in the row itself. */
+.lobby-badge {
+  display: contents;
+}
+
 .lobby-kind {
   display: flex;
   flex-wrap: wrap;
@@ -3667,13 +3672,19 @@ dialog.settings {
   box-shadow: none;
 }
 
+/* Names wrap onto a second line rather than lose their end ("Lucky / Grebe"), then clip. */
 .lobby-name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
   font-size: 13px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .lobby-you {

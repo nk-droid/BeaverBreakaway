@@ -33,7 +33,8 @@ import type { LiveMount } from './mount.ts';
  * One match at a time lives here across those screens (its net connection,
  * runtime, stage and canvas); leaving them for any other screen tears it
  * down. Today's ranked play joins a live round; if this server has no live
- * routes the shell falls back to the solo ranked run.
+ * routes the shell falls back to the solo ranked run. A logged-out visitor
+ * joins as a guest (D-046): the same race, labelled Guest, never ranked.
  */
 
 export const LIVE_SCREENS = ['Lobby', 'LivePlaying', 'LiveResults'] as const;
@@ -53,6 +54,8 @@ export type LiveFlowDeps = {
   screen(): string;
   /** No live routes on this server: play the solo ranked run instead. */
   soloRanked(): void;
+  /** The visitor is logged out, so a join will be a guest's (until the server says otherwise). */
+  guest(): boolean;
   signIn(): void;
   /** A join failure worth a full error screen (offline, rate limited). */
   fail(error: unknown): void;
@@ -254,13 +257,14 @@ export class LiveFlow {
 
   private lobbyModel(): LobbyModel {
     const match = this.match;
-    if (!match) return { phase: 'joining', startAtMs: null, joinClosesAtMs: null, players: [], status: null };
+    if (!match) return { phase: 'joining', startAtMs: null, joinClosesAtMs: null, players: [], status: null, guest: this.deps.guest() };
     return {
       phase: match.starting ? 'starting' : 'waiting',
       startAtMs: match.startAtMs,
       joinClosesAtMs: match.joinClosesAtMs,
       players: match.players,
       status: match.status,
+      guest: match.join.guest === true,
     };
   }
 
@@ -306,7 +310,13 @@ export class LiveFlow {
     if (match !== this.match) return;
     const input = new InputController();
     match.input = input;
-    const stage = createPlayStage({ mode: 'ranked', input, settings: this.deps.settings, onResize: () => match.mount?.resize() });
+    const stage = createPlayStage({
+      mode: 'ranked',
+      badge: match.join.guest === true ? 'guest' : 'ranked',
+      input,
+      settings: this.deps.settings,
+      onResize: () => match.mount?.resize(),
+    });
     match.stage = stage;
     stage.hud.update({ timeLeftMs: match.finishAtMs - match.startAtMs });
     const session = {
@@ -418,11 +428,12 @@ export class LiveFlow {
     if (!stage || !runtime) return;
     const number = h('b', { class: 'countdown-number' });
     const beavers = `${match.players.length} ${match.players.length === 1 ? 'beaver' : 'beavers'}`;
+    const guest = match.join.guest === true;
     const note = h(
       'p',
       { class: 'countdown-note' },
-      h('span', { class: 'countdown-chips', attrs: { 'aria-hidden': 'true' } }, modeBadge('ranked'), chip('users', String(match.players.length), beavers, 'wood')),
-      h('span', { class: 'sr-only', text: `Live race: ${beavers}. Ranked daily.` })
+      h('span', { class: 'countdown-chips', attrs: { 'aria-hidden': 'true' } }, modeBadge(guest ? 'guest' : 'ranked'), chip('users', String(match.players.length), beavers, 'wood')),
+      h('span', { class: 'sr-only', text: `Live race: ${beavers}. ${guest ? 'Guest race, not ranked.' : 'Ranked daily.'}` })
     );
     const box = h('div', { class: 'countdown', role: 'timer', attrs: { 'aria-live': 'assertive' } }, number, note);
     const tick = (): void => {
@@ -521,11 +532,18 @@ export class LiveFlow {
       match.stage?.destroy();
       match.stage = null;
       match.input?.destroy();
-      const view = liveResultsView(local, match.runtime?.mySlot ?? 0, title, {
-        raceAgain: () => this.join(),
-        leaderboard: () => this.deps.go('Leaderboard', { from: 'results' }),
-        toLaunch: () => this.deps.go('Launch'),
-      });
+      const view = liveResultsView(
+        local,
+        match.runtime?.mySlot ?? 0,
+        title,
+        {
+          raceAgain: () => this.join(),
+          leaderboard: () => this.deps.go('Leaderboard', { from: 'results' }),
+          toLaunch: () => this.deps.go('Launch'),
+          signIn: () => this.deps.signIn(),
+        },
+        { guest: match.join.guest === true }
+      );
       this.results = view;
       if (match.result) view.confirm(match.result);
       else void this.fetchResult(match, false);

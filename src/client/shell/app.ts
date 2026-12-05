@@ -20,7 +20,7 @@ import {
   submissionOutcome,
   type ErrorInfo,
 } from './errors.ts';
-import { formatDay, type PlayMode } from './format.ts';
+import { formatDay, guestRace, type PlayMode } from './format.ts';
 import { loadGameModule } from './game-loader.ts';
 import { ScreenMachine, type Screen, type ScreenChange } from './machine.ts';
 import { loadPending, pendingDeadline, pendingFrames, recoverable, removePending, savePending, type PendingRun } from './pending.ts';
@@ -180,9 +180,11 @@ export class ShellApp {
       screen: () => this.machine.screen,
       soloRanked: () => {
         this.toLaunch();
-        this.later(() => this.play('ranked'));
+        // A guest has no solo ranked run: the launch screen now offers practice (D-046).
+        if (this.boot?.player.signedIn) this.later(() => this.play('ranked'));
       },
       signIn: () => promptSignIn(),
+      guest: () => this.boot?.player.signedIn === false,
       fail: (error) => this.machine.tryGo('RecoverableError', { ...describeStartError(error), retryMode: 'ranked' }),
     });
     this.machine.subscribe((change) => this.render(change));
@@ -397,7 +399,7 @@ export class ShellApp {
     this.route = 'launch';
     this.later(() => {
       // Reopened during a live race this device joined: straight back in.
-      if (boot.player.signedIn && this.live.resumable()) this.live.join();
+      if ((boot.player.signedIn || guestRace(boot)) && this.live.resumable()) this.live.join();
       else if (retryMode) this.play(retryMode);
       else if (route === 'leaderboard') this.machine.tryGo('Leaderboard', { from: 'launch' });
       else if (route === 'help' || !this.settings.get().helpSeen) this.openHelp(!this.settings.get().helpSeen);

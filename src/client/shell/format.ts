@@ -34,6 +34,15 @@ export type RankedAvailability =
   | { ranked: true }
   | { ranked: false; reason: 'signed-out' | 'not-open' | 'not-canonical' | 'unavailable' | 'feature-off' };
 
+/**
+ * A logged-out visitor on a post where ranked play is open: they can race
+ * live as a guest, scored in the race but never ranked (D-046).
+ */
+export const guestRace = (boot: BootstrapResponse): boolean => {
+  const availability = rankedAvailability(boot);
+  return !availability.ranked && availability.reason === 'signed-out';
+};
+
 export const rankedAvailability = (boot: BootstrapResponse): RankedAvailability => {
   if (!boot.challenge) return { ranked: false, reason: 'unavailable' };
   if (boot.challenge.competition.state !== 'OPEN') return { ranked: false, reason: 'not-open' };
@@ -223,6 +232,8 @@ export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: s
 /** The launch button's main label. */
 export const playLabel = (boot: BootstrapResponse | null): string => {
   if (!boot?.challenge) return 'Play';
+  // A logged-out visitor can race live as a guest (D-046): the card opens the launch screen to choose.
+  if (guestRace(boot)) return 'Play';
   if (!rankedAvailability(boot).ranked) return 'Practice';
   return boot.player.best !== null ? 'Beat your best' : 'Play';
 };

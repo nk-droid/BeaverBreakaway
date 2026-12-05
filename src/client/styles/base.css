@@ -222,6 +222,12 @@ button {
   color: var(--moss-800);
 }
 
+/* A logged-out guest's live race (D-046): raced and scored, never ranked. */
+.mode-badge[data-mode='guest'] {
+  background: var(--river-100);
+  color: var(--river-800);
+}
+
 .map-preview {
   display: block;
   border: 3px solid var(--wood-700);

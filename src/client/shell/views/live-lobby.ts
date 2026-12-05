@@ -11,7 +11,8 @@ import { pageClass, type View } from './view.ts';
  * seats filling with the beavers who joined (a beaver on a stump ringed in
  * its slot's colour, and its name: D-044), three picture tips and a way
  * out. It is plainly the ranked daily (the badge, and a sentence for
- * screen readers): your best match today is your leaderboard entry.
+ * screen readers): your best match today is your leaderboard entry. A
+ * logged-out guest's lobby says Guest instead (D-046): the same race, unranked.
  */
 
 export type LobbyModel = {
@@ -20,6 +21,8 @@ export type LobbyModel = {
   joinClosesAtMs: number | null;
   players: readonly LivePlayer[];
   status: NetStatus | null;
+  /** A logged-out guest's race (D-046): labelled Guest, never ranked. */
+  guest: boolean;
 };
 
 export type LobbyActions = { leave(): void };
@@ -67,6 +70,21 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
   const statusWord = h('span', {});
   const status = h('p', { class: 'lobby-status' }, icon('signal'), statusWord);
   const leave = h('button', { class: 'btn lobby-leave', onClick: () => actions.leave() }, icon('door'), h('span', { text: 'Leave' }));
+  // What the race counts for: the badge, and the sentence a screen reader hears.
+  const badgeSlot = h('span', { class: 'lobby-badge' });
+  const about = h('p', { class: 'sr-only' });
+  let shownGuest: boolean | null = null;
+  const showKind = (guest: boolean): void => {
+    if (guest === shownGuest) return;
+    shownGuest = guest;
+    badgeSlot.replaceChildren(modeBadge(guest ? 'guest' : 'ranked'));
+    setText(
+      about,
+      guest
+        ? 'You’re racing as a guest: up to 8 beavers race on today’s river, a new round every minute. Guest races aren’t ranked; sign in to rank.'
+        : 'This is the ranked daily: up to 8 beavers race on today’s river, a new round every minute. Your best match today is your leaderboard score.'
+    );
+  };
 
   const el = h(
     'section',
@@ -74,8 +92,8 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
     h(
       'div',
       { class: 'panel lobby-card' },
-      h('p', { class: 'lobby-kind' }, modeBadge('ranked'), h('span', { class: 'lobby-live' }, h('i', { class: 'live-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: 'Live' })), h('span', { class: 'lobby-map', text: title })),
-      h('p', { class: 'sr-only', text: 'This is the ranked daily: up to 8 beavers race on today’s river, a new round every minute. Your best match today is your leaderboard score.' }),
+      h('p', { class: 'lobby-kind' }, badgeSlot, h('span', { class: 'lobby-live' }, h('i', { class: 'live-dot', attrs: { 'aria-hidden': 'true' } }), h('span', { text: 'Live' })), h('span', { class: 'lobby-map', text: title })),
+      about,
       heading,
       ring,
       h('div', { class: 'lobby-seats' }, h('p', { class: 'lobby-seats-head' }, icon('users'), seatsTag), roster, count),
@@ -113,6 +131,7 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
 
   const update = (next: LobbyModel): void => {
     model = next;
+    showKind(model.guest);
     const seats: HTMLElement[] = model.players.map((p) =>
       h(
         'li',
