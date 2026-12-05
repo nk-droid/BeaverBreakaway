@@ -275,6 +275,7 @@ describe('live net: realtime, gaps and polling', () => {
       { slot: 0, displayName: 'ann', isMe: true },
       { slot: 1, displayName: 'bob', isMe: false },
     ],
+    guest: false,
   };
   /** A snapshot read well after the deadlines unless `serverNowMs` says otherwise. */
   const snapshotOf = (inputs: { slot: number; from: number; directions: (number | null)[]; builds: number[] }[], confirmedThrough: number, serverNowMs = START + 30_000) => ({

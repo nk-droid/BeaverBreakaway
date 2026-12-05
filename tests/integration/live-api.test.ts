@@ -375,7 +375,7 @@ describe('POST /api/live/result', () => {
     assert.ok(standings[0]!.slot < standings[1]!.slot, 'ties keep slot order');
     assert.deepEqual(messages(w, matchId).filter((m) => m.t === 'result'), [{ t: 'result', matchId }], 'one result broadcast');
     const me = replies[2]!.body.me;
-    assert.deepEqual(me, { slot: slotOf.get('t2_c'), score: 3, personalBest: 3, improved: true, dailyRank: 3, participants: 4 });
+    assert.deepEqual(me, { slot: slotOf.get('t2_c'), score: 3, personalBest: 3, improved: true, dailyRank: 3, participants: 4, guest: false });
     assert.deepEqual(await w.p.redis.hGetAll(Keys.buckets(TODAY)), { '7': '2', '3': '1', '0': '1' });
     assert.ok((await checkRankingInvariants(w.p, TODAY)).ok);
 

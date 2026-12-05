@@ -69,6 +69,14 @@ export const openPrivacyDialog = (options: PrivacyOptions): HTMLDialogElement =>
         stored('clock', 'Each ranked round’s record', '(times, transcript hash, result)', '24 hours')
       ),
       h('p', { class: 'privacy-note' }, icon('device'), h('span', { text: 'On this device only: your settings, and your last ranked round until the server confirms it. Practice rounds are never sent anywhere.' })),
+      h(
+        'p',
+        { class: 'privacy-note' },
+        icon('user'),
+        h('span', {
+          text: 'Racing live without signing in: a one-way code made from Reddit’s visitor ID (never the ID itself), a made-up name and your inputs for each race, kept 2 days. Guest races are never ranked, and nothing links them to an account.',
+        })
+      ),
       h('h3', { text: 'Deleting your data' }),
       h('p', { text: 'Deletion removes your daily bests, ranking entries, streak days, saved replays, any active round and your profile. A few records are kept on purpose:' }),
       list([

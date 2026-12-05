@@ -3461,20 +3461,6 @@ dialog.settings {
 
 /* ------------------------------------------------------------ live daily (D-037) */
 
-/* A slot's shape glyph in its colour, outlined so it reads on light and dark (never colour alone). */
-.slot-dot {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 1.15em;
-  color: var(--slot, var(--wood-500));
-  font-size: 15px;
-  line-height: 1;
-  -webkit-text-stroke: 1px var(--wood-900);
-  paint-order: stroke fill;
-  text-shadow: 0 0 2px rgb(255 246 227 / 90%);
-}
-
 .page-lobby,
 .page-live-results {
   display: grid;
@@ -3501,6 +3487,11 @@ dialog.settings {
 /* The shared results pieces carry grid areas for the solo results page; here they simply stack. */
 .live-results-card > * {
   grid-area: auto;
+}
+
+/* The badge's holder lays out as if the badge sat in the row itself. */
+.lobby-badge {
+  display: contents;
 }
 
 .lobby-kind {
@@ -3660,13 +3651,18 @@ dialog.settings {
   box-shadow: 0 3px 0 var(--wood-900);
 }
 
-.lobby-stump .slot-dot {
-  font-size: 20px;
+/* A seated beaver: the beaver mark on the stump, ringed in its slot's colour (the name below says who, D-044). */
+.lobby-beaver .lobby-stump {
+  border-color: var(--slot, var(--wood-700));
+}
+
+.lobby-stump .icon-beaver {
+  width: 26px;
+  height: 26px;
 }
 
 .lobby-beaver[data-me='true'] .lobby-stump {
-  border-color: var(--gold-deep);
-  box-shadow: 0 0 0 3px var(--gold), 0 3px 0 var(--wood-900);
+  box-shadow: 0 0 0 2px var(--wood-900), 0 0 0 5px var(--gold), 0 3px 0 var(--wood-900);
 }
 
 .lobby-empty .lobby-stump {
@@ -3676,13 +3672,19 @@ dialog.settings {
   box-shadow: none;
 }
 
+/* Names wrap onto a second line rather than lose their end ("Lucky / Grebe"), then clip. */
 .lobby-name {
+  display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
   font-size: 13px;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .lobby-you {
@@ -3829,17 +3831,15 @@ dialog.settings {
   font-weight: 800;
 }
 
+/* The beaver's name, with a stripe of its slot's colour on the left (D-044). */
 .live-name {
+  padding-left: 10px;
+  box-shadow: inset 4px 0 0 var(--slot, transparent);
   text-align: left;
 }
 
-.live-name > span:not(.slot-dot) {
+.live-name > .lobby-you {
   margin-left: 6px;
-}
-
-.live-name .slot-dot {
-  display: inline-block;
-  vertical-align: -1px;
 }
 
 .live-place,
@@ -3932,14 +3932,16 @@ dialog.settings {
   pointer-events: none;
 }
 
+/* A beaver's name and banked score, with a stripe of its slot's colour; never a marker shape (D-044). */
 .live-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 9.5em;
-  padding: 2px 8px 2px 4px;
+  padding: 2px 8px 2px 9px;
   border-radius: 999px;
   background: rgb(43 26 14 / 72%);
+  box-shadow: inset 4px 0 0 var(--slot, transparent);
   color: var(--cream);
   font-size: clamp(11px, 1.5vmin, 14px);
   font-weight: 700;
@@ -3947,7 +3949,7 @@ dialog.settings {
 
 .live-chip[data-me='true'] {
   background: rgb(58 35 19 / 92%);
-  box-shadow: 0 0 0 2px var(--gold);
+  box-shadow: inset 4px 0 0 var(--slot, transparent), 0 0 0 2px var(--gold);
 }
 
 .live-chip-name {
@@ -3960,13 +3962,14 @@ dialog.settings {
   font-variant-numeric: tabular-nums;
 }
 
-/* Little room beside the mini-map: shape and score only (each chip keeps its full accessible name); "You" stays. */
-.live-standings[data-compact='true'] .live-chip[data-me='false'] .live-chip-name {
-  display: none;
+/* Little room beside the mini-map: a shortened name and the score (each chip keeps its full accessible name and tooltip). */
+.live-standings[data-compact='true'] .live-chip {
+  gap: 3px;
+  padding: 1px 6px 1px 8px;
 }
 
-.live-chip .slot-dot {
-  font-size: 13px;
+.live-standings[data-compact='true'] .live-chip-name {
+  max-width: 4.6em;
 }
 
 .live-play .play-toast {

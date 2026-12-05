@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ERROR_STATUS, type ApiError, type ErrorCode } from '../../shared/contracts/api.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
+import { guestSeatId } from '../storage/live.ts';
 
 /**
  * The one error envelope and the identity guards every route uses.
@@ -64,6 +65,33 @@ export const requireUser = (deps: Deps): { userId: string; username: string | un
   const { userId, username } = deps.context();
   if (!userId) return fail('AUTH_REQUIRED', 'Sign in to Reddit to play ranked');
   return { userId, username };
+};
+
+/** A live player: a signed-in user, or a logged-out guest known only by a hash of the trusted loid (D-046). */
+export type LivePlayer =
+  | { guest: false; seatId: string; userId: string; username: string | undefined }
+  | { guest: true; seatId: string; userId: undefined; username: undefined };
+
+const guestSeat = (loid: unknown): string | undefined =>
+  typeof loid === 'string' && loid.length > 0 && loid.length <= 256 ? guestSeatId(loid) : undefined;
+
+/**
+ * Live races only (D-046): the signed-in caller, else a logged-out guest
+ * whose seat ID is a hash of the platform's loid, else AUTH_REQUIRED. The
+ * loid comes from trusted context, never from a request, and is never kept.
+ */
+export const requireLivePlayer = (deps: Deps): LivePlayer => {
+  const { userId, username, loid } = deps.context();
+  if (userId) return { guest: false, seatId: userId, userId, username };
+  const seatId = guestSeat(loid);
+  if (seatId) return { guest: true, seatId, userId: undefined, username: undefined };
+  return fail('AUTH_REQUIRED', 'Sign in to Reddit to play ranked');
+};
+
+/** The caller's live seat ID if any (read-only views never fail for its absence). */
+export const liveSeatOf = (deps: Deps): string | undefined => {
+  const { userId, loid } = deps.context();
+  return userId || guestSeat(loid);
 };
 
 /** Server-side moderator check on every privileged handler. */

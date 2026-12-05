@@ -15,6 +15,11 @@
  *
  * Identity: cookie `u=<name>` (default `ann`; `u=none` is logged out;
  * `u=mod` is a moderator). Add `?u=<name>` to a page URL to set the cookie.
+ * Every browser also gets a `loid` cookie on its first page (Reddit's
+ * logged-out visitor ID, stable per browser), passed to the server as the
+ * trusted `loid`: with `u=none` that visitor races live as a guest (D-046).
+ * `?loid=<value>` sets it (letters, digits, `.`, `_`, `-`); `?loid=none`
+ * removes it, so `u=none` is then logged out with no loid (practice only).
  * The post is a seeded copy of content/fixtures/m0-fixture.json (or the
  * chosen daily) re-materialized for the current UTC day (dayKey, opensAt,
  * closesAt, content hash), stored with the contract's Keys and record
@@ -81,6 +86,7 @@
  * nobody is stuck mid-race. Bots move to the new platform on /__level.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomBytes } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, normalize } from 'node:path';
@@ -173,6 +179,13 @@ const userFrom = (cookie: string | undefined): User => {
   const bot = botUser(name);
   if (bot) return { id: bot.id, name: bot.name };
   return { id: `t2_${name}`, name };
+};
+
+/** The browser's logged-out visitor ID (D-046), as Reddit's trusted context would carry it. */
+const LOID_VALUE = /^[A-Za-z0-9._-]{1,80}$/;
+const loidFrom = (cookie: string | undefined): string | undefined => {
+  const value = /(?:^|;\s*)loid=([^;]*)/.exec(cookie ?? '')?.[1];
+  return value !== undefined && LOID_VALUE.test(value) ? value : undefined;
 };
 
 // ---------------------------------------------------------------- seed
@@ -597,6 +610,8 @@ app.all('/api/*', async (c) => {
   if (ctl.fail) return apiError(c, 'STORAGE_UNAVAILABLE', 'The game service is unavailable. Try again.', true, 500);
   platform.clock.set(now());
   const user = userFrom(c.req.header('cookie'));
+  // Any cookie user has a Reddit name in the fake, so leaderboards resolve it as Reddit would.
+  if (user && !platform.reddit.names.has(user.id)) platform.reddit.names.set(user.id, user.name);
   const path = new URL(c.req.url).pathname;
   if (MOCK_API) {
     if (c.req.method === 'GET' && path === '/api/bootstrap') return c.json(mockBootstrap(s, user));
@@ -608,6 +623,7 @@ app.all('/api/*', async (c) => {
     postId: post.postId,
     subredditName: SUBREDDIT,
     postData: post.postData,
+    loid: loidFrom(c.req.header('cookie')),
   };
   const submitting = c.req.method === 'POST' && path === '/api/runs/submit';
   if (submitting && user && ctl.failSubmitFor === user.name) {
@@ -645,14 +661,22 @@ app.get('/*', async (c) => {
   if (ext !== '.html') return c.body(new Uint8Array(body), 200, headers);
   const asked = url.searchParams.get('u');
   let cookie = c.req.header('cookie');
+  const cookies: string[] = [];
   if (asked !== null && /^[A-Za-z0-9_-]{1,20}$/.test(asked)) {
-    headers['set-cookie'] = `u=${asked}; Path=/; SameSite=Lax`;
+    cookies.push(`u=${asked}; Path=/; SameSite=Lax`);
     cookie = `u=${asked}`;
   }
+  // A loid per browser, kept across visits like Reddit's (D-046); ?loid= sets or (none) removes it.
+  const askedLoid = url.searchParams.get('loid');
+  if (askedLoid === 'none') cookies.push('loid=; Path=/; SameSite=Lax; Max-Age=0');
+  else if (askedLoid !== null && LOID_VALUE.test(askedLoid)) cookies.push(`loid=${askedLoid}; Path=/; SameSite=Lax; Max-Age=31536000`);
+  else if (!loidFrom(c.req.header('cookie'))) cookies.push(`loid=preview.${randomBytes(12).toString('base64url')}; Path=/; SameSite=Lax; Max-Age=31536000`);
   const s = await seedToday();
   const plan = rel === 'game.html' && url.searchParams.get('autopilot') === 'plan';
   const html = injectDevvit(body.toString('utf8'), url.origin, rel, userFrom(cookie), s, url.searchParams.get('nav') !== '0', plan);
-  return c.body(html, 200, headers);
+  const out = new Headers(headers);
+  for (const value of cookies) out.append('set-cookie', value);
+  return new Response(html, { status: 200, headers: out });
 });
 
 // ---------------------------------------------------------------- computer players

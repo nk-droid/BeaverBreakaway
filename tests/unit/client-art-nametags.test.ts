@@ -1,6 +1,6 @@
 /**
  * Live name tags (art lane): the words on a tag (me, a deleted seat, a
- * missing name, the 12-character rule, hidden characters), contrast on
+ * missing name's stand-in, the 12-character rule, hidden characters), contrast on
  * every ground, and the stacking that lifts overlapping tags apart.
  */
 import assert from 'node:assert/strict';
@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { PALETTE } from '../../src/client/game/art/core.ts';
 import { COMPACT_MAX_CHARS, DELETED_PLAYER_NAME, NAME_MAX_CHARS, nameTagText, stackTags, TAG_STYLE, type TagBox } from '../../src/client/game/art/nametags.ts';
 import { LIVE_TOMBSTONE_NAME } from '../../src/server/storage/live.ts';
+import { randomName, seatName } from '../../src/shared/names.ts';
 
 const hex = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 /** An rgba() or #hex colour composited over an opaque ground, as #hex. */
@@ -33,13 +34,15 @@ const contrast = (a: string, b: string): number => {
 const GROUNDS = [PALETTE.grass, PALETTE.grassDark, PALETTE.grassDeep, PALETTE.grassLight, PALETTE.grassSun, PALETTE.waterShallow, PALETTE.waterMid, PALETTE.waterDeep, PALETTE.path, PALETTE.treeDark];
 
 describe('live name tags', () => {
-  it('say You on my own beaver, keep the server’s tombstone for a deleted seat, and never show an empty name', () => {
+  it('say You on my own beaver, keep the server’s tombstone for a deleted seat, and give a missing name a stand-in', () => {
     assert.equal(DELETED_PLAYER_NAME, LIVE_TOMBSTONE_NAME, 'the same words the server stores');
     assert.deepEqual(nameTagText('beaverqueen', 3, { me: true }), { text: 'You', kind: 'me' });
     assert.deepEqual(nameTagText('Deleted player', 2), { text: 'Deleted player', kind: 'deleted' });
-    assert.deepEqual(nameTagText('', 4), { text: 'Beaver 5', kind: 'player' });
-    assert.deepEqual(nameTagText(null, 0), { text: 'Beaver 1', kind: 'player' });
-    assert.deepEqual(nameTagText('   ', 7), { text: 'Beaver 8', kind: 'player' });
+    // A stand-in, the same on every device: the seat's when the caller knows the match, else the slot's.
+    assert.deepEqual(nameTagText('', 4, { fallback: seatName('1765368000000-0', 4) }), { text: seatName('1765368000000-0', 4), kind: 'player' });
+    assert.deepEqual(nameTagText(null, 0), { text: randomName('slot:0'), kind: 'player' });
+    assert.deepEqual(nameTagText('   ', 7), { text: randomName('slot:7'), kind: 'player' });
+    assert.match(nameTagText('', 5).text, /^[A-Z][a-z]+ [A-Z][a-z]+$/, 'a friendly name, never "Beaver 6" or an ID');
   });
 
   it('shorten past 12 characters (8 when compact), counting characters rather than code units, and drop hidden ones', () => {

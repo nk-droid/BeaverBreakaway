@@ -232,6 +232,8 @@ export const devvitDeps: Deps = {
     postId: context.postId,
     subredditName: context.subredditName,
     postData: context.postData,
+    // Logged-out visitor ID from the signed request context; hashed into a guest seat only (D-046).
+    loid: context.loid,
   }),
   clock: { now: () => Date.now() },
   ids: { randomId: () => randomBytes(18).toString('base64url') },

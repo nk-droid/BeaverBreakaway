@@ -14,6 +14,7 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Browser } from 'playwright-core';
 import { build } from 'vite';
+import { randomName } from '../../src/shared/names.ts';
 
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -98,7 +99,7 @@ describe('live-match art in the browser', { skip }, () => {
         [
           [long.text, 'player'],
           ['Deleted player', 'deleted'],
-          ['Beaver 8', 'player'],
+          [randomName('slot:7'), 'player'],
           ['You', 'me'],
           ['mossy', 'player'],
         ]

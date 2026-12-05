@@ -5,7 +5,7 @@ import { ServerClock } from './clock.ts';
 import { chip } from './chips.ts';
 import { h, icon, setText } from './dom.ts';
 import { TRAINING_RIVER } from '../game/trainingRiver.ts';
-import { formatDay, formatDuration, noDailyCopy, playLabel, statusChips, statusLine } from './format.ts';
+import { formatDay, formatDuration, guestRace, noDailyCopy, playLabel, statusChips, statusLine } from './format.ts';
 import { describeMap, drawMapPreview, practiceMap, practiceTag } from './map-preview.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { openExpanded, postReference, promptSignIn } from './platform.ts';
@@ -160,8 +160,13 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
       }
     }
     const line = statusLine(boot, clock.now());
-    badge.dataset.mode = line.mode;
-    badge.replaceChildren(icon(line.mode === 'ranked' ? 'trophy' : 'leaf'), h('span', { text: line.mode === 'ranked' ? 'Ranked' : 'Practice' }));
+    // A logged-out visitor can race live as a guest, unranked (D-046).
+    const mode = guestRace(boot) ? 'guest' : line.mode;
+    badge.dataset.mode = mode;
+    badge.replaceChildren(
+      icon(mode === 'ranked' ? 'trophy' : mode === 'guest' ? 'user' : 'leaf'),
+      h('span', { text: mode === 'ranked' ? 'Ranked' : mode === 'guest' ? 'Guest' : 'Practice' })
+    );
     status.dataset.tone = line.tone;
     chips.replaceChildren(...statusChips(boot, clock.now()).map((c) => chip(c.icon, c.value, c.said, c.tone)));
     setText(statusText, line.detail);

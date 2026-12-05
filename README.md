@@ -13,7 +13,7 @@ Every player in a subreddit gets the same river valley each UTC day. Collect a t
 - A ranked round is exactly 60 seconds and cannot pause. Retry as often as you like; only your best verified score counts. Tied scores share a rank (1, 1, 3).
 - In a live race, logs and bridges are shared: anyone can cross a bridge anyone built. Bump a beaver that is carrying logs and up to 3 fly loose for anyone to grab (no bumps near the lodge).
 - On phones the camera follows your beaver, and a mini-map shows the whole valley: logs left, home, bridges and every beaver.
-- Logged-out visitors can practice. Ranked play needs a Reddit account.
+- Logged-out visitors can practice, and can race live as a guest under a friendly stand-in name ("Mossy Otter"). Guests are scored in the race but never ranked: the daily leaderboard needs a Reddit account.
 
 ## Features
 
@@ -23,7 +23,7 @@ Every player in a subreddit gets the same river valley each UTC day. Collect a t
 - Daily leaderboard with shared ranks, archive of past days as practice, streaks, native sharing
 - Seven reviewed launch maps across five map families, each balanced with engine-driven route simulation
 - Moderator tools: content queue with exact-hash approval, safe publishing and recovery, void, exclusions, audit and health
-- Keyboard and touch controls, a zoomed follow camera and mini-map on phones, reduced motion, sound toggle, 44 px targets, colour-blind-safe player colours with a hat and marker shape for each slot
+- Keyboard and touch controls, a zoomed follow camera and mini-map on phones, reduced motion, sound toggle, 44 px targets, colour-blind-safe player colours with a hat for each slot, and every racer named on screen (a marker shape for each slot on the mini-map)
 - Privacy page and complete deletion of your stored data
 
 ## How it is built

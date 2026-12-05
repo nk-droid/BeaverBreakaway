@@ -3,7 +3,9 @@ import { describe, it } from 'node:test';
 import type { ApiError, BootstrapResponse, LeaderboardResponse } from '../../src/shared/contracts/api.ts';
 import { Keys, Retention } from '../../src/shared/contracts/storage.ts';
 import { addDays, dayWindow } from '../../src/shared/contracts/time.ts';
-import { UNAVAILABLE_PLAYER, checkRankingInvariants } from '../../src/server/services/ranking.ts';
+import { standInName, standInSeed } from '../../src/server/services/names.ts';
+import { readModRankings } from '../../src/server/services/moderation.ts';
+import { checkRankingInvariants } from '../../src/server/services/ranking.ts';
 import { readStanding } from '../../src/server/services/standing.ts';
 import {
   NOON,
@@ -121,7 +123,7 @@ describe('GET /api/leaderboard: shared competition ranks', () => {
     assert.ok((await checkRankingInvariants(w.p, TODAY)).ok);
   });
 
-  it('shows a neutral name when an account cannot be resolved, never a raw ID (L07)', async () => {
+  it('shows a stand-in name when an account cannot be resolved, never a raw ID (L07, D-045)', async () => {
     const w = await world();
     w.p.reddit.names.set('t2_named', 'Named');
     await play(w, [
@@ -140,12 +142,22 @@ describe('GET /api/leaderboard: shared competition ranks', () => {
       res.body.rows.map((r) => [r.displayName, r.score]),
       [
         ['Named', 15],
-        [UNAVAILABLE_PLAYER, 12],
-        [UNAVAILABLE_PLAYER, 9],
+        [standInName(TODAY, 't2_deleted'), 12],
+        [standInName(TODAY, 't2_flaky'), 9],
       ]
     );
+    for (const row of res.body.rows.slice(1)) assert.match(row.displayName, /^[A-Z][a-z]+ [A-Z][a-z]+$/, 'a friendly "Adjective Animal" stand-in');
     assert.equal(res.body.me, null, 'logged out: no own row');
     assert.ok(!JSON.stringify(res.body).includes('t2_'), 'no user ID leaks');
+    // The same account the same day keeps its stand-in; another day it gets a different seed.
+    assert.equal((await board(w)).body.rows[1]?.displayName, standInName(TODAY, 't2_deleted'));
+    assert.notEqual(standInSeed(TODAY, 't2_deleted'), standInSeed(YESTERDAY, 't2_deleted'), 'seeded per day, so days are not linked');
+    assert.doesNotMatch(standInSeed(TODAY, 't2_deleted'), /t2_/, 'the seed is a hash, not the ID');
+    // Moderators see the same stand-in, marked as one, so a reported row can be matched.
+    assert.deepEqual(
+      (await readModRankings(w.p, TODAY, 1)).rows.map((r) => r.displayName),
+      ['Named', `${standInName(TODAY, 't2_deleted')} (name unavailable)`, `${standInName(TODAY, 't2_flaky')} (name unavailable)`]
+    );
   });
 
   it('validates page and day (D-025)', async () => {

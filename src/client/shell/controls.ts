@@ -1,9 +1,10 @@
 import { h, icon } from './dom.ts';
 import type { PlayMode } from './format.ts';
+import type { IconName } from './icons.ts';
 import { controlScheme, controlsOverride, currentEnv, deviceClass, type ControlsSetting } from './device.ts';
 import type { SettingsStore } from './settings.ts';
 
-/** Small shared controls: the sound toggle and the ranked/practice badge. */
+/** Small shared controls: the sound toggle and the ranked/practice/guest badge. */
 
 /** A sound toggle with icon and text; state lives in settings. */
 export const soundToggle = (settings: SettingsStore, compact = false): { el: HTMLButtonElement; destroy(): void } => {
@@ -22,14 +23,18 @@ export const soundToggle = (settings: SettingsStore, compact = false): { el: HTM
   return { el, destroy: off };
 };
 
-/** "Ranked" (trophy, solid) or "Practice" (leaf, dashed): icon, word and shape. */
-export const modeBadge = (mode: PlayMode): HTMLSpanElement =>
-  h(
-    'span',
-    { class: 'mode-badge', data: { mode } },
-    icon(mode === 'ranked' ? 'trophy' : 'leaf'),
-    h('span', { text: mode === 'ranked' ? 'Ranked' : 'Practice' })
-  );
+/** What a badge says a round counts for: a logged-out guest races live, unranked (D-046). */
+export type BadgeMode = PlayMode | 'guest';
+
+const BADGES: Readonly<Record<BadgeMode, { icon: IconName; word: string }>> = {
+  ranked: { icon: 'trophy', word: 'Ranked' },
+  practice: { icon: 'leaf', word: 'Practice' },
+  guest: { icon: 'user', word: 'Guest' },
+};
+
+/** "Ranked" (trophy, solid), "Practice" (leaf, dashed) or "Guest" (person, river blue): icon, word and shape. */
+export const modeBadge = (mode: BadgeMode): HTMLSpanElement =>
+  h('span', { class: 'mode-badge', data: { mode } }, icon(BADGES[mode].icon), h('span', { text: BADGES[mode].word }));
 
 /** Whether this device steers with the touch joystick (D-036), honouring the setting and URL override. */
 export const detectTouch = (controls: ControlsSetting = 'auto'): boolean =>

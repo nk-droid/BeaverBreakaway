@@ -5,7 +5,7 @@ import type { ServerClock } from '../clock.ts';
 import { modeBadge } from '../controls.ts';
 import { h, icon, setText } from '../dom.ts';
 import { TRAINING_RIVER } from '../../game/trainingRiver.ts';
-import { formatDay, formatDuration, noDailyCopy, rankedAvailability, statusChips, statusLine, type PlayMode } from '../format.ts';
+import { formatDay, formatDuration, guestRace, noDailyCopy, rankedAvailability, statusChips, statusLine, type PlayMode } from '../format.ts';
 import { describeMap, drawMapPreview, practiceMap, practiceTag } from '../map-preview.ts';
 import { moderatorEntry } from '../../moderator/entry.ts';
 import { pageClass, type View } from './view.ts';
@@ -136,34 +136,41 @@ const noDailyView = (boot: BootstrapResponse, clock: ServerClock, actions: Launc
   };
 };
 
-/** The expanded launch screen: today's map, status, standing and the way in. */
+/**
+ * The expanded launch screen: today's map, status, standing and the way in.
+ * A logged-out visitor on an open daily races live as a guest (D-046): the
+ * same "Race live" button, a Guest badge, and "Sign in to rank" beside it.
+ */
 export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions: LaunchActions, notice?: HTMLElement): View => {
   if (!boot.challenge) return noDailyView(boot, clock, actions, notice);
   const challenge = boot.challenge;
   const manifest = challenge?.manifest ?? null;
   const ranked = rankedAvailability(boot).ranked;
+  const guest = !ranked && actions.live === true && guestRace(boot);
   const line = statusLine(boot, clock.now());
-  const mode: PlayMode = ranked ? 'ranked' : 'practice';
+  const mode: PlayMode = ranked || guest ? 'ranked' : 'practice';
 
   const canvas = h('canvas', { class: 'map-preview', role: 'img', label: manifest ? describeMap(manifest) : 'No map' });
   const mapWrap = h('div', { class: 'launch-map' }, canvas);
 
   const player = boot.player;
-  const live = ranked && actions.live === true;
+  const live = (ranked || guest) && actions.live === true;
   const play = h(
     'button',
     { class: `btn btn-primary launch-play${live ? ' is-live' : ''}`, onClick: () => actions.play(mode) },
     icon('play'),
-    h('span', { text: ranked ? (live ? 'Race live' : player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' }),
+    h('span', { text: live ? 'Race live' : ranked ? (player.best !== null ? 'Beat your best' : 'Play ranked') : 'Practice' }),
     live ? h('span', { class: 'live-dot', attrs: { 'aria-hidden': 'true' } }) : null,
     // The mode's rules, for screen readers (the Rules screen has them for everyone).
     h('span', {
       class: 'sr-only',
-      text: ranked
-        ? live
-          ? ': up to 8 beavers, a new round every minute. Your best match counts.'
-          : ': 60 seconds, no pausing. Only your best run counts.'
-        : ': never ranked.',
+      text: guest
+        ? ': up to 8 beavers, a new round every minute. As a guest you race with everyone, but your score is not ranked.'
+        : ranked
+          ? live
+            ? ': up to 8 beavers, a new round every minute. Your best match counts.'
+            : ': 60 seconds, no pausing. Only your best run counts.'
+          : ': never ranked.',
     })
   );
   const nextTime = h('time', { text: '—' });
@@ -188,9 +195,19 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
       h(
         'div',
         { class: 'status', data: { tone: line.tone } },
-        modeBadge(line.mode),
+        modeBadge(guest ? 'guest' : line.mode),
         h('span', { class: 'status-chips', attrs: { 'aria-hidden': 'true' } }, ...chips.map((c) => chip(c.icon, c.value, c.said, c.tone))),
-        h('span', { class: 'status-text sr-only', role: 'status', text: [line.detail, ...chips.filter((c) => c.icon === 'flame').map((c) => `${c.said}.`)].join(' ') })
+        h('span', {
+          class: 'status-text sr-only',
+          role: 'status',
+          text: [
+            guest ? 'Racing as a guest: your races are not ranked until you sign in.' : '',
+            line.detail,
+            ...chips.filter((c) => c.icon === 'flame').map((c) => `${c.said}.`),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        })
       ),
       !player.signedIn && challenge?.competition.state === 'OPEN' && boot.features.ranked
         ? h('button', { class: 'btn btn-quiet sign-in', onClick: () => actions.signIn() }, icon('signIn'), h('span', { text: 'Sign in to rank' }))
@@ -199,7 +216,7 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
       h(
         'div',
         { class: 'launch-more' },
-        ranked ? tile('leaf', 'Practice', () => actions.play('practice')) : null,
+        ranked || guest ? tile('leaf', 'Practice', () => actions.play('practice')) : null,
         tile('help', 'Rules', () => actions.help()),
         tile('podium', 'Ranks', () => actions.leaderboard()),
         // A70: moderators only; the tools load on demand and the server re-checks authority.

@@ -1,7 +1,7 @@
 import { buildHintLabel, type BuildHint, type InputController } from '../input/controller.ts';
 import { PAD_CENTRE, PAD_LABELS, padCellFor } from '../input/pad.ts';
 import { keycap } from './chips.ts';
-import { modeBadge, soundToggle } from './controls.ts';
+import { modeBadge, soundToggle, type BadgeMode } from './controls.ts';
 import { controlScheme, controlsOverride, currentEnv, deviceClass, playLayout } from './device.ts';
 import { h, icon, setText } from './dom.ts';
 import type { PlayMode } from './format.ts';
@@ -34,6 +34,8 @@ export type PlayStage = {
 
 export type PlayStageOptions = {
   mode: PlayMode;
+  /** The HUD's badge when it differs from the mode (a guest's live race, D-046). */
+  badge?: BadgeMode;
   input: InputController;
   settings: SettingsStore;
   /** Practice only: shows an End button. */
@@ -79,7 +81,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     'header',
     { class: 'play-hud', label: 'Round status' },
     h('div', { class: 'hud-stats' }, time.el, banked.el, carried.el),
-    h('div', { class: 'hud-tools' }, modeBadge(options.mode), sound.el)
+    h('div', { class: 'hud-tools' }, modeBadge(options.badge ?? options.mode), sound.el)
   );
 
   const gameHost = h('div', { class: 'play-game' });

@@ -10,7 +10,7 @@ import {
   describeUnavailable,
   submissionOutcome,
 } from '../../src/client/shell/errors.ts';
-import { formatDay, formatDuration, playLabel, rankedAvailability, statusChips, statusLine } from '../../src/client/shell/format.ts';
+import { formatDay, formatDuration, guestRace, playLabel, rankedAvailability, statusChips, statusLine } from '../../src/client/shell/format.ts';
 import { parseSettings } from '../../src/client/shell/settings.ts';
 import { takeRoute, writeRoute } from '../../src/client/shell/storage.ts';
 import { ERROR_STATUS, type BootstrapResponse, type ErrorCode } from '../../src/shared/contracts/api.ts';
@@ -91,6 +91,14 @@ describe('shell formatting', () => {
     assert.deepEqual(rankedAvailability(boot({ challenge: false })), { ranked: false, reason: 'unavailable' });
   });
 
+  it('offers a logged-out visitor a guest race only where a signed-in player could race ranked (D-046)', () => {
+    assert.equal(guestRace(boot({ signedIn: false })), true);
+    assert.equal(guestRace(boot({})), false, 'signed in: ranked, not a guest');
+    for (const blocked of [{ state: 'GRACE' as const }, { canonical: false }, { ranked: false }, { challenge: false }]) {
+      assert.equal(guestRace(boot({ signedIn: false, ...blocked })), false, JSON.stringify(blocked));
+    }
+  });
+
   it('describes every competition state without invented statistics', () => {
     const open = statusLine(boot({ participants: 1 }), NOW);
     assert.equal(open.mode, 'ranked');
@@ -143,7 +151,8 @@ describe('shell formatting', () => {
     assert.equal(playLabel(null), 'Play');
     assert.equal(playLabel(boot({})), 'Play');
     assert.equal(playLabel(boot({ best: 9 })), 'Beat your best');
-    assert.equal(playLabel(boot({ signedIn: false })), 'Practice');
+    assert.equal(playLabel(boot({ signedIn: false })), 'Play', 'a guest can race live (D-046)');
+    assert.equal(playLabel(boot({ signedIn: false, state: 'FINAL' })), 'Practice');
     assert.equal(playLabel(boot({ state: 'FINAL' })), 'Practice');
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { InputSample } from '../../shared/contracts/engine.ts';
 import {
   LIVE_RETENTION_MS,
@@ -33,6 +34,16 @@ export const LIVE_MATCH_ID = /^\d{10,15}-\d{1,4}$/;
 export const LIVE_TOMBSTONE_NAME = 'Deleted player';
 export const liveTombstoneId = (slot: number): string => `deleted:${slot}`;
 export const isLiveTombstone = (userId: string): boolean => userId.startsWith('deleted:');
+
+/**
+ * A logged-out guest's live seat (D-046): `guest:` and the first 16 hex
+ * characters of SHA-256 over the loid. The loid itself is never stored;
+ * the seat ID keys the guest's match pointer, rate limits and stand-in name.
+ */
+export const GUEST_SEAT = /^guest:[0-9a-f]{16}$/;
+export const guestSeatId = (loid: string): string =>
+  `guest:${createHash('sha256').update(`bb-guest:${loid}`).digest('hex').slice(0, 16)}`;
+export const isGuestSeat = (seatId: string): boolean => seatId.startsWith('guest:');
 
 /** Deterministic match ID for a round's room: `${roundStartMs}-${roomIndex}`. */
 export const liveMatchId = (roundStartMs: number, roomIndex: number): string => `${roundStartMs}-${roomIndex}`;
