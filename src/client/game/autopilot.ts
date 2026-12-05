@@ -1,8 +1,5 @@
-import { runAutopilot } from '../../shared/challenges/autopilot.ts';
-import { strategiesFor } from '../../shared/challenges/routes.ts';
 import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 import type { Game } from '../../shared/contracts/engine.ts';
-import type { DailyManifest } from '../../shared/contracts/manifest.ts';
 import { quantizeDirection } from '../input/quantize.ts';
 import type { ControlSource } from './driver.ts';
 
@@ -57,20 +54,23 @@ export const createAutopilot = (route: readonly RouteStep[], game: () => Game): 
   };
 };
 
+/** A planned route: the preview harness's `__bbPlan` (direction and build per input sample, for one content hash). */
+export type PlannedRoute = { contentHash: string; frames: readonly (readonly [number, 0 | 1])[] };
+
 /**
- * Any daily (harness `?autopilot=plan`): the content simulator's best
- * route that builds a bridge (or its best route, if none does), replayed
- * sample by sample. Like the scripted pilot it only produces input samples.
+ * Any daily (harness `?autopilot=plan`): replays, sample by sample, the
+ * route the preview harness planned for this map with the content
+ * simulator (its best route that builds a bridge). The planning stays in
+ * the harness, so the client bundle carries none of it. A plan for another
+ * map is ignored (the beaver stays put).
  */
-export const createPlanAutopilot = (manifest: DailyManifest): ControlSource => {
-  const runs = strategiesFor(manifest).map((plan) => runAutopilot(manifest, plan));
-  const building = runs.filter((run) => run.summary.bridgesBuilt > 0);
-  const best = (building.length > 0 ? building : runs).reduce((a, b) => (b.summary.score > a.summary.score ? b : a));
+export const createPlanAutopilot = (contentHash: string, plan: PlannedRoute | undefined): ControlSource => {
+  const frames = plan?.contentHash === contentHash ? plan.frames : [];
   let next = 0;
   return () => {
-    const frame = best.frames[next];
+    const frame = frames[next];
     next += 1;
-    return frame ? { direction: frame.direction, build: frame.build } : { direction: IDLE_DIRECTION, build: false };
+    return frame ? { direction: frame[0], build: frame[1] === 1 } : { direction: IDLE_DIRECTION, build: false };
   };
 };
 

@@ -50,7 +50,8 @@
  * `globalThis.__fx` and follows expanded-mode requests to the game page
  * (add `?nav=0` to stay on the card). Pages also get `__bbDebug = true`,
  * which enables harness-only switches on game.html: `?autopilot=1` plays
- * the m0 route by itself, `?fps=30|60|120` fixes Phaser's frame rate, and
+ * the m0 route by itself, `?autopilot=plan` plays any map along the content
+ * simulator's best route (planned here and injected as `__bbPlan`), `?fps=30|60|120` fixes Phaser's frame rate, and
  * the finished transcript is left in `globalThis.__bbLastRun`.
  *
  * Live matches (C7, D-037) use the real /api/live routes, scored by the
@@ -71,6 +72,8 @@ import { serve } from '@hono/node-server';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { createApp } from '../src/server/app.ts';
+import { runAutopilot } from '../src/shared/challenges/autopilot.ts';
+import { strategiesFor } from '../src/shared/challenges/routes.ts';
 import { createTestPlatform } from '../src/server/platform/fakes.ts';
 import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } from '../src/shared/contracts/api.ts';
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
@@ -392,7 +395,25 @@ const effectRecorder = (follow: boolean): void => {
   });
 };
 
-const injectDevvit = (html: string, origin: string, page: string, user: User, s: Seed, follow: boolean): string => {
+/**
+ * The route `?autopilot=plan` replays on game.html: the content simulator's
+ * best route for the map that builds a bridge (or its best route if none
+ * does), as direction and build per input sample. Planned once per map.
+ */
+const plans = new Map<string, { contentHash: string; frames: [number, 0 | 1][] }>();
+const planFor = (manifest: DailyManifest): { contentHash: string; frames: [number, 0 | 1][] } => {
+  let plan = plans.get(manifest.contentHash);
+  if (!plan) {
+    const runs = strategiesFor(manifest).map((strategy) => runAutopilot(manifest, strategy));
+    const building = runs.filter((run) => run.summary.bridgesBuilt > 0);
+    const best = (building.length > 0 ? building : runs).reduce((a, b) => (b.summary.score > a.summary.score ? b : a));
+    plan = { contentHash: manifest.contentHash, frames: best.frames.map((f) => [f.direction, f.build ? 1 : 0]) };
+    plans.set(manifest.contentHash, plan);
+  }
+  return plan;
+};
+
+const injectDevvit = (html: string, origin: string, page: string, user: User, s: Seed, follow: boolean, plan = false): string => {
   const post = currentPost(s);
   const devvit = {
     context: {
@@ -410,7 +431,8 @@ const injectDevvit = (html: string, origin: string, page: string, user: User, s:
     token: 'preview',
   };
   const json = JSON.stringify(devvit).replace(/</g, '\\u003c');
-  const script = `<script>globalThis.devvit=${json};globalThis.__bbDebug=true;(${effectRecorder.toString()})(${follow});(${realtimeShim.toString()})();</script>`;
+  const planned = plan ? `globalThis.__bbPlan=${JSON.stringify(planFor(s.manifest))};` : '';
+  const script = `<script>globalThis.devvit=${json};globalThis.__bbDebug=true;${planned}(${effectRecorder.toString()})(${follow});(${realtimeShim.toString()})();</script>`;
   return html.replace('<head>', `<head>${script}`);
 };
 
@@ -542,7 +564,8 @@ app.get('/*', async (c) => {
     cookie = `u=${asked}`;
   }
   const s = await seedToday();
-  const html = injectDevvit(body.toString('utf8'), url.origin, rel, userFrom(cookie), s, url.searchParams.get('nav') !== '0');
+  const plan = rel === 'game.html' && url.searchParams.get('autopilot') === 'plan';
+  const html = injectDevvit(body.toString('utf8'), url.origin, rel, userFrom(cookie), s, url.searchParams.get('nav') !== '0', plan);
   return c.body(html, 200, headers);
 });
 

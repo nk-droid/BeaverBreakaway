@@ -2,7 +2,7 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BuildHint } from '../input/controller.ts';
 import type { GameHooks, GameSession } from '../shell/session.ts';
 import { setSoundEnabled, sfx, unlockAudio } from './audio.ts';
-import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot, createPlanAutopilot } from './autopilot.ts';
+import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot, createPlanAutopilot, type PlannedRoute } from './autopilot.ts';
 import { RoundDriver, type ControlSource } from './driver.ts';
 import { announcementFor, buildHintOf, hudStateOf, sameHint, toastFor } from './hud.ts';
 
@@ -20,6 +20,8 @@ type DebugGlobals = {
   __bbDebug?: boolean;
   __bbLastRun?: unknown;
   __bbRuntime?: GameRuntime;
+  /** Set by the preview harness for `?autopilot=plan`. */
+  __bbPlan?: PlannedRoute;
 };
 
 const debugGlobals = (): DebugGlobals => globalThis as unknown as DebugGlobals;
@@ -56,7 +58,7 @@ export class GameRuntime {
     let driver: RoundDriver | null = null;
     const input: ControlSource =
       pilot === 'plan'
-        ? createPlanAutopilot(session.manifest)
+        ? createPlanAutopilot(session.manifest.contentHash, debugGlobals().__bbPlan)
         : this.autopilot
           ? createAutopilot(pilot === 'hoard' ? HOARD_ROUTE : SHORTCUT_ROUTE, () => (driver as RoundDriver).game)
           : () => session.input.sample();
