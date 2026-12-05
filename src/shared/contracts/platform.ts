@@ -108,6 +108,12 @@ export type RequestContext = {
   subredditName: string | undefined;
   /** The current post's public post data as delivered by the platform (untrusted shape; parse it). */
   postData: unknown;
+  /**
+   * Reddit's logged-out visitor ID (signed-in users have one too). Used only
+   * for a logged-out guest's live seat, and only hashed (D-046); never
+   * stored, logged or ranked. Absent when the platform sends none.
+   */
+  loid?: string | undefined;
 };
 
 export interface ClockPort {

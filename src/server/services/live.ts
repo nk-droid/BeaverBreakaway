@@ -23,8 +23,8 @@ import {
 } from '../../shared/contracts/live.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { competitionState, dayKeyOf, dayWindow, isoOf } from '../../shared/contracts/time.ts';
-import { seatName } from '../../shared/names.ts';
-import { fail, requireUser } from '../routes/http.ts';
+import { distinctName, seatName } from '../../shared/names.ts';
+import { fail, liveSeatOf, requireLivePlayer } from '../routes/http.ts';
 import {
   abort,
   commit,
@@ -43,6 +43,7 @@ import {
   readSlotInputs,
   storeFirstSamples,
   encodeSample,
+  isGuestSeat,
   isLiveTombstone,
   LIVE_TOMBSTONE_NAME,
   liveTombstoneId,
@@ -51,7 +52,7 @@ import {
   type TxWriter,
 } from '../storage/index.ts';
 import type { LiveScorer } from './live-engine.ts';
-import { standInName } from './names.ts';
+import { standInSeed } from './names.ts';
 import { liveSourceId, recordLiveScore } from './ranking.ts';
 import { BUSY_RETRY_MS, UNAVAILABLE_MESSAGES, resolvePostChallenge } from './session.ts';
 import { readStanding } from './standing.ts';
@@ -62,6 +63,8 @@ import { readStanding } from './standing.ts';
  * replays every slot's stored inputs with the shared live engine and records
  * each player's score through the daily ranking machinery. Identity, day and
  * match membership come only from trusted context and stored records.
+ * Logged-out guests (D-046) hold seats keyed by a hash of their loid: they
+ * race and are scored like anyone, but their scores are never recorded.
  */
 
 const SAMPLES = 600;
@@ -119,6 +122,7 @@ const joinResponse = (match: LiveMatchRecord, userId: string, now: number): Live
   contentHash: match.contentHash,
   rulesVersion: RULES_LIVE,
   players: playersOf(match, userId),
+  guest: isGuestSeat(userId),
 });
 
 const isObj = (value: unknown): value is Record<string, unknown> =>
@@ -169,9 +173,15 @@ type JoinDecision = { kind: 'joined' | 'existing'; match: LiveMatchRecord } | { 
  * The post must be today's canonical open daily and the round must start
  * before the day's close. Joining closes LIVE_RULES.joinCloseMs before a
  * round (inclusive): later joins go to the round after.
+ *
+ * A seat is named with the Reddit username, else the name lookup, else a
+ * stand-in (D-045). A guest (D-046) always gets the stand-in for its seat
+ * hash, takes only a room with fewer than LIVE_RULES.maxGuests guests (else
+ * opens the next room, like any overflow) and is not put in the seat index.
  */
 export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
-  const { userId, username } = requireUser(deps);
+  const player = requireLivePlayer(deps);
+  const userId = player.seatId;
   const now = deps.clock.now();
   const limit = await consumeRateLimit(deps, 'join', userId, now);
   if (!limit.allowed) return fail('RATE_LIMITED', 'Too many joins. Try again shortly.', limit.retryAfterMs);
@@ -191,10 +201,16 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
   }
   const start = nextRoundStart(now);
   if (start >= day.closesAt) return fail('DAILY_CLOSED', "Today's last live round has already started. A new daily opens at 00:00 UTC.");
-  // The Reddit username, else the name lookup, else the account's stand-in for the day (D-045).
-  const found = username ?? (await deps.reddit.displayName(userId).catch(() => null));
-  const displayName = found && found.trim().length > 0 ? found : standInName(manifest.dayKey, userId);
-  await pruneSeatIndex(deps, userId, now);
+  const known = player.guest ? null : (player.username ?? (await deps.reddit.displayName(player.userId).catch(() => null)));
+  const nameSeed = player.guest ? player.seatId : standInSeed(manifest.dayKey, player.userId);
+  /** The seat's name in a room: the account's own, else a stand-in no one else in the room has. */
+  const nameIn = (room: LiveMatchRecord | null): string =>
+    known && known.trim().length > 0 ? known : distinctName(nameSeed, room?.slots.map((seat) => seat.displayName) ?? []);
+  /** A room this player may take a seat in. */
+  const fits = (room: LiveMatchRecord): boolean =>
+    room.slots.length < LIVE_RULES.maxPlayers &&
+    (!player.guest || room.slots.filter((seat) => isGuestSeat(seat.userId)).length < LIVE_RULES.maxGuests);
+  if (!player.guest) await pruneSeatIndex(deps, userId, now);
 
   for (let round = 0; round < 8; round += 1) {
     // Choose a target outside the transaction, then watch only what the seat
@@ -202,7 +218,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
     // room (its seats) and the caller's pointer (one seat per player).
     const rooms = await readRoundRooms(deps.redis, start);
     const matches = await Promise.all(rooms.map((room) => readMatch(deps, room.matchId)));
-    const openIndex = matches.findIndex((match) => match !== null && match.slots.length < LIVE_RULES.maxPlayers);
+    const openIndex = matches.findIndex((match) => match !== null && fits(match));
     const roomIndex =
       openIndex >= 0 ? rooms[openIndex]!.roomIndex : rooms.length === 0 ? 0 : Math.max(...rooms.map((room) => room.roomIndex)) + 1;
     const matchId = liveMatchId(start, roomIndex);
@@ -215,14 +231,14 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
         if (mine) return abort({ kind: 'existing', match: mine });
         if ((await readRoundRooms(deps.redis, start)).map((room) => room.matchId).join() !== roomSet) return abort({ kind: 'retry' });
         const target = await readMatch(deps, matchId);
-        const seat = { userId, displayName, joinedAt: now };
+        const seat = { userId, displayName: nameIn(target), joinedAt: now };
         if (openIndex >= 0) {
-          if (!target || target.slots.length >= LIVE_RULES.maxPlayers) return abort({ kind: 'retry' });
+          if (!target || !fits(target)) return abort({ kind: 'retry' });
           const joined: LiveMatchRecord = { ...target, slots: [...target.slots, seat] };
           return commit<JoinDecision>({ kind: 'joined', match: joined }, async (tx) => {
             await putMatch(tx, joined);
             await tx.set(LiveKeys.current(userId), joined.matchId, { expireAtMs: liveExpiresAt(start) });
-            await indexSeat(tx, userId, joined.matchId, start);
+            if (!player.guest) await indexSeat(tx, userId, joined.matchId, start);
           });
         }
         if (target) return abort({ kind: 'retry' });
@@ -241,7 +257,7 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
           await tx.zAdd(LiveKeys.round(start), { member: matchId, score: roomIndex });
           await tx.expireAt(LiveKeys.round(start), liveExpiresAt(start));
           await tx.set(LiveKeys.current(userId), matchId, { expireAtMs: liveExpiresAt(start) });
-          await indexSeat(tx, userId, matchId, start);
+          if (!player.guest) await indexSeat(tx, userId, matchId, start);
         });
       },
       { maxRetries: 3 }
@@ -265,7 +281,8 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
  * input exists yet), then broadcasts the roster. Idempotent.
  */
 export const leaveLive = async (deps: Deps, body: unknown): Promise<LiveLeaveResponse> => {
-  const { userId } = requireUser(deps);
+  const player = requireLivePlayer(deps);
+  const userId = player.seatId;
   const { matchId } = parseMatchRequest(body);
   const now = deps.clock.now();
   type Leave = { kind: 'left'; match: LiveMatchRecord } | { kind: 'noop' } | { kind: 'missing' } | { kind: 'started' };
@@ -280,7 +297,7 @@ export const leaveLive = async (deps: Deps, body: unknown): Promise<LiveLeaveRes
     return commit<Leave>({ kind: 'left', match: left }, async (tx) => {
       await putMatch(tx, left);
       if (pointer === matchId) await tx.del(LiveKeys.current(userId));
-      await tx.zRem(LiveKeys.userMatches(userId), [matchId]);
+      if (!player.guest) await tx.zRem(LiveKeys.userMatches(userId), [matchId]);
     });
     // Joiners to the same room rewrite its record, so a leave gets the join's retry budget.
   }, { maxRetries: 6 });
@@ -345,7 +362,7 @@ const runsOf = (samples: readonly number[]): number[][] => {
  * consecutive runs. A few Redis commands per call.
  */
 export const submitLiveInputs = async (deps: Deps, body: unknown): Promise<LiveInputAck> => {
-  const { userId } = requireUser(deps);
+  const userId = requireLivePlayer(deps).seatId;
   const batch = parseLiveInputBatch(body);
   const now = deps.clock.now();
   const limit = await consumeRateLimit(deps, 'inputs', userId, now);
@@ -407,7 +424,7 @@ export const liveSnapshot = async (deps: Deps, matchId: string, sinceRaw: string
   const match = LIVE_MATCH_ID.test(matchId) ? await readMatch(deps, matchId) : null;
   if (!match) return fail('NOT_FOUND', 'That match does not exist.');
   const now = deps.clock.now();
-  const userId = deps.context().userId || undefined;
+  const userId = liveSeatOf(deps);
   const stored = await Promise.all(match.slots.map((_, slot) => readSlotInputs(deps.redis, matchId, slot)));
   const inputs = stored.map((samples, slot) => {
     const held = [...samples.keys()].filter((sample) => sample >= since);
@@ -497,11 +514,11 @@ export const namedResult = (result: StoredLiveResult, match: LiveMatchRecord): S
   })),
 });
 
-/** Records one slot's score on the daily leaderboard (idempotent). */
+/** Records one slot's score on the daily leaderboard (idempotent). Tombstones and guests (D-046) are never recorded. */
 const recordSlot = async (deps: Deps, match: LiveMatchRecord, result: StoredLiveResult, slot: number): Promise<void> => {
   const seat = match.slots[slot];
   const standing = result.standings.find((s) => s.slot === slot);
-  if (!seat || !standing || isLiveTombstone(seat.userId)) return;
+  if (!seat || !standing || isLiveTombstone(seat.userId) || isGuestSeat(seat.userId)) return;
   const outcome = await recordLiveScore(deps, {
     day: match.dayKey,
     userId: seat.userId,
@@ -533,10 +550,12 @@ const recordAll = async (deps: Deps, match: LiveMatchRecord, result: StoredLiveR
  * POST /api/live/result { matchId }. After resultAt: computes the result
  * once (or reads it), records scores (the storing call records every slot
  * and broadcasts { t:'result' }; every caller also records its own slot),
- * and answers with the standings plus `me` for a caller in the match.
+ * and answers with the standings plus `me` for a caller in the match. A
+ * guest's `me` (D-046) is its match score only: never a daily best or rank.
  */
 export const liveResult = async (deps: Deps, engine: LiveScorer, body: unknown): Promise<LiveResultResponse> => {
-  const { userId } = requireUser(deps);
+  const player = requireLivePlayer(deps);
+  const userId = player.seatId;
   const { matchId } = parseMatchRequest(body);
   const match = await readMatch(deps, matchId);
   if (!match) return fail('NOT_FOUND', 'That match does not exist.');
@@ -560,7 +579,10 @@ export const liveResult = async (deps: Deps, engine: LiveScorer, body: unknown):
 
   let me: LiveResultResponse['me'] = null;
   const mine = result.standings.find((s) => s.slot === slot);
-  if (slot >= 0 && mine) {
+  if (slot >= 0 && mine && player.guest) {
+    const { participants } = await readStanding(deps, match.dayKey, undefined);
+    me = { slot, score: mine.score, personalBest: mine.score, improved: false, dailyRank: null, participants, guest: true };
+  } else if (slot >= 0 && mine) {
     const [best, standing] = await Promise.all([readBest(deps, match.dayKey, userId), readStanding(deps, match.dayKey, userId)]);
     const ranked = best !== null && !best.excluded;
     me = {
@@ -570,6 +592,7 @@ export const liveResult = async (deps: Deps, engine: LiveScorer, body: unknown):
       improved: ranked && best.runId === liveSourceId(matchId, slot),
       dailyRank: standing.rank,
       participants: standing.participants,
+      guest: false,
     };
   }
   return { ...namedResult(result, match), me };

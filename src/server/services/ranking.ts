@@ -27,6 +27,7 @@ import {
   expireAtAbsolute,
   histogramTotal,
   isExclusionActive,
+  isGuestSeat,
   loadChallenge,
   newProfile,
   putBest,
@@ -254,8 +255,8 @@ export const liveSourceId = (matchId: string, slot: number): string => `live_${m
 export type LiveScoreOutcome =
   | { kind: 'recorded'; improved: boolean; personalBest: number }
   | { kind: 'unchanged'; personalBest: number }
-  /** Not ranked: excluded player, voided day, final standings, or the seat no longer belongs to the player (deleted). */
-  | { kind: 'skipped'; reason: 'excluded' | 'voided' | 'final' | 'deleted' };
+  /** Not ranked: excluded player, voided day, final standings, the seat no longer belongs to the player (deleted), or a logged-out guest (D-046). */
+  | { kind: 'skipped'; reason: 'excluded' | 'voided' | 'final' | 'deleted' | 'guest' };
 
 /**
  * Records one live match slot's engine score as a daily result, through the
@@ -264,13 +265,15 @@ export type LiveScoreOutcome =
  * calls for the same slot never double-count. Watches only the player's own
  * keys, the day's moderator-written keys (L08) and, with `seat`, the match
  * record. An active exclusion, a voided day or a seat no longer the player's
- * records nothing; after the day's finalization nothing changes.
+ * records nothing; after the day's finalization nothing changes. A guest
+ * seat ID (D-046) is refused before anything is read: guests are never ranked.
  */
 export const recordLiveScore = async (
   deps: Deps,
   input: DailyScore & { challengeId: string; seat?: { matchId: string; slot: number } }
 ): Promise<TxResult<LiveScoreOutcome>> => {
   const { day, userId, seat } = input;
+  if (isGuestSeat(userId)) return { status: 'aborted', value: { kind: 'skipped', reason: 'guest' }, attempts: 0 };
   return withTransaction<LiveScoreOutcome>(
     deps.redis,
     [

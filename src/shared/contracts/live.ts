@@ -18,6 +18,8 @@ export type LiveRulesVersion = typeof RULES_LIVE;
 export const LIVE_RULES = {
   version: RULES_LIVE,
   maxPlayers: 8,
+  /** Logged-out guests a room may hold (D-046), so guests can never fill it. */
+  maxGuests: 4,
   /** A match starts at every multiple of this on the UTC clock. */
   roundCadenceMs: 60_000,
   /** Joining a round closes this long before it starts. */
@@ -171,13 +173,18 @@ export type LiveMatchTiming = {
   serverNow: string;
 };
 
-/** POST /api/live/join (signed in; body {}) — joins the next round, or returns the current one. */
+/**
+ * POST /api/live/join (signed in, or a logged-out guest with a loid; body {})
+ * — joins the next round, or returns the current one.
+ */
 export type LiveJoinResponse = LiveMatchTiming & {
   slot: number;
   channel: string;
   contentHash: string;
   rulesVersion: LiveRulesVersion;
   players: LivePlayer[];
+  /** A logged-out guest's seat (D-046): raced and scored, never ranked. */
+  guest: boolean;
 };
 
 /** POST /api/live/leave { matchId } — only before the round starts. */
@@ -222,6 +229,8 @@ export type LiveResultResponse = {
     improved: boolean;
     dailyRank: number | null;
     participants: number;
+    /** A guest seat (D-046): personalBest is this match's score, never improved, no daily rank. */
+    guest: boolean;
   } | null;
 };
 
@@ -234,7 +243,7 @@ export const LiveKeys = {
   inputs: (matchId: string, slot: number) => `${KEY_PREFIX}live:in:${matchId}:${slot}`,
   /** Sorted set of match IDs for a round start (score = room index). */
   round: (roundStartMs: number) => `${KEY_PREFIX}live:round:${roundStartMs}`,
-  /** String: the caller's current or next match ID. */
+  /** String: the caller's current or next match ID. Keyed by seat ID: a user ID, or a guest's `guest:<hash>` (D-046). */
   current: (userId: string) => `${KEY_PREFIX}live:user:${userId}`,
   /** JSON LiveResultResponse without `me`, written once. */
   result: (matchId: string) => `${KEY_PREFIX}live:result:${matchId}`,
@@ -250,7 +259,11 @@ export type LiveMatchRecord = {
   rulesVersion: LiveRulesVersion;
   roundStartMs: number;
   roomIndex: number;
-  /** slot index = position; userId and display name at join time. */
+  /**
+   * slot index = position; seat ID and display name at join time. The seat
+   * ID is the user ID, a guest's `guest:` + 16 hex characters of SHA-256 over
+   * the loid (D-046), or a deleted player's tombstone (D-028).
+   */
   slots: { userId: string; displayName: string; joinedAt: number }[];
 };
 

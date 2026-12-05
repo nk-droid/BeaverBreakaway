@@ -2,12 +2,13 @@ import { Hono } from 'hono';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { defaultLiveEngine, type LiveScorer } from '../services/live-engine.ts';
 import { joinLive, leaveLive, liveResult, liveSnapshot, submitLiveInputs } from '../services/live.ts';
-import { handle, parseJson, readBody, requireUser } from './http.ts';
+import { handle, parseJson, readBody, requireLivePlayer } from './http.ts';
 
 /**
  * Live matches (contract C7, D-037): POST /api/live/join, /leave, /inputs,
  * /result and GET /api/live/match/:matchId. Identity, day and slot come only
  * from trusted context and stored records; bodies are capped and exact.
+ * A logged-out guest with a trusted loid plays too, unranked (D-046).
  * `engine` scores results; it defaults to the shared live engine binding.
  */
 
@@ -27,7 +28,7 @@ export const createLiveRoutes = (deps: Deps, engine: LiveScorer = defaultLiveEng
   app.post(
     '/api/live/leave',
     handle(async (c) => {
-      requireUser(deps);
+      requireLivePlayer(deps);
       return c.json(await leaveLive(deps, parseJson(await readBody(c, SMALL_BODY_BYTES))));
     })
   );
@@ -35,7 +36,7 @@ export const createLiveRoutes = (deps: Deps, engine: LiveScorer = defaultLiveEng
   app.post(
     '/api/live/inputs',
     handle(async (c) => {
-      requireUser(deps);
+      requireLivePlayer(deps);
       return c.json(await submitLiveInputs(deps, parseJson(await readBody(c, INPUT_BODY_BYTES))));
     })
   );
@@ -51,7 +52,7 @@ export const createLiveRoutes = (deps: Deps, engine: LiveScorer = defaultLiveEng
   app.post(
     '/api/live/result',
     handle(async (c) => {
-      requireUser(deps);
+      requireLivePlayer(deps);
       return c.json(await liveResult(deps, engine, parseJson(await readBody(c, SMALL_BODY_BYTES))));
     })
   );

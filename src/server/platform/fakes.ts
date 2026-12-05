@@ -152,6 +152,7 @@ export const createTestPlatform = (startMs: number): TestPlatform => {
     postId: undefined,
     subredditName: 'beaver_breakaway_dev',
     postData: undefined,
+    loid: undefined,
   };
   return {
     realtime: createFakeRealtime(),
