@@ -1,14 +1,16 @@
+import { randomName } from '../../../shared/names.ts';
 import { canvas, P } from './core.ts';
-import { drawShape, slotLook } from './rivals.ts';
+import { slotLook } from './rivals.ts';
 
 /**
- * Name tags over live beavers (D-037): the slot's marker shape in its
- * colour, then the display name, on a dark pill with a light edge so it
- * reads over grass, water and forest. Painted in CSS pixels at a device
+ * Name tags over live beavers (D-037): the display name on a dark pill
+ * with a light edge so it reads over grass, water and forest. No marker
+ * shape (D-044): the name says who. Painted in CSS pixels at a device
  * pixel ratio: the scene keeps a tag at its CSS size whatever the camera
  * zoom (scale 1 / (zoom * dpr) in world space). My own tag says "You" on
- * a light pill. A deleted player's seat (D-028) keeps its slot look but
- * reads "Deleted player" in italics on a muted pill.
+ * a light pill ringed in my slot's colour. A deleted player's seat (D-028)
+ * reads "Deleted player" in italics on a muted pill. A seat with no name
+ * gets a friendly stand-in (D-045), never an empty tag or a raw identity.
  */
 
 /** The server's name for a deleted player's seat (LIVE_TOMBSTONE_NAME in src/server/storage/live.ts). */
@@ -25,8 +27,8 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** Sizes (CSS px) of the two tag sizes: regular, and compact for a crowded field. */
 export const TAG_SIZES = {
-  regular: { height: 18, pointer: 4, font: `700 11px ${FONT}`, italic: `italic 600 11px ${FONT}`, maxText: 86, glyph: 9, maxChars: NAME_MAX_CHARS },
-  compact: { height: 15, pointer: 3, font: `700 10px ${FONT}`, italic: `italic 600 10px ${FONT}`, maxText: 58, glyph: 7, maxChars: COMPACT_MAX_CHARS },
+  regular: { height: 18, pointer: 4, font: `700 11px ${FONT}`, italic: `italic 600 11px ${FONT}`, maxText: 86, maxChars: NAME_MAX_CHARS },
+  compact: { height: 15, pointer: 3, font: `700 10px ${FONT}`, italic: `italic 600 10px ${FONT}`, maxText: 58, maxChars: COMPACT_MAX_CHARS },
 } as const;
 
 export type TagSize = keyof typeof TAG_SIZES;
@@ -48,14 +50,22 @@ export type TagKind = 'player' | 'me' | 'deleted';
 // eslint-disable-next-line no-control-regex -- stripping control characters is the point
 const INVISIBLE = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2066-\\u2069]', 'g');
 
-/** The words on a tag: "You" for me, the tombstone for a deleted seat, a neutral name for a missing one, shortened past 12 characters. */
-export const nameTagText = (displayName: string | null | undefined, slot: number, options: { me?: boolean; size?: TagSize } = {}): { text: string; kind: TagKind } => {
+/**
+ * The words on a tag: "You" for me, the tombstone for a deleted seat, a
+ * stand-in for a missing name (`fallback`, else the slot's own stand-in;
+ * both the same on every device), shortened past 12 characters.
+ */
+export const nameTagText = (
+  displayName: string | null | undefined,
+  slot: number,
+  options: { me?: boolean; size?: TagSize; fallback?: string } = {}
+): { text: string; kind: TagKind } => {
   const max = TAG_SIZES[options.size ?? 'regular'].maxChars;
   if (options.me) return { text: 'You', kind: 'me' };
   const clean = (displayName ?? '').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
   if (clean === DELETED_PLAYER_NAME) return { text: DELETED_PLAYER_NAME, kind: 'deleted' };
-  // A missing name never shows a raw identity (ACCEPTANCE L07).
-  if (clean === '') return { text: `Beaver ${slotLook(slot).slot + 1}`, kind: 'player' };
+  // A missing name never shows a raw identity (ACCEPTANCE L07): a stand-in instead (D-045).
+  if (clean === '') return { text: options.fallback ?? randomName(`slot:${slotLook(slot).slot}`), kind: 'player' };
   const chars = [...clean];
   return { text: chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : clean, kind: 'player' };
 };
@@ -89,12 +99,9 @@ export const paintNameTag = (displayName: string | null | undefined, slot: numbe
   pctx.font = font;
   let text = wanted;
   while (pctx.measureText(text).width > S.maxText && [...text].length > 2) text = `${[...text].slice(0, -2).join('')}…`;
-  const glyph = S.glyph;
-  const padL = size === 'compact' ? 4 : 5;
-  const gap = size === 'compact' ? 3 : 4;
-  const padR = size === 'compact' ? 5 : 7;
+  const pad = size === 'compact' ? 5 : 7;
   const textW = Math.ceil(pctx.measureText(text).width);
-  const width = padL + glyph + gap + textW + padR;
+  const width = pad + textW + pad;
   const height = S.height + S.pointer;
   const [c, ctx] = canvas(Math.ceil(width * dpr) + 2, Math.ceil(height * dpr) + 2);
   ctx.scale(dpr, dpr);
@@ -134,22 +141,11 @@ export const paintNameTag = (displayName: string | null | undefined, slot: numbe
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  // The slot's shape, in its colour (hollow for a deleted seat).
-  const gx = padL + glyph / 2;
-  const gy = S.height / 2;
-  drawShape(ctx, look.marker, gx, gy, glyph / 2);
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = kind === 'me' ? P.ink : 'rgba(255, 250, 235, 0.9)';
-  ctx.stroke();
-  if (kind !== 'deleted') {
-    ctx.fillStyle = look.color;
-    ctx.fill();
-  }
   ctx.font = font;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillStyle = kind === 'me' ? S.meText : kind === 'deleted' ? S.deletedText : S.text;
-  ctx.fillText(text, padL + glyph + gap, S.height / 2 + 0.5);
+  ctx.fillText(text, pad, S.height / 2 + 0.5);
   const tag: NameTag = { canvas: c, width: c.width / dpr, height: c.height / dpr, anchorX: c.width / dpr / 2, anchorY: S.height - 1 + S.pointer + 1 / dpr, text, kind };
   cache.set(key, tag);
   performance.measure?.('bb-name-tag', { start, detail: { slot: look.slot, kind } });

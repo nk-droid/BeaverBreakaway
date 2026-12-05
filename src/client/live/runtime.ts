@@ -2,6 +2,7 @@ import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 import type { Game, GameEvent, GameState } from '../../shared/contracts/engine.ts';
 import { LIVE_RULES, type LiveEvent, type LiveGameState, type LiveMatchSnapshot, type LivePlayer } from '../../shared/contracts/live.ts';
 import type { DailyManifest } from '../../shared/contracts/manifest.ts';
+import { seatName } from '../../shared/names.ts';
 import { rulesFor, type Rules, type RulesVersion } from '../../shared/contracts/rules.ts';
 import { setSoundEnabled, sfx, unlockAudio } from '../game/audio.ts';
 import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticksDueAt } from '../game/driver.ts';
@@ -179,8 +180,10 @@ export class LiveRuntime implements SceneRuntime {
     return this.sim.game.state.beavers[this.session.mySlot]!;
   }
 
+  /** A seat's name; one this device has no name for gets the seat's stand-in, the same on every device (D-045). */
   nameOf(slot: number): string {
-    return this.session.players.find((p) => p.slot === slot)?.displayName ?? `Beaver ${slot + 1}`;
+    const name = this.session.players.find((p) => p.slot === slot)?.displayName.trim();
+    return name ? name : seatName(this.session.matchId, slot);
   }
 
   /** The countdown reached zero: input starts counting (the clock decides which sample is due). */
