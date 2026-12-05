@@ -10,18 +10,20 @@
  * map (rivers stay closed until a bridge opens), aims at the farthest
  * waypoint its collision box can reach in a straight line, banks when its
  * train is big enough, full, or the clock says so, and sidesteps when it
- * stops moving. The skills differ in how well they do it:
+ * stops moving or stands on top of another beaver. The skills differ in
+ * how well they do it:
  *  - easy: looks at the board every 0.7 s, banks 2-4 logs at a time, takes
- *    the log nearest as the crow flies, strolls off and pauses now and then,
- *    and never builds;
+ *    one of the logs nearest as the crow flies, strolls off and pauses now
+ *    and then, bumps into whoever is in the way, and never builds;
  *  - normal: looks every 0.3 s, takes the nearest log by path, banks 6-9,
- *    leaves logs a rival is clearly closer to, and in half its matches
- *    builds a bridge when it plainly pays off;
+ *    leaves logs a rival is closer to, steers clear of bumps that would
+ *    cost logs, and in half its matches builds a bridge that plainly pays;
  *  - hard: looks every sample, plans whole trips by logs per tick (the
  *    content simulator's 'rate' trips), builds every bridge whose payoff
- *    beats its cost, keeps the tightest time margin, veers away from rivals
- *    while loaded, and when its own train is nearly empty runs down loaded
- *    rivals outside the lodge's safe radius to knock their logs loose.
+ *    beats its cost, keeps the tightest time margin, steers clear of costly
+ *    bumps, and when its own train is nearly empty runs down loaded rivals
+ *    outside the lodge's safe radius to knock their logs loose (any carrier,
+ *    when it is short of logs for a bridge and none are left to pick up).
  * A bridge's payoff: the crowd (every beaver) banks the cheapest round
  * trips first in the time left; the bridge is worth the bot's share of the
  * extra logs it brings within reach, less its cost and the walk to it.
@@ -84,7 +86,7 @@ export type BotProfile = {
 
 export const BOT_PROFILES: Readonly<Record<BotSkill, BotProfile>> = {
   easy: { thinkEvery: 7, load: [2, 4], wander: 0.15, dawdle: 0.04, homeMargin: 75, route: 'straight', yieldTo: 0, buildChance: 0, buildMargin: Infinity, buildReach: 0, bumps: false, evade: 0 },
-  normal: { thinkEvery: 3, load: [6, 9], wander: 0, dawdle: 0, homeMargin: 40, route: 'nearest', yieldTo: 0.6, buildChance: 0.5, buildMargin: 2, buildReach: 7, bumps: false, evade: 1.5 },
+  normal: { thinkEvery: 3, load: [6, 9], wander: 0, dawdle: 0, homeMargin: 40, route: 'nearest', yieldTo: 1, buildChance: 0.5, buildMargin: 2, buildReach: 7, bumps: false, evade: 2 },
   hard: { thinkEvery: 1, load: [12, 12], wander: 0, dawdle: 0, homeMargin: 21, route: 'rate', yieldTo: 1, buildChance: 1, buildMargin: 0, buildReach: 16, bumps: true, evade: 2 },
 };
 
