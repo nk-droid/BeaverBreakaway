@@ -23,7 +23,7 @@ import { liveLobbyView, type LobbyModel } from '../shell/views/live-lobby.ts';
 import { liveResultsView } from '../shell/views/live-results.ts';
 import { loadingView } from '../shell/views/loading.ts';
 import type { View } from '../shell/views/view.ts';
-import { slotMark } from './colours.ts';
+import { slotStyle } from './colours.ts';
 import { LiveNet, type NetStatus, type RealtimeConnector } from './net.ts';
 import type { LiveLocalResult, LiveRuntime, StandingRow } from './runtime.ts';
 import type { LiveMount } from './mount.ts';
@@ -369,7 +369,7 @@ export class LiveFlow {
     relayout();
   }
 
-  /** The chips' row ends left of the mini-map; when that leaves little room they go compact (shape and score). */
+  /** The chips' row ends left of the mini-map; when that leaves little room they go compact (a shortened name and the score, D-044). */
   private layoutStandings(match: Match): void {
     const field = match.stage?.field;
     const list = field?.querySelector<HTMLElement>('.live-standings');
@@ -385,6 +385,7 @@ export class LiveFlow {
     list.dataset.compact = String(box.width - right - 6 < 240);
   }
 
+  /** A chip per beaver: its name (or "You") and its banked score, striped in its slot's colour; never a shape (D-044). */
   private renderStandings(match: Match, rows: StandingRow[]): void {
     const list = match.stage?.field.querySelector('.live-standings');
     if (!list) return;
@@ -392,8 +393,12 @@ export class LiveFlow {
       ...rows.map((row) =>
         h(
           'li',
-          { class: 'live-chip', data: { me: String(row.me), slot: String(row.slot) }, label: `${row.place}. ${row.me ? 'You' : row.name}: ${row.score}` },
-          slotMark(row.slot),
+          {
+            class: 'live-chip',
+            data: { me: String(row.me), slot: String(row.slot) },
+            label: `${row.place}. ${row.me ? 'You' : row.name}: ${row.score}`,
+            attrs: { style: slotStyle(row.slot), title: row.me ? 'You' : row.name },
+          },
           h('span', { class: 'live-chip-name', text: row.me ? 'You' : row.name }),
           h('b', { class: 'live-chip-score', text: String(row.score) })
         )

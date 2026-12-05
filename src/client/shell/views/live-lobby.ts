@@ -1,5 +1,5 @@
 import { LIVE_RULES, type LivePlayer } from '../../../shared/contracts/live.ts';
-import { slotMark } from '../../live/colours.ts';
+import { slotStyle } from '../../live/colours.ts';
 import type { NetStatus } from '../../live/net.ts';
 import { tip } from '../chips.ts';
 import { modeBadge } from '../controls.ts';
@@ -8,7 +8,8 @@ import { pageClass, type View } from './view.ts';
 
 /**
  * The live lobby (D-037): the next round's start on a timer ring, eight
- * seats filling with the beavers who joined, three picture tips and a way
+ * seats filling with the beavers who joined (a beaver on a stump ringed in
+ * its slot's colour, and its name: D-044), three picture tips and a way
  * out. It is plainly the ranked daily (the badge, and a sentence for
  * screen readers): your best match today is your leaderboard entry.
  */
@@ -116,7 +117,7 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
       h(
         'li',
         { class: 'lobby-beaver', data: { me: String(p.isMe) } },
-        h('span', { class: 'lobby-stump' }, slotMark(p.slot)),
+        h('span', { class: 'lobby-stump', attrs: { style: slotStyle(p.slot) } }, icon('beaver')),
         h('span', { class: 'lobby-name', text: p.displayName }),
         p.isMe ? h('span', { class: 'lobby-you', text: 'you' }) : null
       )

@@ -1,5 +1,5 @@
 import type { LiveResultResponse } from '../../../shared/contracts/live.ts';
-import { slotMark } from '../../live/colours.ts';
+import { slotStyle } from '../../live/colours.ts';
 import type { LiveLocalResult } from '../../live/runtime.ts';
 import { chip, medal, ordinal } from '../chips.ts';
 import { fill, h, icon, setText } from '../dom.ts';
@@ -10,8 +10,9 @@ import { pageClass, type View } from './view.ts';
  * Live match results (D-037). The device's own prediction shows at once,
  * stamped as being checked; the server's replay of everyone's stored inputs
  * replaces it as soon as it arrives and is the only truth (places, scores,
- * the daily best and rank). Places are medals, the columns are icons, and
- * every sentence stays for screen readers.
+ * the daily best and rank). Places are medals, the columns are icons, each
+ * beaver is its name (striped in its slot's colour, never a shape: D-044),
+ * and every sentence stays for screen readers.
  */
 
 export type LiveResultsState = 'checking' | 'confirmed' | 'unconfirmed';
@@ -82,9 +83,8 @@ export const liveResultsView = (
             h('td', { class: 'live-place' }, medal(row.place, `Place ${row.place}`)),
             h(
               'td',
-              { class: 'live-name' },
-              slotMark(row.slot),
-              h('span', { text: row.name }),
+              { class: 'live-name', attrs: { style: slotStyle(row.slot) } },
+              h('span', { class: 'live-name-text', text: row.name }),
               row.me ? h('span', { class: 'lobby-you', text: 'you' }) : null
             ),
             h('td', { class: 'live-score', text: String(row.score) }),
