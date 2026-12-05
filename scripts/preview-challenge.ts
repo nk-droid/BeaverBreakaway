@@ -63,6 +63,22 @@
  *   realtime=0|1       refuse or allow realtime subscriptions (clients fall back to polling)
  *   rtDelay=<ms>       delay every realtime message
  * Pages also accept `?livepilot=chase|east|idle` (deterministic live input).
+ *
+ * Computer players (demo/motion-depth only, preview-bots.ts): bots ("Maple
+ * bot", "Birch bot", ...) that race live rounds through the same /api/live
+ * routes and realtime channel as a page, each signed in as its own user,
+ * so a local race always has rivals. Three normal bots by default (none
+ * when started by the test runner or on PORT=0, so the browser tests keep
+ * their own rounds); `--bots <0-7>` and `--bot-skill <skill>` set the start.
+ *   GET /__bots                                      { count, skill, bots: [{ name, skill, seated }],
+ *                                                      nextRoundAt, joinClosesAt, racing, lastRace }
+ *   GET /__bots?count=0..7&skill=easy|normal|hard|mixed   sets them (mixed cycles easy, normal, hard)
+ *   GET /__race?in=<6000..55000>                     the next round starts that many ms from now, with
+ *                                                    the bots seated: { nextRoundAt, joinClosesAt, bots }
+ * Both send Access-Control-Allow-Origin: *. /__race moves the clock like
+ * liveNext and, when a person still holds a seat in the round before
+ * (which could not end before the new one opens), a further whole round, so
+ * nobody is stuck mid-race. Bots move to the new platform on /__level.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -79,7 +95,9 @@ import { ERROR_STATUS, type ApiError, type BootstrapResponse, type ErrorCode } f
 import { parseManifest, postDataFor, withContentHash, type DailyManifest, type DailyPostData } from '../src/shared/contracts/manifest.ts';
 import type { Deps, RequestContext } from '../src/shared/contracts/platform.ts';
 import { Keys, type BestRecord, type ChallengeRecord, type PostRecord, type PublicationRecord, type Settings } from '../src/shared/contracts/storage.ts';
-import { LIVE_RULES } from '../src/shared/contracts/live.ts';
+import { LIVE_RULES, nextRoundStart } from '../src/shared/contracts/live.ts';
+import { readMatch, readRoundRooms } from '../src/server/storage/index.ts';
+import { BOT_USER_LIST, MAX_BOTS, botUser, createBots, isBotSkillSetting, isBotUserId, type BotSkillSetting } from './preview-bots.ts';
 import { createRealtimeHub, realtimeShim } from './preview-live.ts';
 import {
   DAY_MS,
@@ -96,6 +114,11 @@ const args = new Set(argv);
 const MOCK_API = args.has('--mock-api');
 const mapArg = argv.includes('--map') ? (argv[argv.indexOf('--map') + 1] ?? 'm0') : 'm0';
 const PORT = Number(process.env.PORT ?? 4801);
+const argAfter = (flag: string): string | undefined => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined);
+// The browser tests start their own preview (PORT=0, from the test runner): no bots unless asked.
+const UNDER_TEST = process.env.PORT === '0' || process.env.NODE_TEST_CONTEXT !== undefined;
+const BOTS_AT_START = Math.max(0, Math.min(MAX_BOTS, Number(argAfter('--bots') ?? (UNDER_TEST ? 0 : 3)) || 0));
+const BOT_SKILL_AT_START: BotSkillSetting = isBotSkillSetting(argAfter('--bot-skill')) ? (argAfter('--bot-skill') as BotSkillSetting) : 'normal';
 const SUBREDDIT = 'beaver_breakaway_dev';
 const POST_ID = 't3_preview1';
 const DIST = new URL('../dist/client/', import.meta.url);
@@ -147,6 +170,8 @@ const userFrom = (cookie: string | undefined): User => {
   const value = /(?:^|;\s*)u=([^;]*)/.exec(cookie ?? '')?.[1] ?? 'ann';
   if (value === 'none') return null;
   const name = /^[A-Za-z0-9_-]{1,20}$/.test(value) ? value : 'ann';
+  const bot = botUser(name);
+  if (bot) return { id: bot.id, name: bot.name };
   return { id: `t2_${name}`, name };
 };
 
@@ -193,6 +218,9 @@ const useLevel = async (n: number): Promise<void> => {
   seededPlayers.clear();
   archiveSeeded = '';
   await seedToday();
+  // The bots' seats were on the old platform: they join afresh on this one.
+  bots.reset();
+  await bots.fill();
 };
 
 /** The chosen map as today's open challenge, written exactly as the server stores one. */
@@ -236,6 +264,7 @@ const seedToday = async (): Promise<Seed> => {
     body: manifest.description,
   });
   for (const name of ['ann', 'bob', 'mod']) platform.reddit.names.set(`t2_${name}`, name);
+  for (const bot of BOT_USER_LIST) platform.reddit.names.set(bot.id, bot.name);
   platform.reddit.moderators.add('t2_mod');
   seed = { manifest, postData, map: ctl.map };
   return seed;
@@ -436,11 +465,51 @@ const injectDevvit = (html: string, origin: string, page: string, user: User, s:
   return html.replace('<head>', `<head>${script}`);
 };
 
+// ---------------------------------------------------------------- live clock
+
+/** The clock offset that puts a round start `lead` ms from now, only ever forward. */
+const offsetFor = (lead: number): number => {
+  const base = Date.now() + lead;
+  let offset = Math.ceil(base / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs - base;
+  // Only ever forward: moving the clock back could land in a round earlier tests already seated.
+  while (offset < ctl.offset) offset += LIVE_RULES.roundCadenceMs;
+  return offset;
+};
+
+/** Someone other than a bot holds a seat in the round starting at `start`. */
+const personSeated = async (start: number): Promise<boolean> => {
+  for (const room of await readRoundRooms(platform.redis, start)) {
+    const match = await readMatch(platform, room.matchId);
+    if (match?.slots.some((slot) => !isBotUserId(slot.userId))) return true;
+  }
+  return false;
+};
+
+/**
+ * Moves the server clock so the next round starts `lead` ms from now. Bots
+ * seated for another round give their seats up first (that lobby is still
+ * open) and the next round's crew takes its seats after. With `freePeople`,
+ * a person seated in the round just before (still running when the new
+ * one's joining closes, so they could not join it) skips the clock one more
+ * round, so that round is over.
+ */
+const shiftClock = async (lead: number, freePeople: boolean): Promise<void> => {
+  let offset = offsetFor(lead);
+  for (let i = 0; freePeople && i < 3; i += 1) {
+    if (!(await personSeated(nextRoundStart(Date.now() + offset) - LIVE_RULES.roundCadenceMs))) break;
+    offset += LIVE_RULES.roundCadenceMs;
+  }
+  await bots.leaveUnless(nextRoundStart(Date.now() + offset));
+  ctl.offset = offset;
+  platform.clock.set(now());
+  await bots.fill();
+};
+
 // ---------------------------------------------------------------- server
 
 const app = new Hono();
 
-app.get('/__ctl', (c) => {
+app.get('/__ctl', async (c) => {
   const q = c.req.query();
   if (q.fail !== undefined) ctl.fail = q.fail === '1';
   if (q.delay !== undefined) ctl.delay = Math.max(0, Math.min(30_000, Number(q.delay) || 0));
@@ -460,13 +529,7 @@ app.get('/__ctl', (c) => {
   hub.control(q);
   if (q.liveNext !== undefined) {
     // The next round starts on a minute boundary: put that boundary `liveNext` ms from now.
-    const lead = Math.max(LIVE_RULES.joinCloseMs + 500, Math.min(55_000, Number(q.liveNext) || 0));
-    const base = Date.now() + lead;
-    let offset = Math.ceil(base / LIVE_RULES.roundCadenceMs) * LIVE_RULES.roundCadenceMs - base;
-    // Only ever forward: moving the clock back could land in a round earlier tests already seated.
-    while (offset < ctl.offset) offset += LIVE_RULES.roundCadenceMs;
-    ctl.offset = offset;
-    platform.clock.set(now());
+    await shiftClock(Math.max(LIVE_RULES.joinCloseMs + 500, Math.min(55_000, Number(q.liveNext) || 0)), false);
   }
   if (q.dayIndex === '0') seeds.push(platform.redis.del(Keys.dayChallenge()));
   if (q.dayIndex === '1') {
@@ -503,6 +566,29 @@ app.get('/__level', async (c) => {
   if (!Number.isInteger(n) || n < 1 || n > LEVELS.length) return c.json({ error: `n must be 1..${LEVELS.length}`, ...levelsReply() }, 400, CORS);
   await useLevel(n);
   return c.json(levelsReply(), 200, CORS);
+});
+
+app.get('/__bots', async (c) => {
+  const q = c.req.query();
+  const problems: string[] = [];
+  const count = q.count === undefined ? undefined : Number(q.count);
+  if (count !== undefined && !(Number.isInteger(count) && count >= 0 && count <= MAX_BOTS)) problems.push(`count must be 0..${MAX_BOTS}`);
+  if (q.skill !== undefined && !isBotSkillSetting(q.skill)) problems.push('skill must be easy, normal, hard or mixed');
+  if (problems.length > 0) return c.json({ error: problems.join('; '), ...bots.status() }, 400, CORS);
+  if (count !== undefined || q.skill !== undefined) await bots.configure({ count, skill: q.skill as BotSkillSetting | undefined });
+  return c.json(bots.status(), 200, CORS);
+});
+
+app.get('/__race', async (c) => {
+  const lead = Number(c.req.query('in'));
+  const round = (): { nextRoundAt: string; joinClosesAt: string } => {
+    const { nextRoundAt, joinClosesAt } = bots.status();
+    return { nextRoundAt, joinClosesAt };
+  };
+  if (!Number.isFinite(lead) || lead < 6_000 || lead > 55_000) return c.json({ error: 'in must be 6000..55000 ms', ...round() }, 400, CORS);
+  await seedToday();
+  await shiftClock(Math.round(lead), true);
+  return c.json({ ...round(), bots: bots.status().bots }, 200, CORS);
 });
 
 app.all('/api/*', async (c) => {
@@ -569,15 +655,48 @@ app.get('/*', async (c) => {
   return c.body(html, 200, headers);
 });
 
+// ---------------------------------------------------------------- computer players
+
+/** One request through the routes above (so through the real app), signed in as `cookie`. */
+const botRequest = async (cookie: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; body: unknown }> => {
+  const init: RequestInit = { method, headers: { cookie: `u=${cookie}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) } };
+  if (body !== undefined) init.body = JSON.stringify(body);
+  const response = await app.fetch(new Request(`http://localhost${path}`, init));
+  const text = await response.text();
+  try {
+    return { status: response.status, body: JSON.parse(text) as unknown };
+  } catch {
+    return { status: response.status, body: null };
+  }
+};
+
+const bots = createBots(
+  {
+    request: botRequest,
+    subscribe: (channel, listener) => hub.subscribe(channel, listener),
+    now,
+    manifest: () => seed?.manifest ?? null,
+    log: (line) => console.log(`[bots] ${line}`),
+  },
+  { count: BOTS_AT_START, skill: BOT_SKILL_AT_START }
+);
+
+// The fakes record every realtime message and log line; with bots racing all day, keep only the latest.
+setInterval(() => {
+  for (const list of [platform.realtime.sent, platform.log.entries] as unknown[][]) if (list.length > 5_000) list.splice(0, list.length - 5_000);
+}, 60_000).unref();
+
 await seedToday();
 const server = serve({ fetch: app.fetch, port: PORT }, (info) => {
   console.log(`[preview] http://localhost:${info.port}/splash.html  (inline card)`);
   console.log(`[preview] http://localhost:${info.port}/game.html    (expanded view)`);
   console.log(`[preview] api: ${MOCK_API ? 'mock bootstrap/start + real app' : 'real app only'}; reddit: in-memory fake (no writes)`);
   console.log(`[preview] seeded ${seed?.manifest.challengeId} for ${seed?.manifest.dayKey} (${seed?.manifest.contentHash.slice(0, 12)})`);
+  console.log(`[preview] bots: ${BOTS_AT_START} ${BOT_SKILL_AT_START} (GET /__bots?count=0..${MAX_BOTS}&skill=easy|normal|hard|mixed, /__race?in=<ms>)`);
 });
 
 const stop = (): void => {
+  bots.stop();
   server.close();
   process.exit(0);
 };
