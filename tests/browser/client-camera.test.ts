@@ -92,7 +92,8 @@ const startRound = async (kind: Kind, size: Size, options: { autopilot?: boolean
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await page.goto(`${base}/game.html${options.autopilot ? '?autopilot=1' : ''}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
-  await page.click('.launch-play');
+  // Logged out, the main button races live as a guest (D-046); practice is the Practice tile.
+  await page.click('.launch-more .launch-tile:has-text("Practice")');
   if (options.waitPlaying !== false) {
     await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Playing', null, { timeout: 15_000 });
     await page.waitForTimeout(300);

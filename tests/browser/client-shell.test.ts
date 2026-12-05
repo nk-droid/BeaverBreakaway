@@ -196,11 +196,11 @@ describe('client shell in the browser', { skip }, () => {
     }
   });
 
-  it('offers logged-out visitors practice and a sign-in prompt on demand', async () => {
+  it('offers logged-out visitors a guest race and a sign-in prompt on demand (D-046)', async () => {
     const { context, page, errors } = await open('/splash.html?nav=0', SIZES.inline, 'none');
     try {
-      await page.waitForFunction(() => document.querySelector('.play')?.textContent?.includes('Practice'));
-      assert.equal(await page.getAttribute('.status .mode-badge', 'data-mode'), 'practice');
+      await page.waitForFunction(() => document.querySelector('.card:not([data-loading]) .status .mode-badge')?.getAttribute('data-mode') === 'guest');
+      assert.match((await page.textContent('.play')) ?? '', /Play/);
       const fxBefore = await page.evaluate(() => (globalThis as unknown as { __fx: unknown[] }).__fx.length);
       assert.equal(fxBefore, 0, 'no prompt before the player asks');
       await page.click('.sign-in');
@@ -251,8 +251,10 @@ describe('client shell in the browser', { skip }, () => {
     const { context, page, errors } = await open('/game.html?touch=0', SIZES.desktop, 'none');
     try {
       await toLaunch(page);
-      assert.match((await page.textContent('.launch-play')) ?? '', /Practice/);
-      await page.click('.launch-play');
+      // Logged out: the main button races live as a guest (D-046); practice is the tile beside Rules.
+      assert.match((await page.textContent('.launch-play')) ?? '', /Race live/);
+      assert.equal(await page.getAttribute('.page-launch .status .mode-badge', 'data-mode'), 'guest');
+      await page.click('.launch-more .launch-tile:has-text("Practice")');
       await waitForScreen(page, 'Countdown');
       assert.match((await page.textContent('.countdown-note')) ?? '', /Practice/);
       assert.equal(await page.getAttribute('.play-hud .mode-badge', 'data-mode'), 'practice');
