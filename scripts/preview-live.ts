@@ -11,6 +11,10 @@
  * Controls (`/__ctl`): realtime=0|1 refuses or allows subscriptions (the
  * client then falls back to polling); rtDelay=<ms> delays every message
  * (exercises rollback).
+ *
+ * The preview's computer players (preview-bots.ts) listen in process with
+ * `subscribe`: the same messages, with the same delay, as a page's
+ * EventSource, and refused alike while realtime is off.
  */
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -87,6 +91,19 @@ export const createRealtimeHub = () => {
     });
   };
 
+  /** An in-process listener on `channel`; null while realtime is refused. Returns an unsubscribe. */
+  const subscribe = (channel: string, listener: (message: unknown) => void): (() => void) | null => {
+    if (!ctl.realtime) return null;
+    let set = subscribers.get(channel);
+    if (!set) subscribers.set(channel, (set = new Set()));
+    const mine = set;
+    mine.add(listener);
+    return () => {
+      mine.delete(listener);
+      if (mine.size === 0 && subscribers.get(channel) === mine) subscribers.delete(channel);
+    };
+  };
+
   const control = (q: Record<string, string>): void => {
     if (q.realtime !== undefined) ctl.realtime = q.realtime !== '0';
     if (q.rtDelay !== undefined) ctl.rtDelay = Math.max(0, Math.min(5_000, Number(q.rtDelay) || 0));
@@ -99,5 +116,5 @@ export const createRealtimeHub = () => {
     rtSubscribers: [...subscribers.values()].reduce((n, s) => n + s.size, 0),
   });
 
-  return { publish, sse, control, status };
+  return { publish, sse, subscribe, control, status };
 };
