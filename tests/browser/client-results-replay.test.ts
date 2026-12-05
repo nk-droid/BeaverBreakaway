@@ -83,7 +83,8 @@ const practiceResults = async (
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await page.goto(`${base}/game.html?touch=0&autopilot=${route}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
-  await page.click('.launch-play');
+  // Logged out, the main button races live as a guest (D-046); practice is the Practice tile.
+  await page.click('.launch-more .launch-tile:has-text("Practice")');
   await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Playing', null, { timeout: 30_000 });
   await page.waitForFunction((want) => ((globalThis as unknown as { __bbRuntime?: { driver: { game: { state: { tick: number } } } } }).__bbRuntime?.driver.game.state.tick ?? 0) >= want, (ms * 30) / 1000, { timeout: ms + 30_000 });
   await page.click('.end-btn');

@@ -77,7 +77,8 @@ const openGame = async (query: string, reducedMotion: boolean | null): Promise<{
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   await page.goto(`${base}/game.html?${query}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Launch');
-  await page.click('.launch-play');
+  // Logged out, the main button races live as a guest (D-046); practice is the Practice tile.
+  await page.click('.launch-more .launch-tile:has-text("Practice")');
   await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'Playing', null, { timeout: 30_000 });
   return { page, errors, close: () => context.close() };
 };

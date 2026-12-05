@@ -197,7 +197,9 @@ describe('results, rankings and privacy in the browser', { skip, concurrency: tr
       assert.deepEqual(ranks.slice(0, 4), [1, 1, 3, 3], 'tied players share a rank and the next rank skips');
       assert.ok(ranks.every((r, i) => i === 0 || r >= (ranks[i - 1] ?? 0)));
       assert.ok((await page.locator('.board-row[data-tied="true"]').count()) >= 4);
-      assert.ok((await page.textContent('.board-rows')) ?.includes('Unavailable player'), 'missing accounts show a neutral name');
+      const rowsText = (await page.textContent('.board-rows')) ?? '';
+      assert.match(rowsText, /[A-Z][a-z]+ [A-Z][a-z]+/, 'a missing account shows a friendly stand-in name (D-045)');
+      assert.doesNotMatch(rowsText, /t2_/, 'never a raw ID');
       assert.match((await page.textContent('.board-me')) ?? '', /Not ranked yet today/);
       assert.match((await page.textContent('.board-page')) ?? '', /Page 1 of \d+/);
       await page.click('.board-pager .btn:has-text("Next")');

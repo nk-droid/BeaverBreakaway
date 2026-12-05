@@ -28,6 +28,8 @@ import { chooseView } from '../../src/client/game/camera.ts';
 const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const skip = existsSync(CHROME) ? false : `system Chrome not found at ${CHROME}`;
+/** Logged out, the main button races live as a guest (D-046); practice is the Practice tile. */
+const PRACTICE = '.launch-more .launch-tile:has-text("Practice")';
 
 type LastRun = { frames: InputFrame[]; summary: RunSummary; endedEarly: boolean; mode: string; contentHash: string };
 
@@ -237,7 +239,7 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
       [30, 60, 120].map(async (fps) => {
         const { page, errors, close } = await openGame(`touch=0&autopilot=1&fps=${fps}`, 'none', { width: 600, height: 600 });
         try {
-          await page.click('.launch-play');
+          await page.click(PRACTICE);
           const run = await lastRun(page);
           assert.deepEqual(errors, [], `${fps} fps console errors`);
           return { fps, run };
@@ -262,7 +264,7 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
   it('pauses practice from the button and Escape without losing time', async () => {
     const { page, errors, close } = await openGame('touch=0', 'none', { width: 844, height: 390 });
     try {
-      await page.click('.launch-play');
+      await page.click(PRACTICE);
       await waitForScreen(page, 'Playing', 8_000);
       await page.waitForTimeout(800);
       await page.click('.pause-btn');
@@ -292,7 +294,7 @@ describe('game rounds in the browser', { skip, concurrency: true }, () => {
     const { page, errors, close } = await openGame('touch=0&autopilot=1', 'none', { width: 600, height: 600 }, { reducedMotion: true });
     try {
       assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduce');
-      await page.click('.launch-play');
+      await page.click(PRACTICE);
       let maxParticles = 0;
       let shook = false;
       const deadline = Date.now() + 25_000;
