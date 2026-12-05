@@ -51,6 +51,7 @@ import {
   type TxResult,
   type TxWriter,
 } from '../storage/index.ts';
+import { standInName } from './names.ts';
 import { BUSY_RETRY_MS, UNAVAILABLE_MESSAGES, resolvePostChallenge } from './session.ts';
 
 /**
@@ -59,9 +60,6 @@ import { BUSY_RETRY_MS, UNAVAILABLE_MESSAGES, resolvePostChallenge } from './ses
  * report. Scores come only from the engine's RunSummary; nothing here
  * reads a score, user or day from a request.
  */
-
-/** The neutral display for a player whose name cannot be resolved (L07). */
-export const UNAVAILABLE_PLAYER = 'Unavailable player';
 
 export const runError = (code: ErrorCode, message: string, retryAfterMs?: number): ApiError =>
   new ApiFailure(code, message, retryAfterMs).error;
@@ -453,12 +451,13 @@ export const checkRankingInvariants = async (deps: Deps, day: DayKey): Promise<R
 
 // ------------------------------------------------------------ leaderboard
 
-const nameOf = async (deps: Deps, userId: string): Promise<string> => {
+/** The account's Reddit name, or its stand-in for the day when the lookup fails (D-045, L07). */
+const nameOf = async (deps: Deps, day: DayKey, userId: string): Promise<string> => {
   try {
     const name = await deps.reddit.displayName(userId);
-    return name && name.trim().length > 0 ? name : UNAVAILABLE_PLAYER;
+    return name && name.trim().length > 0 ? name : standInName(day, userId);
   } catch {
-    return UNAVAILABLE_PLAYER;
+    return standInName(day, userId);
   }
 };
 
@@ -482,7 +481,7 @@ export const parseLeaderboardQuery = (page: string | undefined, day: string | un
  * INPUT_INVALID. Pages are 1-based, 25 rows each. Ranks come from the
  * histogram (1 + players strictly higher), so tied players share a rank on
  * every page (L04, L09). Names are resolved at read time; an unresolvable
- * account shows UNAVAILABLE_PLAYER and never its ID (L07).
+ * account shows the day's stand-in name (D-045) and never its ID (L07).
  */
 export const readLeaderboard = async (deps: Deps, query: LeaderboardQuery): Promise<LeaderboardResponse> => {
   const resolved = await resolvePostChallenge(deps);
@@ -519,7 +518,7 @@ export const readLeaderboard = async (deps: Deps, query: LeaderboardQuery): Prom
   const rows: LeaderboardRow[] = await Promise.all(
     slice.map(async ({ member, score }) => ({
       rank: rankInHistogram(histogram, score),
-      displayName: await nameOf(deps, member),
+      displayName: await nameOf(deps, day, member),
       score,
       isMe: member === userId,
     }))

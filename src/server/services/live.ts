@@ -23,6 +23,7 @@ import {
 } from '../../shared/contracts/live.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { competitionState, dayKeyOf, dayWindow, isoOf } from '../../shared/contracts/time.ts';
+import { seatName } from '../../shared/names.ts';
 import { fail, requireUser } from '../routes/http.ts';
 import {
   abort,
@@ -50,7 +51,8 @@ import {
   type TxWriter,
 } from '../storage/index.ts';
 import type { LiveScorer } from './live-engine.ts';
-import { UNAVAILABLE_PLAYER, liveSourceId, recordLiveScore } from './ranking.ts';
+import { standInName } from './names.ts';
+import { liveSourceId, recordLiveScore } from './ranking.ts';
 import { BUSY_RETRY_MS, UNAVAILABLE_MESSAGES, resolvePostChallenge } from './session.ts';
 import { readStanding } from './standing.ts';
 
@@ -189,7 +191,9 @@ export const joinLive = async (deps: Deps): Promise<LiveJoinResponse> => {
   }
   const start = nextRoundStart(now);
   if (start >= day.closesAt) return fail('DAILY_CLOSED', "Today's last live round has already started. A new daily opens at 00:00 UTC.");
-  const displayName = username ?? (await deps.reddit.displayName(userId).catch(() => null)) ?? UNAVAILABLE_PLAYER;
+  // The Reddit username, else the name lookup, else the account's stand-in for the day (D-045).
+  const found = username ?? (await deps.reddit.displayName(userId).catch(() => null));
+  const displayName = found && found.trim().length > 0 ? found : standInName(manifest.dayKey, userId);
   await pruneSeatIndex(deps, userId, now);
 
   for (let round = 0; round < 8; round += 1) {
@@ -434,7 +438,7 @@ export const standingsOf = (summaries: readonly LiveSlotSummary[], match: LiveMa
     .sort((a, b) => b.score - a.score || a.slot - b.slot)
     .map((summary) => ({
       ...summary,
-      displayName: match.slots[summary.slot]?.displayName ?? UNAVAILABLE_PLAYER,
+      displayName: match.slots[summary.slot]?.displayName ?? seatName(match.matchId, summary.slot),
       place: 1 + summaries.filter((other) => other.score > summary.score).length,
     }));
 
@@ -489,7 +493,7 @@ export const namedResult = (result: StoredLiveResult, match: LiveMatchRecord): S
   ...result,
   standings: result.standings.map((standing) => ({
     ...standing,
-    displayName: match.slots[standing.slot]?.displayName ?? UNAVAILABLE_PLAYER,
+    displayName: match.slots[standing.slot]?.displayName ?? seatName(match.matchId, standing.slot),
   })),
 });
 

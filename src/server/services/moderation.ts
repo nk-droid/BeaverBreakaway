@@ -70,6 +70,7 @@ import {
   loadPublication,
   type ModeratorActor,
 } from './publication.ts';
+import { standInName } from './names.ts';
 import { excludePlayer, restorePlayer } from './ranking.ts';
 
 /**
@@ -95,6 +96,7 @@ const IMPORT_SCAN = 200;
 /** Audit records shown in the status. */
 const AUDIT_VIEW = 30;
 const CLEANUP_BACKLOG_CAP = 1000;
+/** Moderators and approvers whose names can't be looked up: never an invented name, which would misattribute their actions (D-045). */
 const UNAVAILABLE_NAME = 'Unavailable player';
 
 // ---------------------------------------------------------------- shared helpers
@@ -132,20 +134,27 @@ export const parseReason = (value: unknown): string => {
 
 const today = (deps: Deps): DayKey => dayKeyOf(deps.clock.now());
 
-const nameResolver = (deps: Deps): ((userId: string) => Promise<string>) => {
+const nameResolver = (deps: Deps, unavailable: (userId: string) => string = () => UNAVAILABLE_NAME): ((userId: string) => Promise<string>) => {
   const cache = new Map<string, Promise<string>>();
   return (userId) => {
     let name = cache.get(userId);
     if (!name) {
       name = deps.reddit
         .displayName(userId)
-        .then((found) => (found && found.trim() ? found : UNAVAILABLE_NAME))
-        .catch(() => UNAVAILABLE_NAME);
+        .then((found) => (found && found.trim() ? found : unavailable(userId)))
+        .catch(() => unavailable(userId));
       cache.set(userId, name);
     }
     return name;
   };
 };
+
+/**
+ * A ranked player as the public leaderboard names them, so a moderator can
+ * match a reported row: the Reddit name, or the day's stand-in marked as one (D-045).
+ */
+const playerResolver = (deps: Deps, dayKey: DayKey): ((userId: string) => Promise<string>) =>
+  nameResolver(deps, (userId) => `${standInName(dayKey, userId)} (name unavailable)`);
 
 /** Audit actors are user IDs or `system:<source>`; show moderators by name. */
 const actorName = async (actor: string, resolve: (userId: string) => Promise<string>): Promise<string> =>
@@ -544,7 +553,7 @@ export const moderatePlayer = async (deps: Deps, request: ModExcludeRequest, act
 
 /** Moderator-only: a day's ranked rows with user IDs, plus every exclusion, so a moderator can choose whom to exclude. */
 export const readModRankings = async (deps: Deps, dayKey: DayKey, page: number): Promise<ModRankingsResponse> => {
-  const resolve = nameResolver(deps);
+  const resolve = playerResolver(deps, dayKey);
   const participants = await deps.redis.zCard(Keys.leaderboard(dayKey));
   const pages = Math.max(1, Math.ceil(participants / MOD_PAGE_SIZE));
   const start = (page - 1) * MOD_PAGE_SIZE;
