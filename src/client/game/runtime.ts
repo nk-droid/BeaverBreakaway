@@ -2,7 +2,7 @@ import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BuildHint } from '../input/controller.ts';
 import type { GameHooks, GameSession } from '../shell/session.ts';
 import { setSoundEnabled, sfx, unlockAudio } from './audio.ts';
-import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot } from './autopilot.ts';
+import { HOARD_ROUTE, SHORTCUT_ROUTE, createAutopilot, createPlanAutopilot } from './autopilot.ts';
 import { RoundDriver, type ControlSource } from './driver.ts';
 import { announcementFor, buildHintOf, hudStateOf, sameHint, toastFor } from './hud.ts';
 
@@ -24,7 +24,7 @@ type DebugGlobals = {
 
 const debugGlobals = (): DebugGlobals => globalThis as unknown as DebugGlobals;
 
-/** Harness-only switches (`?autopilot=1`), ignored unless the harness set `__bbDebug`. */
+/** Harness-only switches (`?autopilot=1|hoard|plan`), ignored unless the harness set `__bbDebug`. */
 export const debugParam = (name: string): string | null => {
   if (!debugGlobals().__bbDebug) return null;
   try {
@@ -52,11 +52,14 @@ export class GameRuntime {
     this.session = session;
     this.hooks = hooks;
     const pilot = debugParam('autopilot');
-    this.autopilot = pilot === '1' || pilot === 'hoard';
+    this.autopilot = pilot === '1' || pilot === 'hoard' || pilot === 'plan';
     let driver: RoundDriver | null = null;
-    const input: ControlSource = this.autopilot
-      ? createAutopilot(pilot === 'hoard' ? HOARD_ROUTE : SHORTCUT_ROUTE, () => (driver as RoundDriver).game)
-      : () => session.input.sample();
+    const input: ControlSource =
+      pilot === 'plan'
+        ? createPlanAutopilot(session.manifest)
+        : this.autopilot
+          ? createAutopilot(pilot === 'hoard' ? HOARD_ROUTE : SHORTCUT_ROUTE, () => (driver as RoundDriver).game)
+          : () => session.input.sample();
     driver = new RoundDriver({ manifest: session.manifest, mode: session.mode, startAtMs: session.startAtMs, input });
     this.driver = driver;
 
