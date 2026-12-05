@@ -7,8 +7,8 @@ import { projectEllipsoid, projectPoint, TILT, viewAngle, VIEWS, walkPose, type 
  * look that tells it apart without colour alone (GAMEPLAY "labels in
  * addition to color"): a colour from the Okabe-Ito colour-blind-safe set
  * (white instead of black, which would vanish into the outlines), a hat of
- * its own shape, and a marker shape that the name tag and the mini-map
- * share. The hat rides on the same beaver frames as `paintBeaverAtlas`
+ * its own shape, and a marker shape for the mini-map. Everywhere else a
+ * player is their name, never the shape (D-044). The hat rides on the same beaver frames as `paintBeaverAtlas`
  * (same canvas, frame names, origin and scale), so a slot's atlas swaps in
  * for the solo one. My own beaver adds a ground ring.
  *
@@ -75,7 +75,7 @@ export const tonesOf = (hex: string): Tones => ({ light: mix(hex, [255, 250, 235
 
 // ------------------------------------------------------------------ shapes
 
-/** Fills (and outlines) a marker shape of radius `r` at (x, y); used by name tags and mini-map markers. */
+/** Fills (and outlines) a marker shape of radius `r` at (x, y); used by the mini-map markers. */
 export const drawShape = (ctx: CanvasRenderingContext2D, shape: MarkerShape, x: number, y: number, r: number): void => {
   ctx.beginPath();
   const poly = (points: [number, number][]): void => {
