@@ -3952,24 +3952,34 @@ dialog.settings {
   box-shadow: inset 4px 0 0 var(--slot, transparent), 0 0 0 2px var(--gold);
 }
 
-.live-chip-name {
+.live-chip-name,
+.live-chip-short {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.live-chip-short {
+  display: none;
 }
 
 .live-chip-score {
   font-variant-numeric: tabular-nums;
 }
 
-/* Little room beside the mini-map: a shortened name and the score (each chip keeps its full accessible name and tooltip). */
+/* Little room beside the mini-map: the short name and the score (each chip keeps its full accessible name and tooltip). */
 .live-standings[data-compact='true'] .live-chip {
   gap: 3px;
   padding: 1px 6px 1px 8px;
 }
 
 .live-standings[data-compact='true'] .live-chip-name {
-  max-width: 4.6em;
+  display: none;
+}
+
+.live-standings[data-compact='true'] .live-chip-short {
+  display: inline;
+  max-width: 4.8em;
 }
 
 .live-play .play-toast {

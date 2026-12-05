@@ -230,6 +230,20 @@ export const noDailyCopy = (boot: BootstrapResponse): { title: string; detail: s
 };
 
 /** The launch button's main label. */
+/**
+ * A name for a tight spot (compact live chips, D-044): the first word of a
+ * name with several ("Mossy Otter" → "Mossy", "Maple bot" → "Maple") when
+ * it is short, otherwise the first characters and an ellipsis. Never empty
+ * for a non-empty name; the full name stays in the chip's label and tooltip.
+ */
+export const shortName = (name: string, max = 7): string => {
+  const clean = name.trim();
+  const chars = [...clean];
+  const first = clean.split(/\s+/)[0] ?? '';
+  if (first.length > 0 && first.length < clean.length && [...first].length <= max) return first;
+  return chars.length <= max ? clean : `${chars.slice(0, max - 1).join('')}…`;
+};
+
 export const playLabel = (boot: BootstrapResponse | null): string => {
   if (!boot?.challenge) return 'Play';
   // A logged-out visitor can race live as a guest (D-046): the card opens the launch screen to choose.

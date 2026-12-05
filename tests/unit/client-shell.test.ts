@@ -10,7 +10,7 @@ import {
   describeUnavailable,
   submissionOutcome,
 } from '../../src/client/shell/errors.ts';
-import { formatDay, formatDuration, guestRace, playLabel, rankedAvailability, statusChips, statusLine } from '../../src/client/shell/format.ts';
+import { formatDay, formatDuration, guestRace, playLabel, rankedAvailability, shortName, statusChips, statusLine } from '../../src/client/shell/format.ts';
 import { parseSettings } from '../../src/client/shell/settings.ts';
 import { takeRoute, writeRoute } from '../../src/client/shell/storage.ts';
 import { ERROR_STATUS, type BootstrapResponse, type ErrorCode } from '../../src/shared/contracts/api.ts';
@@ -145,6 +145,18 @@ describe('shell formatting', () => {
     for (const state of ['OPEN', 'GRACE', 'FINAL', 'VOID', 'SCHEDULED'] as CompetitionState[]) {
       for (const c of statusChips(boot({ state }), NOW)) assert.doesNotMatch(`${c.value} ${c.said}`, /%|percent|top /i);
     }
+  });
+
+  it('shortens a name for a compact chip without losing who it is (D-044)', () => {
+    assert.equal(shortName('Mossy Otter'), 'Mossy');
+    assert.equal(shortName('Maple bot'), 'Maple');
+    assert.equal(shortName('Juniper bot'), 'Juniper');
+    assert.equal(shortName('ann'), 'ann');
+    assert.equal(shortName('beaverq'), 'beaverq');
+    assert.equal(shortName('beaver_queen_42'), 'beaver…');
+    assert.equal(shortName('Extraordinary Otter'), 'Extrao…', 'a long first word is cut, not shown whole');
+    assert.equal(shortName('🦫🦫🦫🦫🦫🦫🦫🦫'), '🦫🦫🦫🦫🦫🦫…', 'counts characters, not code units');
+    assert.equal(shortName('  Deleted player  '), 'Deleted');
   });
 
   it('labels the play button by mode', () => {

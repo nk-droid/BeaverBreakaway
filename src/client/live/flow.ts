@@ -9,6 +9,7 @@ import {
   type LiveResultResponse,
 } from '../../shared/contracts/live.ts';
 import { parseIso } from '../../shared/contracts/time.ts';
+import { shortName } from '../shell/format.ts';
 import { InputController } from '../input/controller.ts';
 import { isApiRequestError, type ApiClient } from '../shell/api.ts';
 import type { ServerClock } from '../shell/clock.ts';
@@ -396,7 +397,12 @@ export class LiveFlow {
     list.dataset.compact = String(box.width - right - 6 < 240);
   }
 
-  /** A chip per beaver: its name (or "You") and its banked score, striped in its slot's colour; never a shape (D-044). */
+  /**
+   * A chip per beaver: its name (or "You") and its banked score, striped in
+   * its slot's colour; never a shape (D-044). Compact chips show the short
+   * form of the name ("Mossy" for "Mossy Otter") so eight fit in three rows
+   * beside the mini-map on a phone.
+   */
   private renderStandings(match: Match, rows: StandingRow[]): void {
     const list = match.stage?.field.querySelector('.live-standings');
     if (!list) return;
@@ -411,6 +417,7 @@ export class LiveFlow {
             attrs: { style: slotStyle(row.slot), title: row.me ? 'You' : row.name },
           },
           h('span', { class: 'live-chip-name', text: row.me ? 'You' : row.name }),
+          h('span', { class: 'live-chip-short', text: row.me ? 'You' : shortName(row.name), attrs: { 'aria-hidden': 'true' } }),
           h('b', { class: 'live-chip-score', text: String(row.score) })
         )
       )
