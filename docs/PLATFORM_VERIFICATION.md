@@ -58,4 +58,5 @@ These behaviours are covered by fakes in tests but must be confirmed against rea
 | A50 / POSTING | The `0 0 * * *` cron fires at 00:00 **UTC** (the probe's UTC-minute cron settles this) | Day boundaries are UTC by contract |
 | A21 / D-031 | Ranked timing inside the Reddit webview on a phone: countdown alignment, background-tab behaviour, frame rate | G13/G14 are proven in desktop Chrome only |
 | A60 | `showShareSheet` availability in each client; `navigateTo` to the canonical post | Sharing falls back to copy text when unavailable |
+| D-046 | A logged-out viewer's request context carries `context.loid` (typed `@experimental`, read from the signed request context), stable across a session and its reloads | Guests race live only with a loid; without one they get the sign-in prompt and practice, as before |
 
