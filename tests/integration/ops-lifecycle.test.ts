@@ -29,10 +29,36 @@ const DAY = LAUNCH;
 const NOON = at(DAY, 12);
 
 describe('A50 lifecycle: install and upgrade (P10)', () => {
-  it('first install writes default settings with publishing disabled', async () => {
+  it('first install writes default settings with publishing enabled for today', async () => {
     const p = createTestPlatform(NOON);
     assert.deepEqual(await initializeInstallation(p), { outcome: 'created', schemaVersion: 1 });
-    assert.deepEqual(JSON.parse((await p.redis.get(Keys.settings())) ?? ''), defaultSettings(NOON));
+    const stored = JSON.parse((await p.redis.get(Keys.settings())) ?? '');
+    assert.deepEqual(stored, defaultSettings(NOON));
+    assert.equal(stored.publishingEnabled, true);
+    assert.equal(stored.launchDay, DAY);
+  });
+
+  it('upgrade migrates legacy unconfigured settings while keeping explicit moderator config', async () => {
+    const p = createTestPlatform(NOON);
+    await p.redis.set(
+      Keys.settings(),
+      JSON.stringify({ schemaVersion: 1, publishingEnabled: false, launchDay: null, initializedAt: 42 })
+    );
+    assert.deepEqual(await initializeInstallation(p), { outcome: 'migrated', schemaVersion: 1 });
+    assert.deepEqual(JSON.parse((await p.redis.get(Keys.settings())) ?? ''), {
+      schemaVersion: 1,
+      publishingEnabled: true,
+      launchDay: DAY,
+      initializedAt: 42,
+    });
+
+    // Explicitly paused with a launch day is preserved on upgrade.
+    await p.redis.set(
+      Keys.settings(),
+      JSON.stringify({ schemaVersion: 1, publishingEnabled: false, launchDay: DAY, initializedAt: 42 })
+    );
+    assert.deepEqual(await initializeInstallation(p), { outcome: 'kept', schemaVersion: 1 });
+    assert.equal(JSON.parse((await p.redis.get(Keys.settings())) ?? '').publishingEnabled, false);
   });
 
   it('repeated install and upgrade triggers preserve settings and every record', async () => {

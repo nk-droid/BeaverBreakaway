@@ -1046,7 +1046,12 @@ export const isUncertain = (record: PublicationRecord | null, now: number): bool
 
 // ---------------------------------------------------------------- entry points
 
-const ensureInner = async (deps: Deps, dayKey: DayKey, actor: Actor): Promise<PublishResult> => {
+const ensureInner = async (
+  deps: Deps,
+  dayKey: DayKey,
+  actor: Actor,
+  prepareMissing?: (dayKey: DayKey, launchDay: DayKey | null) => Promise<void>
+): Promise<PublishResult> => {
   if (!isDayKey(dayKey)) return resultOf(dayKey, 'refused', null, 'INVALID_DAY');
   const now = deps.clock.now();
   const window = dayWindow(dayKey);
@@ -1089,6 +1094,7 @@ const ensureInner = async (deps: Deps, dayKey: DayKey, actor: Actor): Promise<Pu
         break;
     }
   }
+  if (prepareMissing) await prepareMissing(dayKey, settings.launchDay);
   return attemptCreate(deps, dayKey, actor, settings.launchDay, 'ensure');
 };
 
@@ -1108,10 +1114,14 @@ const guarded = async (dayKey: DayKey, run: () => Promise<PublishResult>): Promi
  */
 export const ensureDailyPublished = async (
   deps: Deps,
-  input: { dayKey: DayKey; actor: Actor }
+  input: {
+    dayKey: DayKey;
+    actor: Actor;
+    prepareMissing?: (dayKey: DayKey, launchDay: DayKey | null) => Promise<void>;
+  }
 ): Promise<PublishResult> => {
   const started = deps.clock.now();
-  const result = await guarded(input.dayKey, () => ensureInner(deps, input.dayKey, input.actor));
+  const result = await guarded(input.dayKey, () => ensureInner(deps, input.dayKey, input.actor, input.prepareMissing));
   logResult(deps, `publication.ensure.${input.actor.kind}`, result, started);
   return result;
 };

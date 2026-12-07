@@ -4,6 +4,7 @@ import { addDays, dayKeyOf, type DayKey } from '../../shared/contracts/time.ts';
 import { competitionStatus, describeCompetitions, type DayCompetition } from '../services/finalize.ts';
 import { settleFinishedRounds } from '../services/live.ts';
 import { defaultLiveEngine, type LiveScorer } from '../services/live-engine.ts';
+import { ensureAutoApprovedDay } from '../services/autoContent.ts';
 import {
   approvedFutureDays,
   ensureDailyPublished,
@@ -57,7 +58,13 @@ export const runWatchdog = async (deps: Deps, liveEngine: LiveScorer = defaultLi
   const settings = await publishingSettings(deps);
 
   const current = settings.publishingEnabled
-    ? await ensureDailyPublished(deps, { dayKey: today, actor: WATCHDOG_ACTOR })
+    ? await ensureDailyPublished(deps, {
+        dayKey: today,
+        actor: WATCHDOG_ACTOR,
+        prepareMissing: async (dayKey, launchDay) => {
+          await ensureAutoApprovedDay(deps, dayKey, launchDay ?? dayKey);
+        },
+      })
     : await reconcileIfUncertain(deps, today);
   const yesterday = await reconcileIfUncertain(deps, addDays(today, -1));
 

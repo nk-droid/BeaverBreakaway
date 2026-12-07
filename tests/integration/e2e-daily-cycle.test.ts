@@ -41,7 +41,7 @@ const call = async <T>(app: Hono, method: 'GET' | 'POST', path: string, body?: u
 };
 
 const setup = (): { p: TestPlatform; app: Hono } => {
-  const p = createTestPlatform(Date.parse('2026-12-04T12:00:00.000Z'));
+  const p = createTestPlatform(dayStartMs(DAY1));
   p.reddit.moderators.add(MOD.userId);
   for (const name of ['alice', 'bob', 'cara', 'dan']) p.reddit.names.set(`t2_${name}`, name);
   return { p, app: createApp(p) };
@@ -98,37 +98,31 @@ describe('daily cycle across every lane (A80)', () => {
   it('publishes, ranks verified runs, rolls over at midnight and deletes data consistently', async () => {
     const { p, app } = setup();
 
-    // Install: settings default to publishing disabled.
+    // Install: settings enable publishing for today and immediately post day 1.
     asMod(p);
     assert.equal((await app.request('/internal/triggers/install', { method: 'POST', body: '{}' })).status, 200);
-    const status0 = await call<{ settings: { publishingEnabled: boolean } }>(app, 'GET', '/api/mod/status');
+    const status0 = await call<{ settings: { publishingEnabled: boolean; launchDay: string | null } }>(app, 'GET', '/api/mod/status');
     assert.equal(status0.status, 200);
-    assert.equal(status0.body.settings.publishingEnabled, false);
+    assert.equal(status0.body.settings.publishingEnabled, true);
+    assert.equal(status0.body.settings.launchDay, DAY1);
+    assert.equal(p.reddit.posts.length, 1, 'install publishes day 1 automatically');
+    const post1 = { postId: p.reddit.posts[0]!.postId, postData: p.reddit.posts[0]!.postData };
 
     // A non-moderator cannot touch moderator routes.
     p.as({ userId: 't2_alice', username: 'alice' });
-    assert.equal((await call(app, 'POST', '/api/mod/settings', { publishingEnabled: true })).status, 403);
+    assert.equal((await call(app, 'POST', '/api/mod/settings', { publishingEnabled: false })).status, 403);
 
-    // Moderator imports the bundled launch week and approves two exact hashes.
+    // Moderator imports the bundled launch week and approves day 2.
     asMod(p);
     const imported = await call<ModBundledImportResponse>(app, 'POST', '/api/mod/challenges/import-bundled', {});
     assert.equal(imported.status, 200, JSON.stringify(imported.body));
-    const hashFor = (day: string): string => {
-      const hit = imported.body.results.find((r) => r.dayKey === day);
-      assert.ok(hit?.contentHash, `bundled draft for ${day}`);
-      assert.equal(hit.state, 'VALIDATED', 'imports are never auto-approved');
-      return hit.contentHash;
-    };
-    for (const day of [DAY1, DAY2]) {
-      const approved = await call(app, 'POST', '/api/mod/challenges/approve', { dayKey: day, contentHash: hashFor(day) });
-      assert.equal(approved.status, 200, JSON.stringify(approved.body));
-    }
-    const enabled = await call(app, 'POST', '/api/mod/settings', { launchDay: DAY1, publishingEnabled: true });
-    assert.equal(enabled.status, 200, JSON.stringify(enabled.body));
+    const day2Draft = imported.body.results.find((r) => r.dayKey === DAY2);
+    assert.ok(day2Draft?.contentHash, `bundled draft for ${DAY2}`);
+    assert.equal(day2Draft.state, 'VALIDATED', 'imports are never auto-approved');
+    const approved = await call(app, 'POST', '/api/mod/challenges/approve', { dayKey: DAY2, contentHash: day2Draft.contentHash });
+    assert.equal(approved.status, 200, JSON.stringify(approved.body));
 
-    // Midnight UTC: the scheduled job publishes day 1; a repeat never posts twice.
-    p.clock.set(dayStartMs(DAY1));
-    const post1 = await publish(p, app);
+    // Duplicate cron and watchdog runs create no second post for day 1.
     asMod(p);
     assert.equal((await app.request('/internal/scheduler/publish-daily', { method: 'POST', body: '{}' })).status, 200);
     assert.equal((await app.request('/internal/scheduler/watchdog', { method: 'POST', body: '{}' })).status, 200);

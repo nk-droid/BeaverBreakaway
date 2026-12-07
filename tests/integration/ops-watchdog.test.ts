@@ -91,12 +91,22 @@ describe('A50 watchdog', () => {
     h = await health(p);
     assert.equal(h.queue?.ok, true);
   });
+  it('auto-prepares and publishes today from bundled templates when the queue is empty', async () => {
+    const p = await setup(at(DAY, 12), []);
+    const report = await runWatchdog(p);
+    assert.equal(report.publication?.status, 'published');
+    assert.equal(p.reddit.createCalls, 1);
+    assert.equal(p.reddit.posts[0]?.postData?.dayKey, DAY);
+  });
 });
 
 describe('A50 finalization health', () => {
   it('derives GRACE, FINAL and VOID from time and the void flag without writing', async () => {
     const p = await setup(at(DAY, 12), [DAY]);
     await ensureDailyPublished(p, { dayKey: DAY, actor: CRON });
+    // Pause publishing before advancing to NEXT so the watchdog reports NEXT as having no challenge.
+    const existingSettings = JSON.parse((await p.redis.get(Keys.settings())) ?? '{}') as Record<string, unknown>;
+    await p.redis.set(Keys.settings(), JSON.stringify({ ...existingSettings, publishingEnabled: false }));
     const challengeKey = Keys.challenge(`bb-${DAY}`);
     const before = await p.redis.get(challengeKey);
     const close = dayWindow(DAY).closesAt;

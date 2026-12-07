@@ -1,7 +1,7 @@
 import type { PublicationState } from '../../shared/contracts/api.ts';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { Keys, type PostRecord, type PublicationRecord, type Settings } from '../../shared/contracts/storage.ts';
-import type { DayKey } from '../../shared/contracts/time.ts';
+import { dayKeyOf, type DayKey } from '../../shared/contracts/time.ts';
 import { abort, commit, isSettings, readPost, withTransaction } from '../storage/index.ts';
 import { buildAudit, queueAudit } from './audit.ts';
 import {
@@ -28,8 +28,8 @@ export const SETTINGS_SCHEMA_VERSION = 1;
 
 export const defaultSettings = (now: number): Settings => ({
   schemaVersion: 1,
-  publishingEnabled: false,
-  launchDay: null,
+  publishingEnabled: true,
+  launchDay: dayKeyOf(now),
   initializedAt: now,
 });
 
@@ -76,7 +76,22 @@ export const initializeInstallation = async (
     return { outcome: created ? 'created' : 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
   }
   const { value, version } = versionOf(raw);
-  if (isSettings(value)) return { outcome: 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
+  if (isSettings(value)) {
+    if (!value.publishingEnabled && value.launchDay === null) {
+      const migrated: Settings = {
+        ...value,
+        publishingEnabled: true,
+        launchDay: dayKeyOf(deps.clock.now()),
+      };
+      const outcome = await withTransaction<InitOutcome>(deps.redis, [Keys.settings()], async () => {
+        if ((await deps.redis.get(Keys.settings())) !== raw) return abort('kept');
+        return commit('migrated', (tx) => tx.set(Keys.settings(), JSON.stringify(migrated)));
+      });
+      if (outcome.status === 'conflict') return { outcome: 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
+      return { outcome: outcome.value, schemaVersion: SETTINGS_SCHEMA_VERSION };
+    }
+    return { outcome: 'kept', schemaVersion: SETTINGS_SCHEMA_VERSION };
+  }
 
   const migrate = version !== null && version !== SETTINGS_SCHEMA_VERSION ? migrations[version] : undefined;
   if (!value || !migrate) {

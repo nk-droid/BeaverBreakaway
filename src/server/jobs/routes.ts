@@ -4,7 +4,9 @@ import type { TaskResponse } from '@devvit/web/server';
 import type { UiResponse } from '@devvit/web/shared';
 import type { Deps } from '../../shared/contracts/platform.ts';
 import { Keys } from '../../shared/contracts/storage.ts';
-import { dayKeyOf, isDayKey } from '../../shared/contracts/time.ts';
+import { dayKeyOf, isDayKey, type DayKey } from '../../shared/contracts/time.ts';
+import { BUNDLED_TEMPLATES } from '../content/bundledTemplates.ts';
+import { ensureAutoApprovedDay } from '../services/autoContent.ts';
 import { runCleanup } from '../services/cleanup.ts';
 import {
   deletedPostFromTrigger,
@@ -13,7 +15,7 @@ import {
   removedPostFromModAction,
   type RemovalSource,
 } from '../services/lifecycle.ts';
-import { ensureDailyPublished, loadPublication, reconcile, type PublishResult } from '../services/publication.ts';
+import { ensureDailyPublished, loadPublication, publishingSettings, reconcile, type PublishResult } from '../services/publication.ts';
 import { readPost } from '../storage/index.ts';
 import { TEST_SUBREDDIT, runPlatformProbe } from '../spike/probe.ts';
 import { describePublication, publicationOk, recordHealth, type HealthJob } from './health.ts';
@@ -34,6 +36,8 @@ import { WATCHDOG_ACTOR, runWatchdog } from './watchdog.ts';
 export type JobRouteOptions = {
   /** The M0 platform probe; injected by tests. */
   probe?: (deps: Deps, reason: string, createPost: boolean) => Promise<unknown>;
+  /** Bundled challenge templates; injected by tests. */
+  templates?: readonly unknown[];
 };
 
 type JobOutcome = { ok: boolean; detail: string };
@@ -82,6 +86,10 @@ export const toastFor = (result: PublishResult): string => {
 export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono => {
   const app = new Hono();
   const probe = options.probe ?? runPlatformProbe;
+  const templates = options.templates ?? BUNDLED_TEMPLATES;
+  const prepareMissing = async (dayKey: DayKey, launchDay: DayKey | null): Promise<void> => {
+    await ensureAutoApprovedDay(deps, dayKey, launchDay ?? dayKey, templates);
+  };
 
   /** Runs a job and records its health and log event; never throws. A null outcome records nothing. */
   const runJob = async (name: HealthJob, c: Context, run: (c: Context) => Promise<JobOutcome | null>): Promise<void> => {
@@ -115,7 +123,11 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
   app.post(
     '/internal/scheduler/publish-daily',
     job('publish-daily', async () => {
-      const result = await ensureDailyPublished(deps, { dayKey: dayKeyOf(deps.clock.now()), actor: { kind: 'cron' } });
+      const result = await ensureDailyPublished(deps, {
+        dayKey: dayKeyOf(deps.clock.now()),
+        actor: { kind: 'cron' },
+        prepareMissing,
+      });
       return { ok: publicationOk(result), detail: describePublication(result) };
     })
   );
@@ -167,6 +179,19 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
         detail: `settings ${outcome} (schema ${schemaVersion ?? 'unknown'})`,
       };
     });
+    try {
+      const settings = await publishingSettings(deps);
+      if (settings.publishingEnabled && settings.launchDay !== null) {
+        const result = await ensureDailyPublished(deps, {
+          dayKey: dayKeyOf(deps.clock.now()),
+          actor: { kind: 'cron' },
+          prepareMissing,
+        });
+        await recordHealth(deps, 'publication', publicationOk(result), describePublication(result));
+      }
+    } catch (error) {
+      deps.log.event({ action: `lifecycle.publish.${kind}`, status: 'error', error: errorText(error) });
+    }
     // M0 probe, test subreddit only, exactly as the placeholder ran it.
     if (deps.context().subredditName === TEST_SUBREDDIT) {
       try {
@@ -209,6 +234,7 @@ export const createJobRoutes = (deps: Deps, options: JobRouteOptions = {}): Hono
       const result = await ensureDailyPublished(deps, {
         dayKey: dayKeyOf(deps.clock.now()),
         actor: { kind: 'moderator', userId },
+        prepareMissing,
       });
       await recordHealth(deps, 'menu-post-daily', publicationOk(result), describePublication(result));
       toast = toastFor(result);

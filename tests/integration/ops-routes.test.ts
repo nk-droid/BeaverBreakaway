@@ -67,13 +67,23 @@ describe('A50 routes: scheduler tasks', () => {
     assert.equal(p.reddit.posts[0]?.postData?.dayKey, NEXT);
   });
 
-  it('an empty queue is reported as unhealthy, not as a post', async () => {
+  it('with no templates, an empty queue is reported as unhealthy, not as a post', async () => {
     const p = await setup(at(DAY, 0, 1), []);
-    await post(fullApp(p), '/internal/scheduler/publish-daily');
+    p.as({ subredditName: 'some_community' });
+    await post(createJobRoutes(p, { templates: [] }), '/internal/scheduler/publish-daily');
     const entry = (await health(p))['publish-daily'];
     assert.equal(entry?.ok, false);
     assert.match(entry?.detail ?? '', /no-content \(NO_APPROVED_CONTENT\)/);
     assert.equal(p.reddit.createCalls, 0);
+  });
+
+  it('auto-prepares and publishes from bundled templates when the queue is empty', async () => {
+    const p = await setup(at(DAY, 0, 1), []);
+    await post(fullApp(p), '/internal/scheduler/publish-daily');
+    const entry = (await health(p))['publish-daily'];
+    assert.equal(entry?.ok, true);
+    assert.match(entry?.detail ?? '', new RegExp(`^${DAY} published state=PUBLISHED`));
+    assert.equal(p.reddit.createCalls, 1);
   });
 
   it('a storage outage is recorded and still answers 200 so the platform does not replay it', async () => {
@@ -125,23 +135,28 @@ describe('A50 routes: scheduler tasks', () => {
 });
 
 describe('A50 routes: lifecycle triggers', () => {
-  it('install initializes settings and runs the M0 probe only in the test subreddit', async () => {
+  it('install enables settings, runs the M0 probe only in the test subreddit, and publishes today once', async () => {
     const p = createTestPlatform(at(DAY, 9));
     const { app, calls } = withProbe(p);
     const response = await post(app, '/internal/triggers/install', { type: 'AppInstall' });
     assert.equal(response.status, 200);
-    assert.deepEqual(JSON.parse((await p.redis.get(Keys.settings())) ?? '{}').publishingEnabled, false);
+    const settings = JSON.parse((await p.redis.get(Keys.settings())) ?? '{}') as { publishingEnabled: boolean; launchDay: string | null };
+    assert.equal(settings.publishingEnabled, true);
+    assert.equal(settings.launchDay, DAY);
     assert.deepEqual(calls, [{ reason: 'install', createPost: true }]);
     assert.equal((await health(p)).install?.detail, 'settings created (schema 1)');
+    assert.equal(p.reddit.createCalls, 1);
 
     await p.redis.set(Keys.probe() + ':post', 't3_probe');
     await post(app, '/internal/triggers/upgrade', { type: 'AppUpgrade' });
     assert.deepEqual(calls[1], { reason: 'upgrade', createPost: false });
     assert.equal((await health(p)).upgrade?.detail, 'settings kept (schema 1)');
+    assert.equal(p.reddit.createCalls, 1);
 
     p.as({ subredditName: 'some_community' });
     await post(app, '/internal/triggers/upgrade', { type: 'AppUpgrade' });
     assert.equal(calls.length, 2);
+    assert.equal(p.reddit.createCalls, 1);
   });
 
   it('a probe failure never breaks initialization', async () => {
@@ -304,12 +319,21 @@ describe('A70 routes: moderator tools menu', () => {
     assert.equal(p.reddit.createCalls, 1);
   });
 
-  it('"Post today\'s daily" points to the tools when today has no approved challenge', async () => {
+  it('"Post today\'s daily" points to the tools when today has no approved challenge and no templates', async () => {
     const p = await setup(at(DAY, 9), [], { publishingEnabled: false });
-    p.as({ userId: MOD_ID });
-    const toast = (await (await post(fullApp(p), '/internal/menu/post-daily')).json()) as { showToast: string };
+    p.as({ subredditName: 'some_community', userId: MOD_ID });
+    const app = createJobRoutes(p, { templates: [] });
+    const toast = (await (await post(app, '/internal/menu/post-daily')).json()) as { showToast: string };
     assert.equal(toast.showToast, NO_APPROVED_TODAY);
     assert.equal(NO_APPROVED_TODAY, 'No approved challenge for today. Open Moderator tools to prepare and approve one.');
     assert.equal(p.reddit.createCalls, 0);
+  });
+
+  it('"Post today\'s daily" auto-prepares from bundled templates when the queue is empty', async () => {
+    const p = await setup(at(DAY, 9), [], { publishingEnabled: false });
+    p.as({ userId: MOD_ID });
+    const toast = (await (await post(fullApp(p), '/internal/menu/post-daily')).json()) as { showToast: string };
+    assert.equal(toast.showToast, "Posted today's Beaver Breakaway daily.");
+    assert.equal(p.reddit.createCalls, 1);
   });
 });
