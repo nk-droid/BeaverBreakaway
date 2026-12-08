@@ -311,10 +311,9 @@ const hatParts = (look: SlotLook): HatPart[] => {
   }
 };
 
-/** Paints one slot's hat over a frame already holding the beaver (origin at the beaver's ground point). */
-const paintHat = (ctx: CanvasRenderingContext2D, look: SlotLook, heading: number, pose: number): void => {
-  const head = headOf(pose);
-  const at = (c: Vec3): Vec3 => [head[0] + c[0], head[1] + c[1], head[2] + c[2]];
+/** Paints one slot's hat around local `origin` (`[0,0,0]` for hat-only cells, `headOf(pose)` for full beaver frames). */
+const paintHatAt = (ctx: CanvasRenderingContext2D, look: SlotLook, heading: number, origin: Vec3): void => {
+  const at = (c: Vec3): Vec3 => [origin[0] + c[0], origin[1] + c[1], origin[2] + c[2]];
   type Drawn = { depth: number; outline: () => void; fill: () => void };
   const drawn: Drawn[] = [];
   for (const part of hatParts(look)) {
@@ -389,8 +388,106 @@ const paintHat = (ctx: CanvasRenderingContext2D, look: SlotLook, heading: number
   ctx.restore();
 };
 
+/** Paints one slot's hat over a frame already holding the beaver (origin at the beaver's ground point). */
+const paintHat = (ctx: CanvasRenderingContext2D, look: SlotLook, heading: number, pose: number): void => {
+  paintHatAt(ctx, look, heading, headOf(pose));
+};
+
+/** Tight head-centred hat frame bounds (design units at resolution 1). */
+export const HAT_CELL = { w: 40, h: 38, ox: 20, oy: 24 } as const;
+
+export const hatFrame = (slot: number, view: number): string => `h${slotIndex(slot)}-${view}`;
+
+const HAT_OFFSETS: readonly { x: number; y: number }[] = Array.from({ length: VIEWS * BEAVER_POSES }, (_, idx) => {
+  const view = Math.floor(idx / BEAVER_POSES);
+  const pose = idx % BEAVER_POSES;
+  const p = projectPoint(headOf(pose), viewAngle(view));
+  return { x: p.x, y: p.y };
+});
+
+/** Design-unit offset from a beaver's ground origin to its head centre for `view` and `pose`. */
+export const hatOffset = (view: number, pose: number): { x: number; y: number } =>
+  HAT_OFFSETS[view * BEAVER_POSES + pose] ?? { x: 0, y: 0 };
+
 let baseAtlas: Atlas | null = null;
 const atlases = new Map<string, Atlas>();
+const hatAtlases = new Map<string, Atlas>();
+
+/**
+ * Compact shared hat atlas for the seated slots (`VIEWS` columns × `slots.length` rows).
+ * Since hat geometry only translates per walk/build pose, each slot needs 8 views instead
+ * of 56 frames — cutting live character texture memory by ~90% and batching all hats on
+ * a single GPU texture.
+ */
+export const paintHatAtlas = (slots: readonly number[], resolution: number = BEAVER.res): Atlas => {
+  const unique = [...new Set(slots.map((s) => slotIndex(s)))].sort((a, b) => a - b);
+  const cacheKey = `${unique.join(',')}:${resolution}`;
+  const hit = hatAtlases.get(cacheKey);
+  if (hit) return hit;
+  const start = performance.now();
+  const fw = HAT_CELL.w * resolution;
+  const fh = HAT_CELL.h * resolution;
+  const [c, ctx] = canvas(Math.max(1, fw * VIEWS), Math.max(1, fh * unique.length));
+  const frames: Atlas['frames'] = [];
+  unique.forEach((slot, row) => {
+    const look = slotLook(slot);
+    for (let view = 0; view < VIEWS; view += 1) {
+      ctx.save();
+      ctx.translate(view * fw, row * fh);
+      ctx.beginPath();
+      ctx.rect(0, 0, fw, fh);
+      ctx.clip();
+      ctx.scale(resolution, resolution);
+      ctx.translate(HAT_CELL.ox, HAT_CELL.oy);
+      paintHatAt(ctx, look, viewAngle(view), [0, 0, 0]);
+      ctx.restore();
+      frames.push({ name: hatFrame(slot, view), x: view * fw, y: row * fh, w: fw, h: fh });
+    }
+  });
+  const atlas = { canvas: c, resolution, frames };
+  hatAtlases.set(cacheKey, atlas);
+  performance.measure?.('bb-hat-atlas', { start, detail: { slots: unique.length } });
+  return atlas;
+};
+
+/** Async counterpart that yields after each slot during lobby pre-painting. */
+export const paintHatAtlasAsync = async (slots: readonly number[], resolution: number, pause: () => Promise<void>): Promise<Atlas> => {
+  const unique = [...new Set(slots.map((s) => slotIndex(s)))].sort((a, b) => a - b);
+  const cacheKey = `${unique.join(',')}:${resolution}`;
+  const hit = hatAtlases.get(cacheKey);
+  if (hit) return hit;
+  const start = performance.now();
+  const fw = HAT_CELL.w * resolution;
+  const fh = HAT_CELL.h * resolution;
+  const [c, ctx] = canvas(Math.max(1, fw * VIEWS), Math.max(1, fh * unique.length));
+  const frames: Atlas['frames'] = [];
+  for (let row = 0; row < unique.length; row += 1) {
+    const slot = unique[row]!;
+    const look = slotLook(slot);
+    for (let view = 0; view < VIEWS; view += 1) {
+      ctx.save();
+      ctx.translate(view * fw, row * fh);
+      ctx.beginPath();
+      ctx.rect(0, 0, fw, fh);
+      ctx.clip();
+      ctx.scale(resolution, resolution);
+      ctx.translate(HAT_CELL.ox, HAT_CELL.oy);
+      paintHatAt(ctx, look, viewAngle(view), [0, 0, 0]);
+      ctx.restore();
+      frames.push({ name: hatFrame(slot, view), x: view * fw, y: row * fh, w: fw, h: fh });
+    }
+    await pause();
+  }
+  const atlas = { canvas: c, resolution, frames };
+  hatAtlases.set(cacheKey, atlas);
+  performance.measure?.('bb-hat-atlas', { start, detail: { slots: unique.length } });
+  return atlas;
+};
+
+/** Forgets cached hat atlases (after a match), so their canvases can be freed. */
+export const releaseHatAtlases = (): void => {
+  hatAtlases.clear();
+};
 
 /**
  * Slot `slot`'s beaver atlas: the solo atlas with the slot's hat painted on

@@ -450,7 +450,7 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
         const g = globalThis as unknown as { __bbLive: { session: { players: unknown[] } }; __bbScene: { game: { renderer: { type: number } } } };
         return { players: g.__bbLive.session.players.length, renderer: g.__bbScene.game.renderer.type };
       });
-      assert.equal(result.renderer, 1);
+      assert.ok(result.renderer === 1 || result.renderer === 2);
       assert.ok(result.players >= 1);
       assert.deepEqual(ann.errors, []);
     } finally {

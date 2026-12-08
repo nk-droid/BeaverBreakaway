@@ -61,19 +61,20 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
   const scene = new RiverScene(runtime, { reducedMotion, pixelRatio: () => surface.ratio, viewport: () => surface.size, quality: () => surface.quality, onFrame: (now) => surface.frame(now), minimap,
   });
   const pixels = surface.pixels;
+  const lean = leanRendering();
   const game = new Phaser.Game({
-    type: leanRendering() ? Phaser.CANVAS : Phaser.AUTO,
+    type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
     scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio,
     },
-    render: { antialias: true, antialiasGL: surface.quality === 'high', powerPreference: 'high-performance',
+    render: { antialias: !lean, antialiasGL: surface.quality === 'high', roundPixels: true, powerPreference: lean ? 'default' : 'high-performance',
     },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
     fps: { smoothStep: false, target: surface.fps,
-      limit: surface.fps,
+      limit: surface.loopFpsLimit,
       ...(fps > 0 ? { target: fps, limit: fps, forceSetTimeOut: true } : {}),
     },
     scene,

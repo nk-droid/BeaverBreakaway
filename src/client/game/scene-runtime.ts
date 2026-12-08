@@ -40,6 +40,8 @@ export type SceneKit = {
   pixelRatio(): number;
   /** Where the scene drew the player's beaver this frame (world px, interpolated and smoothed). */
   player?(): { x: number; y: number };
+  /** Exact rendered transform & frame of the local player's beaver for synced overlays (live hat). */
+  playerRenderState?(): { x: number; y: number; view: number; pose: number; scaleX: number; scaleY: number; alpha: number; tinted: boolean; depth: number; resolution: number };
   /** Visual recoil offset on the local player's sprite (presentation only). */
   setPlayerRecoil?(x: number, y: number): void;
   /** Kicks the local player squash/stretch spring, optional screen shake and impact flash tint. */
@@ -75,5 +77,7 @@ export type SceneRuntime = {
   bridgeTicksLeft?(bridgeId: string): number | null;
   /** Live matches: every beaver for the mini-map (the scene otherwise shows only the player's). */
   minimapBeavers?(self: { x: number; y: number; facing: number }): MiniMapBeaver[];
+  /** Live visual-only steering direction for immediate facing response before the next 30 Hz tick. */
+  liveDirection?(): number;
   readonly extension?: SceneExtension;
 };

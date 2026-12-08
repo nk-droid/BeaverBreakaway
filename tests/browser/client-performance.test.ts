@@ -143,6 +143,9 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
             quality: d.__bbRender.quality,
             actors: textures.length,
             actorBytes: textures.reduce((n, t) => n + t.source[0]!.width * t.source[0]!.height * 4, 0),
+            hatBytes: s.textures.exists('bb-hats')
+              ? s.textures.get('bb-hats').source[0]!.width * s.textures.get('bb-hats').source[0]!.height * 4
+              : 0,
             frame: [s.beaver.frame.width, s.beaver.frame.height],
             bodyWidth: s.beaver.displayWidth,
             capped,
@@ -150,18 +153,21 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
           };
         });
         assert.equal(initial.logs, 96);
-        assert.equal(initial.fps, performanceMode ? 30 : 60);
+        assert.equal(initial.fps, performanceMode ? 30 : 0);
         assert.deepEqual(initial.frame, desktop ? [160, 148] : [80, 74]);
         assert.ok(Math.abs(initial.bodyWidth - 136) < 5, `same world-size beaver: ${initial.bodyWidth}`);
-        assert.equal(initial.actors, live ? 8 : 1);
-        assert.equal(initial.actorBytes, initial.actors * (desktop ? 1280 * 1036 : 640 * 518) * 4);
+        assert.equal(initial.actors, 1);
+        assert.equal(initial.actorBytes, (desktop ? 1280 * 1036 : 640 * 518) * 4);
+        if (live) {
+          assert.ok(initial.hatBytes > 0 && initial.hatBytes <= 320 * 304 * 4, `compact hats bytes: ${initial.hatBytes}`);
+        }
+        assert.equal(initial.lighting, 'none');
         assert.ok(
           initial.capped.every((n) => n >= 58 && n <= 60),
           `60 cap at 60/90/120/144 Hz: ${initial.capped}`
         );
         if (!desktop) {
-          assert.equal(initial.lighting, 'none');
-          assert.equal(initial.renderer, 1, 'mobile uses Canvas2D');
+          assert.ok(initial.renderer === 1 || initial.renderer === 2, `mobile uses GPU WebGL when available: ${initial.renderer}`);
           assert.deepEqual(initial.terrain, [768, 768]);
           assert.deepEqual(initial.decorativeTextures, []);
           assert.ok(initial.sceneObjects < (live ? 450 : 300));

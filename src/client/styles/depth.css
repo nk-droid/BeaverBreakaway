@@ -190,27 +190,6 @@
     0 8px 14px -8px rgb(43 26 14 / 30%);
 }
 
-/* Low sun from the top left and a soft vignette over the river (static: painted once, composited). */
-.play-game::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background:
-    radial-gradient(110% 80% at 8% -6%, rgb(255 224 160 / 30%), rgb(255 224 160 / 0%) 60%),
-    radial-gradient(140% 105% at 50% 42%, rgb(32 22 10 / 0%) 58%, rgb(32 22 10 / 34%) 100%);
-  box-shadow:
-    inset 0 3px 10px rgb(20 12 4 / 40%),
-    inset 0 0 0 1px rgb(255 246 227 / 10%);
-}
-
-/* Mobile/performance tiers avoid a viewport-sized translucent compositor layer. */
-.play-game[data-quality='balanced']::after,
-.play-game[data-quality='low']::after {
-  content: none;
-}
-
 .play-game .minimap {
   z-index: 2;
 }

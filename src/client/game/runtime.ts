@@ -1,3 +1,4 @@
+import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BuildHint } from '../input/controller.ts';
 import type { GameHooks, GameSession } from '../shell/session.ts';
@@ -135,6 +136,11 @@ export class GameRuntime {
     if (this.session.mode !== 'practice' || this.reported) return;
     this.driver.end();
     this.finish();
+  }
+
+  /** Live directional sample for immediate visual facing turn between 30 Hz ticks. */
+  liveDirection(): number {
+    return this.started && !this.autopilot && !this.driver.finished && !this.driver.paused ? this.session.input.currentDirection() : IDLE_DIRECTION;
   }
 
   /** Advance to `now`, update HUD, build button and sounds. Called every rendered frame. */

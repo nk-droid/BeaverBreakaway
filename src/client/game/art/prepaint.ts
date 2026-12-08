@@ -1,15 +1,15 @@
 import type { DailyManifest } from '../../../shared/contracts/manifest.ts';
 import { leanRendering } from '../render-policy.ts';
-import { paintRivalAtlas } from './rivals.ts';
+import { paintHatAtlasAsync } from './rivals.ts';
 import { paintBeaverAtlas, paintBeaverAtlasAsync } from './beaver.ts';
 import { TILE_PX } from './core.ts';
 import { paintArrow, paintCaustics, paintChip, paintDrop, paintPuff, paintRing, paintRipple, paintSpark } from './effects.ts';
 import { KIT_PARTS, spriteOf, type ArtKit } from './kit.ts';
 import { paintCloudShadow, paintGlow, paintMote } from './light.ts';
 import { layoutDecorations, layoutProps, lodgeBase } from './layout.ts';
-import { paintBadge, paintBridge, paintLog, paintShadow, paintStake, type BridgeArt } from './pieces.ts';
+import { paintBadge, paintBridge, paintLog, paintRopeCore, paintRopeEdge, paintShadow, paintStake, type BridgeArt } from './pieces.ts';
 import { LODGE } from './props.ts';
-import { bakeProps, paintTerrain } from './terrain.ts';
+import { bakeProps, paintCausticLayer, paintTerrain } from './terrain.ts';
 
 /**
  * The round's textures, painted ahead of time. The shell's loading screen
@@ -36,6 +36,8 @@ const PIECES = {
   'caustic-0': () => paintCaustics(0),
   'caustic-1': () => paintCaustics(1),
   arrow: paintArrow,
+  'rope-edge': paintRopeEdge,
+  'rope-core': paintRopeCore,
   glow: paintGlow,
   cloud: paintCloudShadow,
   mote: paintMote,
@@ -49,6 +51,7 @@ export type SceneArt = {
   pieces: Readonly<Partial<Record<PieceName, HTMLCanvasElement>>>;
   beaver: BeaverAtlas;
   terrain: HTMLCanvasElement;
+  causticLayers: readonly [HTMLCanvasElement, HTMLCanvasElement] | null;
   bridge(length: number, horizontal: boolean): BridgeArt;
   badge(cost: number): HTMLCanvasElement;
 };
@@ -56,7 +59,12 @@ export type SceneArt = {
 const kit: Partial<ArtKit> = {};
 let pieces: Partial<Record<PieceName, HTMLCanvasElement>> | null = null;
 let beaver: BeaverAtlas | null = null;
-let terrain: { key: string; canvas: HTMLCanvasElement } | null = null;
+let terrain: {
+  key: string;
+  canvas: HTMLCanvasElement;
+  baked: boolean;
+  caustics: readonly [HTMLCanvasElement, HTMLCanvasElement] | null;
+} | null = null;
 const bridges = new Map<string, BridgeArt>();
 const badges = new Map<number, HTMLCanvasElement>();
 
@@ -97,7 +105,13 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
   }),
   () => {
     if (leanRendering()) kit.bush ??= [];
-    if (!pieces || (!leanRendering() && !pieces.cloud)) pieces = Object.fromEntries(Object.entries(PIECES).filter(([name]) => !leanRendering() || ['log', 'shadow', 'stake', 'arrow'].includes(name)).map(([name, paint]) => [name, paint()]));
+    if (!pieces || (!leanRendering() && !pieces.cloud)) {
+      pieces = Object.fromEntries(
+        Object.entries(PIECES)
+          .filter(([name]) => !leanRendering() || ['log', 'shadow', 'stake', 'arrow', 'rope-edge', 'rope-core'].includes(name))
+          .map(([name, paint]) => [name, paint()]),
+      );
+    }
   },
   () => {
     // 1x on phones: a quarter of the source/GPU pixels, with identical world
@@ -118,8 +132,18 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
       lodge: { x: base.x, y: base.y, scale: LODGE_SCALE, rx: LODGE.rx, height: LODGE.height },
       bushes: full.bush ?? [],
     }, scale);
-    bakeProps(canvas, props, spriteOf(full), scale);
-    terrain = { key, canvas };
+    terrain = { key, canvas, baked: false, caustics: null };
+  },
+  () => {
+    const key = terrainKey(manifest);
+    if (!terrain || terrain.key !== key || terrain.baked) return;
+    const full = kit as ArtKit;
+    const scale = leanRendering() ? 0.5 : 1;
+    bakeProps(terrain.canvas, layoutProps(manifest), spriteOf(full), scale);
+    terrain.caustics = leanRendering() || !pieces?.['caustic-0'] || !pieces['caustic-1']
+      ? null
+      : [paintCausticLayer(manifest, pieces['caustic-0']), paintCausticLayer(manifest, pieces['caustic-1'])];
+    terrain.baked = true;
   },
   () => {
     for (const spec of manifest.bridges) {
@@ -155,18 +179,15 @@ export const prepaint = (manifest: DailyManifest, pause: () => Promise<void> = n
   return job;
 };
 
-/** Seat art is prepared a slot at a time, never all eight in a blocking mount. */
+/** Seat hats are prepared ahead of entry on a single compact atlas. */
 export const prepaintLive = async (manifest: DailyManifest, slots: readonly number[]): Promise<void> => {
   await prepaint(manifest);
-  for (const slot of slots) {
-    paintRivalAtlas(slot, beaver!);
-    await nextTask();
-  }
+  await paintHatAtlasAsync(slots, beaver!.resolution, nextTask);
 };
 
 /** Whether `manifest`'s round is already fully painted. */
 export const isPrepainted = (manifest: DailyManifest): boolean =>
-  terrain?.key === terrainKey(manifest) && pieces !== null && (leanRendering() || !!pieces.cloud) && beaver?.resolution === (leanRendering() ? 1 : 2) && kit.lodge !== undefined;
+  terrain?.key === terrainKey(manifest) && terrain.baked && pieces !== null && (leanRendering() || !!pieces.cloud) && beaver?.resolution === (leanRendering() ? 1 : 2) && kit.lodge !== undefined;
 
 /** The painted art for `manifest`, painting (synchronously) whatever is still missing. */
 export const sceneArt = (manifest: DailyManifest): SceneArt => {
@@ -179,6 +200,7 @@ export const sceneArt = (manifest: DailyManifest): SceneArt => {
     pieces: pieces!,
     beaver: beaver!,
     terrain: terrain!.canvas,
+    causticLayers: terrain!.caustics,
     bridge: bridgeArt,
     badge: badgeArt,
   };

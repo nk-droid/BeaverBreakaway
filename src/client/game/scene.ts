@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { Tile } from '../../shared/contracts/rules.ts';
@@ -13,6 +14,7 @@ import {
   BEAVER_TAIL,
   beaverFrame,
   bridgeBox,
+  canvas,
   facingAngle,
   growFromEnd,
   inRect,
@@ -22,12 +24,12 @@ import {
   LOG,
   projectPoint,
   ripplePoints,
+  ROPE,
   STAKE,
   TILE_PX,
   unitsToPx,
   uprightAngle,
   viewOf,
-  waterTiles,
   WORLD_PX,
   type BridgeArt,
   type PropSprite,
@@ -106,7 +108,8 @@ type Flyer = {
   dur: number;
 };
 
-type Label = { text: Phaser.GameObjects.Text; age: number; life: number; x: number; y: number; scale: number };
+type Label = { img: Phaser.GameObjects.Image; active: boolean; age: number; life: number; x: number; y: number; scale: number };
+type LabelArt = { key: string; width: number; height: number };
 
 /** A cloud shadow drifting over the world, and a mote of pollen floating above it. */
 type Drift = { img: Phaser.GameObjects.Image; x: number; y: number; vx: number; vy: number; phase: number };
@@ -161,7 +164,7 @@ type Tall = {
 type Carried = { img: Phaser.GameObjects.Image; shadow?: Phaser.GameObjects.Image | undefined; ao?: Phaser.GameObjects.Image | undefined };
 
 /** Cloud shadows over the valley and motes of pollen above it. */
-const CLOUDS = 4;
+const CLOUDS = 2;
 const MOTES = 10;
 /** Motes sit above the world: they slide this much faster than the ground as the camera pans. */
 const MOTE_PARALLAX = 1.3;
@@ -172,15 +175,6 @@ const mix = (a: number, b: number, t: number): number => {
 };
 
 const wrap = (value: number, size: number): number => ((value % size) + size) % size;
-
-const LABEL_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
-  fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-  fontSize: '64px',
-  fontStyle: '800',
-  color: '#fff6e3',
-  stroke: '#3a2313',
-  strokeThickness: 14,
-};
 
 export type SceneOptions = {
   reducedMotion: () => boolean;
@@ -202,7 +196,8 @@ export class RiverScene extends Phaser.Scene {
   private readonly options: SceneOptions;
   private beaver!: Phaser.GameObjects.Image;
   private beaverShadow!: Phaser.GameObjects.Image;
-  private rope!: Phaser.GameObjects.Graphics;
+  private readonly ropeEdges: Phaser.GameObjects.Image[] = [];
+  private readonly ropeCores: Phaser.GameObjects.Image[] = [];
   private ring!: Phaser.GameObjects.Graphics;
   private lodge!: Phaser.GameObjects.Image;
   private lodgeTall!: Tall;
@@ -259,8 +254,13 @@ export class RiverScene extends Phaser.Scene {
   private lastFrameAt: number | null = null;
   private readonly lean = leanRendering();
   private readonly staticProps: Phaser.GameObjects.Image[] = [];
+  private readonly labelCache = new Map<string, LabelArt>();
   private groundPresent = new Set<string>();
   private wasWallBlocked = false;
+  private playerTinted = false;
+  private wasHighQuality = true;
+  private lastCullKey = '';
+  private playerRender = { x: 0, y: 0, view: 0, pose: 0, scaleX: 1, scaleY: 1, alpha: 1, tinted: false, depth: 10, resolution: 2 };
 
   constructor(runtime: SceneRuntime, options: SceneOptions) {
     super({ key: 'river' });
@@ -309,8 +309,9 @@ export class RiverScene extends Phaser.Scene {
     this.art = art;
     const kit = art.kit;
     add('bb-terrain', art.terrain);
-    for (const [name, canvas] of Object.entries(art.pieces)) {
-      if (!this.lean || ['log', 'shadow', 'stake', 'arrow'].includes(name)) add(`bb-${name}`, canvas);
+    for (const [name, pieceCanvas] of Object.entries(art.pieces)) {
+      if (name === 'caustic-0' || name === 'caustic-1') continue;
+      if (!this.lean || ['log', 'shadow', 'stake', 'arrow', 'rope-edge', 'rope-core'].includes(name)) add(`bb-${name}`, pieceCanvas);
     }
     if (!this.textures.exists('bb-beaver')) {
       const atlas = this.runtime.playerAtlas?.(art.beaver) ?? art.beaver;
@@ -321,11 +322,16 @@ export class RiverScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#3f6b35');
     this.add.image(0, 0, 'bb-terrain').setOrigin(0, 0).setDisplaySize(WORLD_PX, WORLD_PX).setDepth(D.ground);
 
-    // Caustic light on every water tile: two patterns cross-fading in a wave.
-    this.caustics = (this.lean ? [] : waterTiles(manifest)).map((t) => {
-      const make = (key: string): Phaser.GameObjects.Image => this.add.image(t.x, t.y, key).setOrigin(0, 0).setDepth(D.caustics).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
-      return { a: make('bb-caustic-0'), b: make('bb-caustic-1'), phase: t.x / 90 - t.y / 140 };
-    });
+    // Caustic light over all water tiles: two pre-composited normal-blended layers cross-fading in phase.
+    if (!this.lean && art.causticLayers) {
+      add('bb-caustic-layer-0', art.causticLayers[0]);
+      add('bb-caustic-layer-1', art.causticLayers[1]);
+      const make = (key: string): Phaser.GameObjects.Image =>
+        this.add.image(0, 0, key).setOrigin(0, 0).setDisplaySize(WORLD_PX, WORLD_PX).setDepth(D.caustics).setAlpha(0);
+      this.caustics = [{ a: make('bb-caustic-layer-0'), b: make('bb-caustic-layer-1'), phase: 0 }];
+    } else {
+      this.caustics = [];
+    }
     this.ripples = (this.lean ? [] : ripplePoints(manifest)).map((p) => ({
       img: this.add.image(p.x, p.y, 'bb-ripple').setDepth(D.ripples).setAlpha(0.5).setScale(1.1),
       ...p,
@@ -396,7 +402,6 @@ export class RiverScene extends Phaser.Scene {
       this.logs.set(log.id, { img, shadow, ao });
     }
 
-    this.rope = this.add.graphics().setDepth(D.rope);
     for (let i = 0; i < this.runtime.driver.game.context.rules.carryLimit; i += 1) {
       this.train.push({
         img: this.add
@@ -474,6 +479,7 @@ export class RiverScene extends Phaser.Scene {
       quality: () => this.renderQuality(),
       pixelRatio: () => this.options.pixelRatio?.() ?? 1,
       player: () => this.lastPose,
+      playerRenderState: () => this.playerRender,
       setPlayerRecoil: (x, y) => {
         this.playerRecoil = { x, y };
       },
@@ -752,6 +758,7 @@ export class RiverScene extends Phaser.Scene {
     const logsVersion = this.runtime.logsVersion?.() ?? state.worldLogs.length;
     if (logsVersion !== this.worldLogCount) {
       this.worldLogCount = logsVersion;
+      this.lastCullKey = '';
       const present = new Set(state.worldLogs);
       this.groundPresent = present;
       for (const [id, log] of this.logs) {
@@ -777,11 +784,13 @@ export class RiverScene extends Phaser.Scene {
       }
     }
 
-    // Beaver: turn smoothly through the eight drawn facings toward the engine's facing.
-    const target = facingAngle(state.facing);
+    // Beaver: turn smoothly through the eight drawn facings toward live steering or the engine's facing.
+    const liveDir = this.runtime.liveDirection?.() ?? IDLE_DIRECTION;
+    const turning = liveDir !== IDLE_DIRECTION;
+    const target = facingAngle(turning ? liveDir : state.facing);
     let diff = target - this.angle;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    this.angle += reduced ? diff : diff * Math.min(1, delta / 70);
+    this.angle += reduced ? diff : diff * Math.min(1, delta / (turning ? 35 : 70));
     const view = viewOf(this.angle);
     const moved = Math.hypot(px.x - this.lastPose.x, px.y - this.lastPose.y);
     this.walk += moved;
@@ -813,19 +822,33 @@ export class RiverScene extends Phaser.Scene {
     const drawX = px.x + this.playerRecoil.x;
     const drawY = px.y + this.playerRecoil.y;
     const k = S.beaver / this.art.beaver.resolution;
-    if (this.playerFlashMs > 0) {
-      this.playerFlashMs = Math.max(0, this.playerFlashMs - delta);
-      this.beaver.setTint(0xffdf85);
-    } else {
-      this.beaver.clearTint();
+    const tinted = this.playerFlashMs > 0;
+    if (tinted) this.playerFlashMs = Math.max(0, this.playerFlashMs - delta);
+    if (tinted !== this.playerTinted) {
+      this.playerTinted = tinted;
+      if (tinted) this.beaver.setTint(0xffdf85);
+      else this.beaver.clearTint();
     }
     const cooldownAlpha = this.playerCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
+    const scaleX = k * (1 - breathe * 0.5 - sq * 0.55);
+    const scaleY = k * (1 + breathe + sq);
+    const bodyDepth = sortedDepth(drawY) + 0.001;
     this.beaver
       .setFrame(beaverFrame(view, pose8))
       .setPosition(drawX, drawY)
-      .setScale(k * (1 - breathe * 0.5 - sq * 0.55), k * (1 + breathe + sq))
+      .setScale(scaleX, scaleY)
       .setAlpha(cooldownAlpha);
-    setDepthIfChanged(this.beaver, sortedDepth(drawY) + 0.001);
+    setDepthIfChanged(this.beaver, bodyDepth);
+    this.playerRender.x = drawX;
+    this.playerRender.y = drawY;
+    this.playerRender.view = view;
+    this.playerRender.pose = pose8;
+    this.playerRender.scaleX = scaleX;
+    this.playerRender.scaleY = scaleY;
+    this.playerRender.alpha = cooldownAlpha;
+    this.playerRender.tinted = tinted;
+    this.playerRender.depth = bodyDepth;
+    this.playerRender.resolution = this.art.beaver.resolution;
     // Its shadow: long when side-on, short and deep when facing up or down the screen;
     // smaller as the body rises (a stretch or a passing stride), wider as it squashes.
     const side = Math.abs(Math.cos(this.angle));
@@ -840,11 +863,22 @@ export class RiverScene extends Phaser.Scene {
     const cam = this.follow.update(px, delta, intro);
     this.applyCamera(cam);
     if (this.lean) {
-      const visible = (img: Phaser.GameObjects.Image): boolean => img.x + img.displayWidth >= cam.view.x &&
-        img.x - img.displayWidth <= cam.view.x + cam.view.width && img.y + img.displayHeight >= cam.view.y &&
-        img.y - img.displayHeight <= cam.view.y + cam.view.height;
-      for (const img of this.staticProps) img.setVisible(visible(img));
-      for (const [id, log] of this.logs) log.img.setVisible(this.groundPresent.has(id) && visible(log.img));
+      const vx = Math.round(cam.view.x / 16);
+      const vy = Math.round(cam.view.y / 16);
+      const vw = Math.round(cam.view.width / 16);
+      const vh = Math.round(cam.view.height / 16);
+      const cullKey = `${vx},${vy},${vw},${vh}`;
+      if (cullKey !== this.lastCullKey) {
+        this.lastCullKey = cullKey;
+        const pad = 16;
+        const visible = (img: Phaser.GameObjects.Image): boolean =>
+          img.x + img.displayWidth >= cam.view.x - pad &&
+          img.x - img.displayWidth <= cam.view.x + cam.view.width + pad &&
+          img.y + img.displayHeight >= cam.view.y - pad &&
+          img.y - img.displayHeight <= cam.view.y + cam.view.height + pad;
+        for (const img of this.staticProps) img.setVisible(visible(img));
+        for (const [id, log] of this.logs) log.img.setVisible(this.groundPresent.has(id) && visible(log.img));
+      }
     }
 
     // Log train along the recorded path: each log bobs a little as the beaver walks,
@@ -895,23 +929,40 @@ export class RiverScene extends Phaser.Scene {
       ropePoints.push({ x, y: y - lift - 1 });
       positions.push({ x, y });
     });
-    if (positions.length > 0 || this.rope.visible) this.rope.clear();
+    let segCount = 0;
     if (positions.length > 0) {
       const sag = reduced ? 3 : 3 + Math.sin(time / 300) * 0.8;
-      const curve: { x: number; y: number }[] = [ropePoints[0]!];
-      for (let i = 1; i < ropePoints.length; i += 1) curve.push(...ropeSag(ropePoints[i - 1]!, ropePoints[i]!, sag, this.renderQuality() === 'low' ? 1 : 5).slice(1));
-      for (const [width, color, a] of [
-        [5, 0x3a2313, 0.9],
-        [2.4, 0xecd8a8, 1],
-      ] as const) {
-        this.rope.lineStyle(width, color, a);
-        this.rope.beginPath();
-        this.rope.moveTo(curve[0]!.x, curve[0]!.y);
-        for (const p of curve.slice(1)) this.rope.lineTo(p.x, p.y);
-        this.rope.strokePath();
+      const segments = this.renderQuality() === 'low' ? 1 : 3;
+      for (let i = 1; i < ropePoints.length; i += 1) {
+        const pts = ropeSag(ropePoints[i - 1]!, ropePoints[i]!, sag, segments);
+        for (let j = 1; j < pts.length; j += 1) {
+          const a = pts[j - 1]!;
+          const b = pts[j]!;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy);
+          const mx = (a.x + b.x) / 2;
+          const my = (a.y + b.y) / 2;
+          const angle = Math.atan2(dy, dx);
+          const w = Math.max(4, len + 5.5);
+          let edge = this.ropeEdges[segCount];
+          let core = this.ropeCores[segCount];
+          if (!edge || !core) {
+            edge = this.add.image(0, 0, 'bb-rope-edge').setDepth(D.rope).setAlpha(0.9);
+            core = this.add.image(0, 0, 'bb-rope-core').setDepth(D.rope + 0.0005);
+            this.ropeEdges.push(edge);
+            this.ropeCores.push(core);
+          }
+          edge.setVisible(true).setPosition(mx, my).setRotation(angle).setDisplaySize(w, ROPE.h);
+          core.setVisible(true).setPosition(mx, my).setRotation(angle).setDisplaySize(w, ROPE.h);
+          segCount += 1;
+        }
       }
     }
-    this.rope.setVisible(positions.length > 0);
+    for (let i = segCount; i < this.ropeEdges.length; i += 1) {
+      this.ropeEdges[i]!.setVisible(false);
+      this.ropeCores[i]!.setVisible(false);
+    }
     this.lastTrain = positions;
 
     // Bridges: dashed and badged when closed, planks running out from the
@@ -999,17 +1050,20 @@ export class RiverScene extends Phaser.Scene {
     }
 
     // Tall props the beaver is behind fade so it stays readable.
+    const swayNow = !reduced && this.renderQuality() === 'high';
     const body = { x: px.x, y: px.y - 14 };
     for (const tall of this.talls) {
       // Trees sway a touch about their trunks (the lodge stands still).
-      if (tall.sway)
-        tall.img.setRotation(reduced || this.renderQuality() !== 'high' ? 0 : Math.sin(time / 2100 + tall.phase) * 0.014 + Math.sin(time / 830 + tall.phase * 2.3) * 0.005);
+      if (tall.sway && (swayNow || this.wasHighQuality)) {
+        tall.img.setRotation(swayNow ? Math.sin(time / 2100 + tall.phase) * 0.014 + Math.sin(time / 830 + tall.phase * 2.3) * 0.005 : 0);
+      }
       const hidden = tall.y > px.y && inRect(body, tall.box);
       const want = hidden ? (tall === this.lodgeTall ? FADED_LODGE : FADED) : 1;
       if (tall.alpha === want) continue;
       tall.alpha = reduced ? want : tall.alpha + Math.sign(want - tall.alpha) * Math.min(Math.abs(want - tall.alpha), delta / 250);
       tall.img.setAlpha(tall.alpha);
     }
+    this.wasHighQuality = swayNow;
 
     // Home arrow in the final seconds.
     if (homeward) {
@@ -1315,23 +1369,74 @@ export class RiverScene extends Phaser.Scene {
     this.flyers.push({ img, shadow, from, to, delay, age: 0, dur: 300 });
   }
 
+  private labelTexture(text: string, size: number): LabelArt {
+    const cacheKey = `${size}:${text}`;
+    const cached = this.labelCache.get(cacheKey);
+    if (cached) return cached;
+    const res = 2;
+    const key = `bb-label-${cacheKey}`;
+    const font = `800 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    const strokeW = Math.max(4, Math.round(size * 0.22));
+    const [, mctx] = canvas(1, 1);
+    mctx.font = font;
+    const width = Math.max(16, Math.ceil(mctx.measureText(text).width + strokeW + 8));
+    const height = Math.max(24, Math.ceil(size * 1.35 + strokeW + 4));
+    const [c, ctx] = canvas(width * res, height * res);
+    ctx.scale(res, res);
+    ctx.font = font;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = strokeW;
+    ctx.strokeStyle = '#3a2313';
+    ctx.strokeText(text, width / 2, height - strokeW / 2);
+    ctx.fillStyle = '#fff6e3';
+    ctx.fillText(text, width / 2, height - strokeW / 2);
+    this.addCanvas(key, c);
+    const entry = { key, width, height };
+    this.labelCache.set(cacheKey, entry);
+    return entry;
+  }
+
   private label(text: string, x: number, y: number, life: number, size = 34): void {
-    const obj = this.add
-      .text(x, y, text, { ...LABEL_STYLE, fontSize: `${size}px` })
-      .setOrigin(0.5, 1)
-      .setDepth(D.label);
+    const art = this.labelTexture(text, size);
+    const res = 2;
     // Keep it inside what the camera shows (the world, when following), shrinking a label wider than that.
     const view = this.follow.state.view;
     const left = Math.max(0, view.x);
     const right = Math.min(WORLD_PX, view.x + view.width);
     const top = Math.max(0, view.y);
-    const scale = Math.min(1, (right - left - 24) / obj.width);
-    obj.setScale(scale);
-    const half = (obj.width * scale) / 2;
+    const scale = Math.min(1, (right - left - 24) / art.width);
+    const texScale = scale / res;
+    const half = (art.width * scale) / 2;
     const clampedX = Math.min(right - half - 8, Math.max(left + half + 8, x));
-    obj.setX(clampedX);
-    if (!this.reduced) obj.setScale(scale * 0.55);
-    this.labels.push({ text: obj, age: 0, life, x: clampedX, y: Math.max(top + obj.height * scale + 8, y), scale });
+    const clampedY = Math.max(top + art.height * scale + 8, y);
+    let slot = this.labels.find((l) => !l.active);
+    if (!slot) {
+      slot = {
+        img: this.add.image(0, 0, art.key).setOrigin(0.5, 1).setDepth(D.label),
+        active: false,
+        age: 0,
+        life: 1,
+        x: 0,
+        y: 0,
+        scale: 1,
+      };
+      this.labels.push(slot);
+    }
+    slot.active = true;
+    slot.age = 0;
+    slot.life = life;
+    slot.x = clampedX;
+    slot.y = clampedY;
+    slot.scale = texScale;
+    slot.img
+      .setTexture(art.key)
+      .setVisible(true)
+      .setAlpha(1)
+      .setPosition(clampedX, clampedY)
+      .setScale(this.reduced ? texScale : texScale * 0.55);
   }
 
   private stepEffects(delta: number): void {
@@ -1376,18 +1481,19 @@ export class RiverScene extends Phaser.Scene {
         this.flyers.splice(i, 1);
       }
     }
-    for (let i = this.labels.length - 1; i >= 0; i -= 1) {
-      const l = this.labels[i]!;
+    for (const l of this.labels) {
+      if (!l.active) continue;
       l.age += delta;
       const t = l.age / l.life;
+      if (t >= 1) {
+        l.active = false;
+        l.img.setVisible(false);
+        continue;
+      }
       const rise = this.reduced ? 0 : 30 * Math.min(1, t * 1.5);
       // Pops in (a little past full size, then settles) rather than appearing at once.
-      if (!this.reduced) l.text.setScale(l.scale * (0.55 + 0.45 * easeOutBack(Math.min(1, l.age / 280))));
-      l.text.setPosition(l.x, l.y - rise).setAlpha(t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25);
-      if (t >= 1) {
-        l.text.destroy();
-        this.labels.splice(i, 1);
-      }
+      if (!this.reduced) l.img.setScale(l.scale * (0.55 + 0.45 * easeOutBack(Math.min(1, l.age / 280))));
+      l.img.setPosition(l.x, l.y - rise).setAlpha(t < 0.75 ? 1 : 1 - (t - 0.75) / 0.25);
     }
   }
 }

@@ -17,7 +17,7 @@ import {
 } from '../game/art/bumps.ts';
 import { paintNameTag, releaseNameTags, stackTags, TAG_LIFT, type TagSize } from '../game/art/nametags.ts';
 import { sceneArt } from '../game/art/prepaint.ts';
-import { ME_RING, meRingPulse, paintMeRing, paintRivalAtlas, releaseRivalAtlases } from '../game/art/rivals.ts';
+import { HAT_CELL, hatFrame, hatOffset, ME_RING, meRingPulse, paintHatAtlas, paintMeRing, releaseHatAtlases } from '../game/art/rivals.ts';
 import { PoseSmoother, Spring } from '../game/motion.ts';
 import type { SceneExtension, SceneKit } from '../game/scene-runtime.ts';
 import { TICK_MS } from '../game/driver.ts';
@@ -58,8 +58,9 @@ export type BeaverSource = {
 
 type Rival = {
   slot: number;
-  key: string;
   body: Phaser.GameObjects.Image;
+  hat: Phaser.GameObjects.Image;
+  tinted: boolean;
   shadow: Phaser.GameObjects.Image;
   /** Tight contact shadow under the feet. */
   ao: Phaser.GameObjects.Image;
@@ -83,7 +84,16 @@ type TagMeta = {
   ox: number;
   oy: number;
 };
-type Tag = { slot: number; img: Phaser.GameObjects.Image };
+type Tag = {
+  slot: number;
+  img: Phaser.GameObjects.Image;
+  texKey: string;
+  ox: number;
+  oy: number;
+  displayW: number;
+  displayH: number;
+  hidden: boolean | null;
+};
 type Bonk = {
   at: { x: number; y: number };
   axis: { x: number; y: number };
@@ -109,8 +119,13 @@ export class LiveBeaversView implements SceneExtension {
   private kit!: SceneKit;
   private readonly rivals: Rival[] = [];
   private ring!: Phaser.GameObjects.Image;
+  private myHat!: Phaser.GameObjects.Image;
+  private myHatTinted = false;
   private readonly tags: Tag[] = [];
   private tagLayout: {
+    dpr: number;
+    zoom: number;
+    count: number;
     key: string;
     until: number;
     sizes: TagSize[];
@@ -155,30 +170,51 @@ export class LiveBeaversView implements SceneExtension {
       .setScale(kit.scale.beaver / ME_RING.res)
       .setDepth(kit.depth.shadows - 0.2);
 
+    const hatKey = 'bb-hats';
+    if (!scene.textures.exists(hatKey)) {
+      const hats = paintHatAtlas(
+        state.beavers.map((b) => b.slot),
+        this.beaverResolution
+      );
+      const texture = scene.textures.addCanvas(hatKey, hats.canvas);
+      for (const f of hats.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
+    }
+    this.myHat = scene.add
+      .image(0, 0, hatKey, hatFrame(this.source.mySlot, viewOf(facingAngle(state.beavers[this.source.mySlot]?.facing ?? 0))))
+      .setOrigin(HAT_CELL.ox / HAT_CELL.w, HAT_CELL.oy / HAT_CELL.h)
+      .setScale(k);
+
     for (const beaver of state.beavers) {
-      this.tags.push({ slot: beaver.slot, img: scene.add.image(0, 0, '__DEFAULT').setDepth(kit.depth.label - 1) });
+      this.tags.push({
+        slot: beaver.slot,
+        img: scene.add.image(0, 0, '__DEFAULT').setDepth(kit.depth.label - 1),
+        texKey: '__DEFAULT',
+        ox: 0.5,
+        oy: 0.5,
+        displayW: 0,
+        displayH: 0,
+        hidden: null,
+      });
       if (beaver.slot === this.source.mySlot) continue;
-      // Only seated slots are painted (each atlas is a few MB of canvas).
-      const key = `bb-beaver-s${beaver.slot}`;
-      if (!scene.textures.exists(key)) {
-        const atlas = paintRivalAtlas(beaver.slot, base);
-        const texture = scene.textures.addCanvas(key, atlas.canvas);
-        for (const f of atlas.frames) texture?.add(f.name, 0, f.x, f.y, f.w, f.h);
-      }
       const x = unitsToPx(beaver.playerX);
       const y = unitsToPx(beaver.playerY);
+      const view = viewOf(facingAngle(beaver.facing));
       const rival: Rival = {
         slot: beaver.slot,
-        key,
         shadow: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows).setAlpha(0.9),
         ao: scene.add
           .image(x, y, 'bb-shadow')
           .setDepth(kit.depth.shadows + 0.1)
           .setAlpha(0.5),
         body: scene.add
-          .image(x, y, key, beaverFrame(viewOf(facingAngle(beaver.facing)), BEAVER_POSE.idle))
+          .image(x, y, 'bb-beaver', beaverFrame(view, BEAVER_POSE.idle))
           .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
           .setScale(k),
+        hat: scene.add
+          .image(x, y, hatKey, hatFrame(beaver.slot, view))
+          .setOrigin(HAT_CELL.ox / HAT_CELL.w, HAT_CELL.oy / HAT_CELL.h)
+          .setScale(k),
+        tinted: false,
         logs: Array.from({ length: 12 }, () =>
           scene.add
             .image(x, y, 'bb-log')
@@ -236,12 +272,30 @@ export class LiveBeaversView implements SceneExtension {
     const meState = state.beavers[this.source.mySlot];
     this.kit.setPlayerCooldown?.((meState?.bumpCooldown ?? 0) / LIVE_RULES.bumpCooldownTicks);
 
-    // Mine: the ground ring under the scene's own beaver (where the scene drew it).
-    const drawn = this.kit.player?.() ?? null;
+    // Mine: the ground ring + hat overlay synced to the scene's own beaver.
+    const meRender = this.kit.playerRenderState?.() ?? null;
+    const drawn = meRender ?? this.kit.player?.() ?? null;
     const me = drawn ? null : this.source.myPose(alpha);
     const mx = drawn ? drawn.x : unitsToPx(me!.x);
     const my = drawn ? drawn.y : unitsToPx(me!.y);
     this.ring.setPosition(mx, my).setScale((this.kit.scale.beaver / ME_RING.res) * meRingPulse(time, reduced));
+    if (meRender) {
+      const off = hatOffset(meRender.view, meRender.pose);
+      this.myHat
+        .setFrame(hatFrame(this.source.mySlot, meRender.view))
+        .setPosition(
+          meRender.x + off.x * meRender.scaleX * meRender.resolution,
+          meRender.y + off.y * meRender.scaleY * meRender.resolution
+        )
+        .setScale(meRender.scaleX, meRender.scaleY)
+        .setAlpha(meRender.alpha);
+      if (meRender.tinted !== this.myHatTinted) {
+        this.myHatTinted = meRender.tinted;
+        if (meRender.tinted) this.myHat.setTint(0xffdf85);
+        else this.myHat.clearTint();
+      }
+      setDepthIfChanged(this.myHat, meRender.depth + 0.0001);
+    }
 
     const grounds = new Map<number, { x: number; y: number }>([[this.source.mySlot, { x: mx, y: my }]]);
     for (const rival of this.rivals) {
@@ -285,18 +339,40 @@ export class LiveBeaversView implements SceneExtension {
       const flash = Math.max(0, (this.rivalFlash.get(rival.slot) ?? 0) - delta);
       if (flash > 0) {
         this.rivalFlash.set(rival.slot, flash);
-        rival.body.setTint(0xffdf85);
+        if (!rival.tinted) {
+          rival.tinted = true;
+          rival.body.setTint(0xffdf85);
+          rival.hat.setTint(0xffdf85);
+        }
       } else {
         this.rivalFlash.delete(rival.slot);
-        rival.body.clearTint();
+        if (rival.tinted) {
+          rival.tinted = false;
+          rival.body.clearTint();
+          rival.hat.clearTint();
+        }
       }
       const rivalAlpha = beaver.bumpCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
+      const view = viewOf(rival.angle);
+      const scaleX = k * (1 - sq * 0.55);
+      const scaleY = k * (1 + sq);
+      const bodyDepth = this.kit.sortedDepth(ny) + 0.0005;
       rival.body
-        .setFrame(beaverFrame(viewOf(rival.angle), pose))
+        .setFrame(beaverFrame(view, pose))
         .setPosition(nx + push.x, ny + push.y)
-        .setScale(k * (1 - sq * 0.55), k * (1 + sq))
+        .setScale(scaleX, scaleY)
         .setAlpha(rivalAlpha);
-      setDepthIfChanged(rival.body, this.kit.sortedDepth(ny) + 0.0005);
+      setDepthIfChanged(rival.body, bodyDepth);
+      const off = hatOffset(view, pose);
+      rival.hat
+        .setFrame(hatFrame(rival.slot, view))
+        .setPosition(
+          nx + push.x + off.x * scaleX * this.beaverResolution,
+          ny + push.y + off.y * scaleY * this.beaverResolution
+        )
+        .setScale(scaleX, scaleY)
+        .setAlpha(rivalAlpha);
+      setDepthIfChanged(rival.hat, bodyDepth + 0.0001);
       const side = Math.abs(Math.cos(rival.angle));
       const rise = 1 - sq * 1.1;
       rival.shadow.setPosition(nx + push.x + 4, ny + push.y + 3).setScale((0.8 + 0.6 * side) * rise, (1.25 - 0.25 * side) * rise);
@@ -419,20 +495,27 @@ export class LiveBeaversView implements SceneExtension {
       });
       return { metas, stacked: stackTags(boxes, { maxLift: MAX_TAG_LIFT }) };
     };
-    // Reconsider crowding at 20 Hz; tags themselves still follow their beavers
-    // every rendered frame. Names/roster/scale changes invalidate immediately.
-    const key = `${dpr}:${zoom}:${live.map((t) => `${t.slot}:${this.source.nameOf(t.slot)}`).join('|')}`;
+    // Reconsider crowding at 20 Hz; skip string allocation between checks when dpr/zoom/count match.
     const now = performance.now();
-    if (!this.tagLayout || this.tagLayout.key !== key || now >= this.tagLayout.until) {
-      let sizes: TagSize[] = live.map(() => 'regular');
-      let { metas, stacked } = layout(sizes);
-      if (stacked.some((s) => s.crowded)) {
-        sizes = stacked.map((s) => (s.crowded ? 'compact' : 'regular'));
-        ({ metas, stacked } = layout(sizes));
+    const layoutValid =
+      this.tagLayout !== null &&
+      this.tagLayout.dpr === dpr &&
+      this.tagLayout.zoom === zoom &&
+      this.tagLayout.count === live.length &&
+      now < this.tagLayout.until;
+    if (!layoutValid) {
+      const key = `${dpr}:${zoom}:${live.map((t) => `${t.slot}:${this.source.nameOf(t.slot)}`).join('|')}`;
+      if (!this.tagLayout || this.tagLayout.key !== key || now >= this.tagLayout.until) {
+        let sizes: TagSize[] = live.map(() => 'regular');
+        let { metas, stacked } = layout(sizes);
+        if (stacked.some((s) => s.crowded)) {
+          sizes = stacked.map((s) => (s.crowded ? 'compact' : 'regular'));
+          ({ metas, stacked } = layout(sizes));
+        }
+        this.tagLayout = { dpr, zoom, count: live.length, key, until: now + 50, sizes, metas, stacked };
       }
-      this.tagLayout = { key, until: now + 50, sizes, metas, stacked };
     }
-    const { sizes, metas, stacked } = this.tagLayout;
+    const { sizes, metas, stacked } = this.tagLayout!;
     this.hiddenTags = 0;
     live.forEach((t, i) => {
       const g = grounds.get(t.slot)!;
@@ -440,12 +523,27 @@ export class LiveBeaversView implements SceneExtension {
       const { lift, crowded } = stacked[i]!;
       const hide = crowded && sizes[i] === 'compact' && t.slot !== this.source.mySlot;
       if (hide) this.hiddenTags += 1;
-      t.img
-        .setTexture(meta.key)
-        .setOrigin(meta.ox, meta.oy)
-        .setDisplaySize((meta.width * dpr) / zoom, (meta.height * dpr) / zoom)
-        .setPosition(g.x, g.y - TAG_LIFT - (lift * dpr) / zoom)
-        .setVisible(!hide);
+      if (t.texKey !== meta.key) {
+        t.img.setTexture(meta.key);
+        t.texKey = meta.key;
+      }
+      if (t.ox !== meta.ox || t.oy !== meta.oy) {
+        t.img.setOrigin(meta.ox, meta.oy);
+        t.ox = meta.ox;
+        t.oy = meta.oy;
+      }
+      const displayW = (meta.width * dpr) / zoom;
+      const displayH = (meta.height * dpr) / zoom;
+      if (t.displayW !== displayW || t.displayH !== displayH) {
+        t.img.setDisplaySize(displayW, displayH);
+        t.displayW = displayW;
+        t.displayH = displayH;
+      }
+      if (t.hidden !== hide) {
+        t.img.setVisible(!hide);
+        t.hidden = hide;
+      }
+      t.img.setPosition(g.x, g.y - TAG_LIFT - (lift * dpr) / zoom);
     });
   }
 
@@ -508,8 +606,8 @@ export class LiveBeaversView implements SceneExtension {
   destroy(): void {
     this.off?.();
     this.off = null;
-    // Slot atlases and tags are large canvases; a new match paints its own.
-    releaseRivalAtlases();
+    // Slot hat atlas and tags are match-scoped canvases; release after a match.
+    releaseHatAtlases();
     releaseNameTags();
   }
 }

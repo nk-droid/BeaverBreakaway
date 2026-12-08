@@ -37,6 +37,11 @@ export class RenderSurface {
     return this.fixedFps > 0 ? this.fixedFps : this.budget.fps;
   }
 
+  /** Pass 0 to Phaser at 60 Hz so native vsync drives frames without modulo skipping. */
+  get loopFpsLimit(): number {
+    return this.fixedFps > 0 ? this.fixedFps : this.budget.fps < 60 ? this.budget.fps : 0;
+  }
+
   attach(game: Phaser.Game): void {
     this.game = game;
     const debug = globalThis as unknown as { __bbDebug?: boolean; __bbRender?: RenderSurface };
@@ -51,7 +56,7 @@ export class RenderSurface {
       this.pending = false;
       if (!this.destroyed) {
         this.container.dataset.quality = this.quality;
-        this.game?.loop.setFPSLimit(this.fps);
+        this.game?.loop.setFPSLimit(this.loopFpsLimit);
         this.resize();
       }
     });

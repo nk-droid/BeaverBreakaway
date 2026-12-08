@@ -9,7 +9,6 @@ import { DURATION_MS, DURATION_TICKS, STALL_MS, TICKS_PER_SAMPLE, TICK_MS, ticks
 import { announcementFor, hudStateOf, sameHint, toastFor } from '../game/hud.ts';
 import type { Atlas } from '../game/art/beaver.ts';
 import { SCATTER_TICKS } from '../game/art/bumps.ts';
-import { paintRivalAtlas } from '../game/art/rivals.ts';
 import type { MiniMapBeaver } from '../game/minimap.ts';
 import type { FrameResult, SceneDriver, SceneExtension, SceneRuntime } from '../game/scene-runtime.ts';
 import type { BuildHint, InputController } from '../input/controller.ts';
@@ -100,7 +99,7 @@ export class LiveRuntime implements SceneRuntime {
   private facade: Game;
   private readonly logPositions = new Map<string, { x: number; y: number }>();
   private logsKey = 0;
-  private lastLogs = '';
+  private lastLogCount = -1;
   private hint: BuildHint = { kind: 'none' };
   private hudKey = '';
   private standingsKey = '';
@@ -125,7 +124,7 @@ export class LiveRuntime implements SceneRuntime {
     this.table = new InputTable(session.players.length);
     this.sim = new LiveSimulation(this.engine, session.manifest, session.players.length, this.table);
     this.batcher = new InputBatcher(session.matchId, session.startAtMs);
-    this.facade = this.buildFacade();
+    this.facade = this.buildFacade(true);
     const facade = (): Game => this.facade;
     this.driver = {
       get game() {
@@ -265,7 +264,13 @@ export class LiveRuntime implements SceneRuntime {
     // A rollback can replace state at the same tick. Flight landings can change
     // ground-log presentation between ticks, so neither may be skipped.
     const changed = this.sim.tick !== beforeTick || this.sim.rollbacks !== beforeRollback || flightsChanged;
-    if (changed) this.facade = this.buildFacade();
+    if (changed) {
+      const logsDirty =
+        this.sim.rollbacks !== beforeRollback ||
+        flightsChanged ||
+        liveEvents.some((e) => e.type === 'pickup' || e.type === 'scatter');
+      this.facade = this.buildFacade(logsDirty);
+    }
     const events = this.mapEvents(liveEvents);
     const quiet = document.hidden;
     for (const event of events) this.react(event, quiet);
@@ -368,11 +373,11 @@ export class LiveRuntime implements SceneRuntime {
   }
 
   /** Our beaver in bb-rules-1 shape, over the shared world (logs, bridges). */
-  private buildFacade(): Game {
+  private buildFacade(logsDirty = false): Game {
     const s = this.sim.game.state;
     const me = s.beavers[this.session.mySlot]!;
     const ids: string[] = [];
-    let changed = false;
+    let moved = false;
     for (const log of s.worldLogs) {
       // A log still in the air is drawn by the beaver view; it joins the ground when it lands.
       if (this.flying.has(log.id)) continue;
@@ -380,12 +385,11 @@ export class LiveRuntime implements SceneRuntime {
       const known = this.logPositions.get(log.id);
       if (!known || known.x !== log.x || known.y !== log.y) {
         this.logPositions.set(log.id, { x: log.x, y: log.y });
-        changed = true;
+        moved = true;
       }
     }
-    const signature = ids.join(',');
-    if (changed || signature !== this.lastLogs) {
-      this.lastLogs = signature;
+    if (logsDirty || moved || ids.length !== this.lastLogCount) {
+      this.lastLogCount = ids.length;
       this.logsKey += 1;
     }
     const state: GameState = {
@@ -418,9 +422,14 @@ export class LiveRuntime implements SceneRuntime {
     };
   }
 
-  /** Our beaver wears our slot's look (the hat on the solo frames, same layout). */
+  /** Live directional sample for immediate visual facing turn between 30 Hz ticks. */
+  liveDirection(): number {
+    return this.started && !this.pilot && !this.sim.game.state.finished && !this.hiddenSince ? this.session.input.currentDirection() : IDLE_DIRECTION;
+  }
+
+  /** Local player wears a live hat overlay over the shared `'bb-beaver'` atlas. */
   playerAtlas(base: Atlas): Atlas {
-    return paintRivalAtlas(this.session.mySlot, base);
+    return base;
   }
 
   /** True construction progress on a shared bridge, whoever is building it. */

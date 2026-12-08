@@ -457,6 +457,23 @@ export const paintGround = (ctx: CanvasRenderingContext2D, manifest: DailyManife
   ctx.globalCompositeOperation = 'multiply';
   ctx.drawImage(shade, 0, 0);
   ctx.restore();
+
+  // Bake subtle golden-hour sunlight bloom and border vignette into the static ground so live play needs zero fullscreen CSS overlays.
+  ctx.save();
+  ctx.scale(scale, scale);
+  const bloom = ctx.createRadialGradient(-size * 0.04, -size * 0.04, 0, size * 0.1, size * 0.08, size * 0.85);
+  bloom.addColorStop(0, 'rgba(255, 224, 160, 0.22)');
+  bloom.addColorStop(0.55, 'rgba(255, 224, 160, 0.05)');
+  bloom.addColorStop(1, 'rgba(255, 224, 160, 0)');
+  ctx.fillStyle = bloom;
+  ctx.fillRect(0, 0, size, size);
+
+  const vignette = ctx.createRadialGradient(size * 0.5, size * 0.46, size * 0.4, size * 0.5, size * 0.5, size * 0.78);
+  vignette.addColorStop(0, 'rgba(32, 22, 10, 0)');
+  vignette.addColorStop(1, 'rgba(32, 22, 10, 0.28)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, size, size);
+  ctx.restore();
 };
 
 /** The game's ground: the whole world at one texture pixel per world pixel. */
@@ -533,4 +550,18 @@ export const waterTiles = (manifest: DailyManifest): { x: number; y: number }[] 
     if (tile === Tile.WATER) out.push({ x: (i % n) * TILE_PX, y: Math.floor(i / n) * TILE_PX });
   });
   return out;
+};
+
+/** Bakes a single caustic shimmer frame onto all water tiles into one static texture layer. */
+export const paintCausticLayer = (manifest: DailyManifest, tile: HTMLCanvasElement, scale = 0.5): HTMLCanvasElement => {
+  const n = manifest.world.widthTiles;
+  const size = n * TILE_PX;
+  const [c, ctx] = canvas(Math.round(size * scale), Math.round(size * scale));
+  ctx.scale(scale, scale);
+  manifest.world.tiles.forEach((cell, i) => {
+    if (cell === Tile.WATER) {
+      ctx.drawImage(tile, (i % n) * TILE_PX, Math.floor(i / n) * TILE_PX, TILE_PX, TILE_PX);
+    }
+  });
+  return c;
 };

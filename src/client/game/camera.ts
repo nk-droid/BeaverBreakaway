@@ -29,8 +29,8 @@ export const MIN_TILES_ACROSS = 11;
 export const LOOK_AHEAD_S = 0.55;
 export const LOOK_AHEAD_MAX = 0.22;
 /** Easing time constants (ms): the centre, and the velocity estimate. */
-export const FOLLOW_TAU_MS = 240;
-export const VELOCITY_TAU_MS = 160;
+export const FOLLOW_TAU_MS = 135;
+export const VELOCITY_TAU_MS = 110;
 /** Intro: the whole map until `INTRO_EASE_FROM_MS` before tick 0, fully following `INTRO_DONE_MS` before it. */
 export const INTRO_EASE_FROM_MS = 1_700;
 export const INTRO_DONE_MS = 350;

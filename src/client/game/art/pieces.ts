@@ -175,6 +175,26 @@ export const paintBadge = (cost: number): HTMLCanvasElement => {
   return c;
 };
 
+/** Rope segment textures (`@2x`): dark outline capsule + cream inner strand, pooled along the drag sag curve. */
+export const ROPE = { res: 2, w: 20, h: 8 } as const;
+
+const paintRope = (width: number, color: string): HTMLCanvasElement => {
+  const { res, w, h } = ROPE;
+  const [c, ctx] = canvas(w * res, h * res);
+  ctx.scale(res, res);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(3.5, h / 2);
+  ctx.lineTo(w - 3.5, h / 2);
+  ctx.stroke();
+  return c;
+};
+
+export const paintRopeEdge = (): HTMLCanvasElement => paintRope(5.5, '#3a2313');
+export const paintRopeCore = (): HTMLCanvasElement => paintRope(2.6, '#ecd8a8');
+
 // ------------------------------------------------------------------ bridges
 
 /** Bridge deck geometry (texture px): margins around the box and the span inside the canvas. */

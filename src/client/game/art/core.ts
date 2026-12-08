@@ -82,9 +82,7 @@ export const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderin
   const c = document.createElement('canvas');
   c.width = Math.ceil(w);
   c.height = Math.ceil(h);
-  // Painted once and uploaded: a CPU-backed canvas skips GPU canvas setup and
-  // readback, which is far cheaper for one-off painting (and on software GL).
-  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const ctx = c.getContext('2d');
   if (!ctx) throw new Error('2D canvas unavailable');
   return [c, ctx];
 };
