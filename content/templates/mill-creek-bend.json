@@ -1,0 +1,43 @@
+{
+  "templateId": "mill-creek-bend",
+  "templateVersion": 1,
+  "family": "the-shortcut",
+  "title": "Mill Creek · Frost bend",
+  "description": "A two-log footbridge puts the busy north-east grove a short hop from the lodge. Build it early or walk the long way round the po (Frost bend variation.)",
+  "intent": "Introductory map. Free logs beside the lodge give a first deposit within a few seconds; the cheap bridge pays for itself on the first grove trip, so building early should win clearly over the walk round the pond.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 2019,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT......T.......T...TTT",
+    "TTT.2.....o..........TTT",
+    "TT...T.2......2...2...TT",
+    "TT...TT............#...T",
+    "T..#..o....H:@::...#...T",
+    "T..#.......:...:::.....T",
+    "T..........:...2.:..o..T",
+    "TT......o..:..T..:::...T",
+    "TT..o......:..TT...:..TT",
+    "TT....T..#.:...o...:..TT",
+    "T..........:.....~~:..TT",
+    "~~~~~.....~:..~~~~~:o.TT",
+    "~~~~~~~~~~~A~~~~~~~:..TT",
+    "T...~~~~~~~A~~~..~~:...T",
+    "TT.o....o..:.....~.:...T",
+    "TT..3.::::::2.#.::::.T.T",
+    "TT2..2.2.2.....2....2..T",
+    "TT.TT.2.3.2..3...3.2..TT",
+    "TT.TT...T.........T..oTT",
+    "TTo..3..TT..2.....TT..TT",
+    "TTT2o..2.o.T.....2.o.TTT",
+    "TTTT......TTT........TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-mill",
+      "cost": 2
+    }
+  ]
+}

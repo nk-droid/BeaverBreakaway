@@ -1,0 +1,48 @@
+{
+  "templateId": "split-rock-south-2",
+  "templateVersion": 1,
+  "family": "fork-in-the-river",
+  "title": "Split Rock · Pebble #2",
+  "description": "Two branches, two prices. Two logs opens the quiet south-west; five opens the crowded south-east grove. Cheap now or rich later? (Pebble south variation.)",
+  "intent": "A T-shaped river under a north-centre lodge. The cheap west bridge leads to sparse timber, the expensive east bridge to the densest grove of the week. The expensive bridge alone should beat the cheap one and beat building both.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 9160,
+  "map": [
+    "TTTTTTTTTTT~~TTTTTTTTTTT",
+    "TTTT..TTT..~~..TTT..TTTT",
+    "TT.........~~.....22..TT",
+    "T.....2..o.~~2..3......T",
+    "T......TT..~~.TT.#.....T",
+    "T.....o..o~~.2..2..o.2.T",
+    "T.o..2....~~......3.T..T",
+    "T..TT..:..~~...2...TT..T",
+    "T..T.o.:..~~.o3.T32..3.T",
+    "T.2...#:...~~..TT::...oT",
+    "T.....::...~~.3..2:.3..T",
+    "T.#...:.o..~~..2..:..~~~",
+    "T....~A~~..~~....~B~~~~~",
+    "~~~~~~A~~~~~~~~~~~B~~..T",
+    "~~~~~.:..~~~~~~~~.:....T",
+    "T.....:..o........:...TT",
+    "TTo...:::#.....#:::..o.T",
+    "T.......::::@::::......T",
+    "T..2.2......:......o.2.T",
+    "T...T.2.....H.....3.T..T",
+    "T...TT.............TT..T",
+    "TT.2..o..2.....o..2..oTT",
+    "TTT......TT...TT.....TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-west",
+      "cost": 3
+    },
+    {
+      "marker": "B",
+      "id": "bridge-east",
+      "cost": 5
+    }
+  ]
+}

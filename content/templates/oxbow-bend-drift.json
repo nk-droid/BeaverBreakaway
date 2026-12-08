@@ -1,0 +1,48 @@
+{
+  "templateId": "oxbow-bend-drift",
+  "templateVersion": 1,
+  "family": "long-way-round",
+  "title": "Oxbow Bend · Cedar drift",
+  "description": "The brook winds right round the meadow. Walk the long loop for free, or pay for a crossing that cuts it short. (Cedar drift variation.)",
+  "intent": "An S-shaped brook. From the lodge in the south meadow the north-east grove is a free but long loop round the pond, a short hop over the three-log south bridge, or a detour to the four-log north bridge. The loop should stay competitive; the north bridge is the trap.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 6944,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTTT....o.o..2.TT..#.TTT",
+    "TTT........TT..3.2.....T",
+    "TT.2..2...3.T2.........T",
+    "T...TT.::::::::::::...TT",
+    "T...T.o....2.o.2..:...TT",
+    "T..2.3....2.o...~.:.#.TT",
+    "T........~~~~~~~~~:.#.TT",
+    "T..3.o..~~~~~~~~~~:....T",
+    "T.TT....~~.....~~~:2.2.T",
+    "T.T.2...~~......~~:.T..T",
+    "T2.2.#.o~~........:.T..T",
+    "TT...2..BB:2..2...:2.o.T",
+    "TT.....~~~..TT....:....T",
+    "T.....~~~~..T.o...:...TT",
+    "~~~A~~~~...2.3...::...TT",
+    "~~~A~~~.........::....TT",
+    "TT.:......2....::......T",
+    "T..:.o.T.#...::H:@.....T",
+    "T..::......:::.....2.2.T",
+    "T...::::::::........T.TT",
+    "TTo.....o.........o.T.TT",
+    "TTT......T.........2.TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-north",
+      "cost": 4
+    },
+    {
+      "marker": "B",
+      "id": "bridge-south",
+      "cost": 3
+    }
+  ]
+}

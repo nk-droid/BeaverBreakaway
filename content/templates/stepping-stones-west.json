@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-west",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Morning west",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Morning west variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 7962,
+  "map": [
+    "TTTTTTTTTTTT~~~TTTTTTTTT",
+    "TTT.....TT..~~~.TT...TTT",
+    "TT..o..2....~~~..2....TT",
+    "T....TT...2.~~~...2..3.T",
+    "T....T.3....~~~....TT..T",
+    "T...2.o....~~~~~..3.T..T",
+    "T..2.....~~~~~~~~#.2.2.T",
+    "T.T.....o~~~..~~~......T",
+    "T.T......~~..2.~~2.3..2T",
+    "To.2...#.~~.T..~~...TT.T",
+    "TT.......~~...2~~::2..oT",
+    "TT..:::::AA:...~~:....TT",
+    "T..H:....~~::::BB:...2.T",
+    "T..:.....~~2...~~.oTT..T",
+    "T..@...o.~~..#2~~..T...T",
+    "T........~~.o..~~.2..3.T",
+    "T.2......~~~..~~~2.....T",
+    "T...2..2.~~~~~~~~.2..2.T",
+    "T....TT...~~~~~~...TT..T",
+    "T..#2..o...~~~.....T...T",
+    "T........2.~~~..o.2..3.T",
+    "TT.o.......~~~.........T",
+    "TTT....TTT.~~~TT....TTTT",
+    "TTTTTTTTTTT~~~TTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

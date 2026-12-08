@@ -216,6 +216,10 @@ export const devvitReddit: RedditPort = {
       return null;
     }
   },
+  submitComment: async (postId, text) => {
+    const id = postId.startsWith('t3_') ? postId : `t3_${postId}`;
+    await reddit.submitComment({ id: id as `t3_${string}`, text });
+  },
 };
 
 export const devvitDeps: Deps = {

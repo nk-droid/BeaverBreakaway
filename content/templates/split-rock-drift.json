@@ -1,0 +1,48 @@
+{
+  "templateId": "split-rock-drift",
+  "templateVersion": 1,
+  "family": "fork-in-the-river",
+  "title": "Split Rock · Cedar drift",
+  "description": "Two branches, two prices. Two logs opens the quiet south-west; five opens the crowded south-east grove. Cheap now or rich later? (Cedar drift variation.)",
+  "intent": "A T-shaped river under a north-centre lodge. The cheap west bridge leads to sparse timber, the expensive east bridge to the densest grove of the week. The expensive bridge alone should beat the cheap one and beat building both.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 8124,
+  "map": [
+    "TTTTTTTTTTT~~TTTTTTTTTTT",
+    "TTT.....T..~~.o......TTT",
+    "TTo..2.o...~~..3..2...TT",
+    "T..TT.....~~.3..TT....TT",
+    "T..T.o....~~....T.o..2.T",
+    "T.2.3..:::BB:::2.3...o.T",
+    "T......:..~~.2:3...#..TT",
+    "T.....::.~~...TT..2.3.TT",
+    "TTo...:#.~~.2.T.2..T..TT",
+    "TT....:..~~..3.3...T...T",
+    "T.....:..~~....o..2.2..T",
+    "T...H:@..~~~~~~....~~~~~",
+    "T.....:..~~~~~~~~~~~~~~~",
+    "TT....:..~~....~~~~....T",
+    "TT2...:#o~~.......o.o..T",
+    "T.....::..~~o......T..TT",
+    "T......:..~~.::::..T..TT",
+    "T.o.o..:::AA::#...o.2.TT",
+    "T..T.2....~~...o.2.....T",
+    "T..TT....~~.....T......T",
+    "T.2..2...~~....TT.....TT",
+    "TT.....o.~~.#.2..o....TT",
+    "TTT....T.~~..........TTT",
+    "TTTTTTTTT~~TTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-west",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-east",
+      "cost": 5
+    }
+  ]
+}

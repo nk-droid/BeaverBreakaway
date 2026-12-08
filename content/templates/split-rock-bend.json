@@ -1,0 +1,48 @@
+{
+  "templateId": "split-rock-bend",
+  "templateVersion": 1,
+  "family": "fork-in-the-river",
+  "title": "Split Rock · Frost bend",
+  "description": "Two branches, two prices. Two logs opens the quiet south-west; five opens the crowded south-east grove. Cheap now or rich later? (Frost bend variation.)",
+  "intent": "A T-shaped river under a north-centre lodge. The cheap west bridge leads to sparse timber, the expensive east bridge to the densest grove of the week. The expensive bridge alone should beat the cheap one and beat building both.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 7606,
+  "map": [
+    "TTTTTTTTT~~TTTTTTTTTTTTT",
+    "TTT....T.~~..........TTT",
+    "TT.....o.~~.#.2..o....TT",
+    "T.2..2...~~....TT.....TT",
+    "T..TT....~~.....T......T",
+    "T..T.2....~~...o.2.....T",
+    "T.o.o..:::AA::#...o.2.TT",
+    "T......:..~~.::::..T..TT",
+    "T.....::..~~o......T..TT",
+    "TT2...:#o~~.......o.o..T",
+    "TT....:..~~....~~~~....T",
+    "T.....:..~~~~~~~~~~~~~~~",
+    "T...H:@..~~~~~~....~~~~~",
+    "T.....:..~~....o..2.2..T",
+    "TT....:..~~..3.3...T...T",
+    "TTo...:#.~~.2.T.2..T..TT",
+    "T.....::.~~...TT..2.3.TT",
+    "T......:..~~.2:3...#..TT",
+    "T.2.3..:::BB:::2.3...o.T",
+    "T..T.o....~~....T.o..2.T",
+    "T..TT.....~~.3..TT....TT",
+    "TTo..2.o...~~..3..2...TT",
+    "TTT.....T..~~.o......TTT",
+    "TTTTTTTTTTT~~TTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-west",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-east",
+      "cost": 5
+    }
+  ]
+}

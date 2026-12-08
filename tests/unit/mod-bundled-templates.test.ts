@@ -17,12 +17,15 @@ describe('bundled challenge templates', () => {
     assert.equal(readFileSync(TEMPLATE_BUNDLE_PATH, 'utf8'), renderTemplateBundle());
   });
 
-  it('every bundled template parses and the rotation names only bundled templates', () => {
+  it('every bundled template parses and the rotation names more than 90 unique bundled templates', () => {
+    assert.ok(BUNDLED_TEMPLATES.length > 90);
+    assert.equal(BUNDLED_TEMPLATES.length, 98);
     const ids = BUNDLED_TEMPLATES.map((input) => {
       const parsed = parseTemplate(input);
       assert.equal(parsed.ok, true);
       return parsed.ok ? parsed.value.templateId : '';
     });
+    assert.equal(new Set(ids).size, 98);
     for (const id of DEFAULT_SCHEDULE) assert.ok(ids.includes(id), id);
   });
 });

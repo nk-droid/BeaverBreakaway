@@ -38,7 +38,7 @@ describe('A70 prepare from templates (C6)', () => {
     assert.equal(reply.body.launchDay, null);
     assert.deepEqual(reply.body.results.map((r) => r.status), Array(7).fill('imported'));
     assert.deepEqual(reply.body.results.map((r) => r.state), Array(7).fill('VALIDATED'));
-    assert.deepEqual(reply.body.results.map((r) => r.templateId), [...DEFAULT_SCHEDULE]);
+    assert.deepEqual(reply.body.results.map((r) => r.templateId), DEFAULT_SCHEDULE.slice(0, 7));
     assert.deepEqual(reply.body.results.map((r) => r.dailyNumber), [1, 2, 3, 4, 5, 6, 7]);
     assert.deepEqual(reply.body.results.map((r) => r.dayKey), Array.from({ length: 7 }, (_, i) => addDays(TODAY, i)));
     for (const result of reply.body.results) {

@@ -1,0 +1,48 @@
+{
+  "templateId": "split-rock-reach",
+  "templateVersion": 1,
+  "family": "fork-in-the-river",
+  "title": "Split Rock · Pine reach",
+  "description": "Two branches, two prices. Two logs opens the quiet south-west; five opens the crowded south-east grove. Cheap now or rich later? (Pine reach variation.)",
+  "intent": "A T-shaped river under a north-centre lodge. The cheap west bridge leads to sparse timber, the expensive east bridge to the densest grove of the week. The expensive bridge alone should beat the cheap one and beat building both.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 7865,
+  "map": [
+    "TTTTTTTTTTTTT~~TTTTTTTTT",
+    "TTT..........~~.T....TTT",
+    "TT....o..2.#.~~.o.....TT",
+    "TT.....TT....~~...2..2.T",
+    "T......T.....~~....TT..T",
+    "T.....2.o...~~....2.T..T",
+    "TT.2.o...#::AA:::..o.o.T",
+    "TT..T..::::.~~..:......T",
+    "TT..T......o~~..::.....T",
+    "T..o.o.......~~o#:...2TT",
+    "T....~~~~....~~..:....TT",
+    "~~~~~~~~~~~~~~~..:.....T",
+    "~~~~~....~~~~~~..@:H...T",
+    "T..2.2..o....~~..:.....T",
+    "T...T...3.3..~~..:....TT",
+    "TT..T..2.T.2.~~.#:...oTT",
+    "TT.3.2..TT...~~.::.....T",
+    "TT..#...3:2.~~..:......T",
+    "T.o...3.2:::BB:::..3.2.T",
+    "T.2..o.T....~~....o.T..T",
+    "TT....TT..3.~~.....TT..T",
+    "TT...2..3..~~...o.2..oTT",
+    "TTT......o.~~..T.....TTT",
+    "TTTTTTTTTTT~~TTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-west",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-east",
+      "cost": 5
+    }
+  ]
+}

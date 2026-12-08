@@ -1,0 +1,48 @@
+{
+  "templateId": "oxbow-bend-east-2",
+  "templateVersion": 1,
+  "family": "long-way-round",
+  "title": "Oxbow Bend · Birch #2",
+  "description": "The brook winds right round the meadow. Walk the long loop for free, or pay for a crossing that cuts it short. (Birch east variation.)",
+  "intent": "An S-shaped brook. From the lodge in the south meadow the north-east grove is a free but long loop round the pond, a short hop over the three-log south bridge, or a detour to the four-log north bridge. The loop should stay competitive; the north bridge is the trap.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 7462,
+  "map": [
+    "TTTTTTT~~TTTTTTTTTTTTTTT",
+    "TTT...T~~.TT2.......TTTT",
+    "TTo....~~....TT......TTT",
+    "T...:::AA...2.T3.2..2.TT",
+    "T..::..~~....2....TT...T",
+    "T..:.2.~~..2#..2.3.T...T",
+    "T..:...~~~........o.2..T",
+    "T..:.T..~~~.o......:...T",
+    "T.2:.....~~B~~~~...:..oT",
+    "TT.:.#...~~B~~~~~..:...T",
+    "T..:..2....:...~~2.:3.oT",
+    "T..::...2..2...~~.2:.T.T",
+    "T...:....TT....~~o.:TT.T",
+    "T...::..3.T....~~.o:2.2T",
+    "T....:...o.2...~~..:...T",
+    "T....H:.......~~~.2:.3TT",
+    "T....:::.....~~~~~.:..TT",
+    "T....@.::....~~~~..:.2.T",
+    "T.o.....::::::::::::...T",
+    "T2..2......2..2.......#T",
+    "T.TT........TT..##.....T",
+    "TT..2......o..2.......TT",
+    "TTTT...TTT......TTTT..TT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-north",
+      "cost": 5
+    },
+    {
+      "marker": "B",
+      "id": "bridge-south",
+      "cost": 3
+    }
+  ]
+}

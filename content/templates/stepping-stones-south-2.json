@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-south-2",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Pebble #2",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Pebble south variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 10293,
+  "map": [
+    "TTTTTTTTTT~~~TTTTTTTTTTT",
+    "TTTT....TT~~~.TTT....TTT",
+    "T.........~~~.......o.TT",
+    "T.3..2.2..~~~.2........T",
+    "T...T.....~~~...2..2#..T",
+    "T..TT...~~~~~~...TT....T",
+    "T.2..2.~~~~~~~~.2..2...T",
+    "T.....2~~~..~~~......2.T",
+    "T.3..2.~~..o.~~........T",
+    "T...T..~~2#..~~.2...@..T",
+    "T..TTo.~~...2~~.....:..T",
+    "T.2...:BB::::~~....:H..T",
+    "TT....:~~...:AA:::::..TT",
+    "To..2::~~2...~~.......TT",
+    "T.TT...~~..T.~~.#...2.oT",
+    "T2..3.2~~.2..~~......T.T",
+    "T......~~~..~~~o.....T.T",
+    "T.2.2.#~~~~~~~~.....2..T",
+    "T..T.3..~~~~~....o.2...T",
+    "T..TT....~~~....3.T....T",
+    "T.3..2...~~~.2...TT....T",
+    "TT....2..~~~....2..o..TT",
+    "TTT...TT.~~~..TT.....TTT",
+    "TTTTTTTTT~~~TTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 3
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

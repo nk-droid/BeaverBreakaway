@@ -72,6 +72,8 @@ export const Keys = {
   /** Counter for a rate-limit window: kind is 'start' | 'submit' | 'join' | 'inputs' (D-038). */
   rate: (kind: 'start' | 'submit' | 'join' | 'inputs', userId: string, windowStart: number) =>
     `${KEY_PREFIX}rate:${kind}:${userId}:${windowStart}`,
+  /** Hash: userId -> '1' for direct thread shares on a day. */
+  shared: (dayKey: DayKey) => `${KEY_PREFIX}shared:${dayKey}`,
   /** JSON platform probe report (M0 verification). */
   probe: () => `${KEY_PREFIX}probe`,
 } as const;

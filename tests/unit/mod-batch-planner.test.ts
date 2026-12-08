@@ -10,16 +10,26 @@ const LAUNCH = '2026-12-05';
 describe('batch planner', () => {
   it('starts the rotation on the anchor day as Daily #1, in the launch-week order', () => {
     const plan = planBatch({ startDay: LAUNCH, days: 7, anchorDay: LAUNCH });
-    assert.deepEqual(plan.map((s) => s.templateId), [...DEFAULT_SCHEDULE]);
+    assert.deepEqual(plan.map((s) => s.templateId), DEFAULT_SCHEDULE.slice(0, 7));
     assert.deepEqual(plan.map((s) => s.dailyNumber), [1, 2, 3, 4, 5, 6, 7]);
     assert.deepEqual(plan.map((s) => s.dayKey), Array.from({ length: 7 }, (_, i) => addDays(LAUNCH, i)));
+  });
+
+  it('ships more than 90 unique daily templates and gives each a distinct day across a full rotation', () => {
+    assert.ok(DEFAULT_SCHEDULE.length > 90);
+    assert.equal(DEFAULT_SCHEDULE.length, 98);
+    assert.equal(new Set(DEFAULT_SCHEDULE).size, 98);
+    const full = planBatch({ startDay: LAUNCH, days: 98, anchorDay: LAUNCH });
+    assert.deepEqual(full.map((s) => s.templateId), [...DEFAULT_SCHEDULE]);
+    const wrapped = planBatch({ startDay: LAUNCH, days: 99, anchorDay: LAUNCH });
+    assert.equal(wrapped[98]?.templateId, DEFAULT_SCHEDULE[0]);
   });
 
   it('gives a day the same template however the batch is started, and wraps around', () => {
     const full = planBatch({ startDay: LAUNCH, days: 16, anchorDay: LAUNCH });
     const later = planBatch({ startDay: addDays(LAUNCH, 3), days: 13, anchorDay: LAUNCH });
     assert.deepEqual(later, full.slice(3));
-    assert.equal(full[7]?.templateId, DEFAULT_SCHEDULE[0]);
+    assert.equal(full[7]?.templateId, DEFAULT_SCHEDULE[7]);
     assert.equal(full[15]?.dailyNumber, 16);
   });
 

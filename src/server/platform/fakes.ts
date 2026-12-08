@@ -50,6 +50,7 @@ export type PostBehavior = 'created' | 'failed' | 'lost' | 'unknown';
 
 export type FakeReddit = RedditPort & {
   posts: (AppPost & { body: string })[];
+  comments: { postId: string; text: string }[];
   moderators: Set<string>;
   names: Map<string, string>;
   /** Queue of behaviors for upcoming creates; defaults to 'created'. */
@@ -64,6 +65,7 @@ export const createFakeReddit = (clock: ClockPort): FakeReddit => {
   let seq = 0;
   const fake: FakeReddit = {
     posts: [],
+    comments: [],
     moderators: new Set(),
     names: new Map(),
     behaviors: [],
@@ -102,6 +104,9 @@ export const createFakeReddit = (clock: ClockPort): FakeReddit => {
     },
     async displayName(userId: string): Promise<string | null> {
       return fake.names.get(userId) ?? null;
+    },
+    async submitComment(postId: string, text: string): Promise<void> {
+      fake.comments.push({ postId, text });
     },
     remove(postId: string) {
       const found = fake.posts.find((post) => post.postId === postId);

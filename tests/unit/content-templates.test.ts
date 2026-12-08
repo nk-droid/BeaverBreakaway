@@ -22,9 +22,10 @@ const templates = (): ChallengeTemplate[] =>
     });
 
 describe('the draft template set', () => {
-  it('has seven templates covering all five families', () => {
+  it('has more than 90 templates covering all five families', () => {
     const set = templates();
-    assert.equal(set.length, 7);
+    assert.ok(set.length > 90);
+    assert.equal(set.length, 98);
     assert.deepEqual([...new Set(set.map((t) => t.family))].sort(), [...TEMPLATE_FAMILIES].sort());
   });
 

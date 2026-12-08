@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-reach",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Pine reach",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Pine reach variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 8998,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TT..........To.2.....TTT",
+    "TT.3..2.3..2..T..2..3.TT",
+    "TT...T....T...T...TT...T",
+    "T...TT...TT..2.3.2.T...T",
+    "T..2..2.2.o..:....3.2..T",
+    "T......2...:::.2.#...2TT",
+    "T..o..~~~~~B~~~~~~....TT",
+    "TT...~~~~~~B~~~~~~~....T",
+    "TT...~~~.2.:.2..~~~~~~~~",
+    "~~~~~~~..#.:...2.~~~~~~~",
+    "~~~~~~~.o..:..T..~~~~~~~",
+    "~~~~~~~~..2::...~~~....T",
+    "T....~~~~~~~A~~~~~..2..T",
+    "TT.2..~~~~~~A~~~~~....TT",
+    "TT..........:...o.....TT",
+    "TT..o.2..o..:.#....3.2.T",
+    "T....T......:.....o.T..T",
+    "T....T......:......TT..T",
+    "T...2.2....::.....2..o.T",
+    "T.o.#....@:H..2..2.....T",
+    "TT.....2.......TT.....TT",
+    "TTT.........TTo......TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

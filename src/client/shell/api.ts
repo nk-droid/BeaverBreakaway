@@ -367,6 +367,13 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
         call
       ),
 
+    /** POST /api/share: posts the player's verified daily result directly as a thread comment. */
+    share: (challengeId: string, dayKey: DayKey, call?: CallOptions) =>
+      request<{ posted: boolean }>(
+        { method: 'POST', path: '/share', body: json({ challengeId, dayKey }), idempotent: false, expect: ['posted'] },
+        call
+      ),
+
     /** POST /api/profile/delete after explicit confirmation in the UI. */
     deleteProfile: (call?: CallOptions) =>
       request<ProfileDeleteResponse>(

@@ -1,0 +1,48 @@
+{
+  "templateId": "oxbow-bend-north",
+  "templateVersion": 1,
+  "family": "long-way-round",
+  "title": "Oxbow Bend · Dusk north",
+  "description": "The brook winds right round the meadow. Walk the long loop for free, or pay for a crossing that cuts it short. (Dusk north variation.)",
+  "intent": "An S-shaped brook. From the lodge in the south meadow the north-east grove is a free but long loop round the pond, a short hop over the three-log south bridge, or a detour to the four-log north bridge. The loop should stay competitive; the north bridge is the trap.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 6167,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TT..TTTT......TTT...TTTT",
+    "TT.......2..o......2..TT",
+    "T.....##..TT........TT.T",
+    "T#.......2..2......2..2T",
+    "T...::::::::::::.....o.T",
+    "T.2.:..~~~~....::.@....T",
+    "TT..:.~~~~~.....:::....T",
+    "TT3.:2.~~~.......:H....T",
+    "T...:..~~...2.o...:....T",
+    "T2.2:o.~~....T.3..::...T",
+    "T.TT:.o~~....TT....:...T",
+    "T.T.:2.~~...2..2...::..T",
+    "To.3:.2~~...:....2..:..T",
+    "T...:..~~~~~B~~...#.:.TT",
+    "To..:...~~~~B~~.....:o.T",
+    "T...:......o.~~~..T.:..T",
+    "T..2.o........~~~...:..T",
+    "T...T.3.o..#2..~~.o.:..T",
+    "T...TT....2....~~..::..T",
+    "TT.2..2.3T.2...AA:::...T",
+    "TTT......TT....~~....oTT",
+    "TTTT.......2TT.~~T...TTT",
+    "TTTTTTTTTTTTTTT~~TTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-north",
+      "cost": 4
+    },
+    {
+      "marker": "B",
+      "id": "bridge-south",
+      "cost": 3
+    }
+  ]
+}

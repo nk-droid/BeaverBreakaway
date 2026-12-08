@@ -98,6 +98,8 @@ export interface RedditPort {
   isModerator(userId: string): Promise<boolean>;
   /** Public display name, or null if the account is unavailable. */
   displayName(userId: string): Promise<string | null>;
+  /** Posts a comment on a post as the app account. */
+  submitComment(postId: string, text: string): Promise<void>;
 }
 
 /** Trusted request identity, from Devvit context only. */

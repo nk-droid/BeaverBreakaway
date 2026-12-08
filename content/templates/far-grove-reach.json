@@ -1,0 +1,43 @@
+{
+  "templateId": "far-grove-reach",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "The Far Grove · Pine reach",
+  "description": "The best timber stands far across the river, behind a five-log bridge. Will it pay you back before the clock runs out? (Pine reach variation.)",
+  "intent": "Spread-out free wood around a corner lodge and a rich north-east grove behind one expensive, distant bridge. Simulated routes that build beat never building by several logs; building at the first chance and after a first deposit are close.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 5630,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT......TT..........TTT",
+    "TT.....2...2..2.#...2.TT",
+    "TT..........TT...o....TT",
+    "TT.H:@:::..o.T.........T",
+    "T.......::..2.3..2..3..T",
+    "T.2......::.......TT..TT",
+    "T....2.2..::.....o.T..TT",
+    "T...2...#..::.....3.2..T",
+    "TT....o....#::.T.......T",
+    "TT......2....:::....~~~~",
+    "TTo.2..........::.~~~~~~",
+    "T..T....2..2....A~~~~..T",
+    "T..T.....TT....~A~~....T",
+    "T...2....T.3..~~:..2...T",
+    "T.......2.o..~~.::..3.TT",
+    "TT....T....~~~3..::...TT",
+    "TT...TT....~~..2...3.3.T",
+    "TT........~~.3....2.T..T",
+    "T..#......~....2.3.TT..T",
+    "T........~~...3.T..2.2.T",
+    "TT.......~..22.TT.3.2.TT",
+    "TTTT.....~....oTTo...TTT",
+    "TTTTTTTTT~TTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-far",
+      "cost": 5
+    }
+  ]
+}

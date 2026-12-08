@@ -1,0 +1,43 @@
+{
+  "templateId": "mill-creek-south",
+  "templateVersion": 1,
+  "family": "the-shortcut",
+  "title": "Mill Creek · Noon south",
+  "description": "A two-log footbridge puts the busy north-east grove a short hop from the lodge. Build it early or walk the long way round the po (Noon south variation.)",
+  "intent": "Introductory map. Free logs beside the lodge give a first deposit within a few seconds; the cheap bridge pays for itself on the first grove trip, so building early should win clearly over the walk round the pond.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 1501,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTTT.....TTTTT....TTTTTT",
+    "TTT.............T..o.TTT",
+    "T......o....o....2.....T",
+    "T...##..:::::::::.2.To.T",
+    "T..2....:..~~~~.:..TT..T",
+    "TT....:::..~~~~~:.3..2.T",
+    "T.....:.....~~..:......T",
+    "T....::2.To.~~...2.....T",
+    "T..2.:..TT..~~~.#......T",
+    "T....@.......~~...3....T",
+    "T....:.......~~.2...2.TT",
+    "T....H:::::::AA::....TTT",
+    "T.o.........~~~.:.2...TT",
+    "TT........#..~~.:2..To.T",
+    "T.......o....~~o:.3TT..T",
+    "T..2.........~~.:2...2.T",
+    "T...To....T..~~.:.2....T",
+    "T..TT........~~..2..3..T",
+    "T.2......o..~~~.3.TT.o.T",
+    "T....##.....~~.o..TT.2TT",
+    "TTT.........~~...2..oTTT",
+    "TTTTT...TTT.~~.TTTTTTTTT",
+    "TTTTTTTTTTTT~~TTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-mill",
+      "cost": 2
+    }
+  ]
+}

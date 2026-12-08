@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-drift-2",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Timber #2",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Timber drift variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 11329,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT......oTT.........TTT",
+    "TT.....TT.......2.....TT",
+    "T.....2..2..H:@....#.o.T",
+    "T.o..2.....::....2.2...T",
+    "T..TT......:......T....T",
+    "T..T.o.....:......T....T",
+    "T.2.3....#.:..o..2.o..TT",
+    "TT.....2...:..........TT",
+    "TT....~~~~~A~~~~~~..2.TT",
+    "T..2..~~~~~A~~~~~~~....T",
+    "T....~~~...::2..~~~~~~~~",
+    "~~~~~~~..T..:..o.~~~~~~~",
+    "~~~~~~~.2...:.#..~~~~~~~",
+    "~~~~~~~~..2.:.2.~~~...TT",
+    "T....~~~~~~~B~~~~~~...TT",
+    "TT....~~~~~~B~~~~~..o..T",
+    "TT2...#.2.:::...2......T",
+    "T..2.3....:..o.2.2..2..T",
+    "T...T.2.3.2..TT...TT...T",
+    "T...TT...T...T....T...TT",
+    "TT.3..2..T..2..3.2..3.TT",
+    "TTT.....2.oT..........TT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 3
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

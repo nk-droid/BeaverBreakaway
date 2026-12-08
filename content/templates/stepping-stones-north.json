@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-north",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Dusk north",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Dusk north variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 8480,
+  "map": [
+    "TTTTTTTTTTT~~~TTTTTTTTTT",
+    "TTT....TTT.~~~TT....TTTT",
+    "TT.o.......~~~.........T",
+    "T........2.~~~..o.2..3.T",
+    "T..#2..o...~~~.....T...T",
+    "T....TT...~~~~~~...TT..T",
+    "T...2..2.~~~~~~~~.2..2.T",
+    "T.2......~~~..~~~2.....T",
+    "T........~~.o..~~.2..3.T",
+    "T..@...o.~~..#2~~..T...T",
+    "T..:.....~~2...~~.oTT..T",
+    "T..H:....~~::::BB:...2.T",
+    "TT..:::::AA:...~~:....TT",
+    "TT.......~~...2~~::2..oT",
+    "To.2...#.~~.T..~~...TT.T",
+    "T.T......~~..2.~~2.3..2T",
+    "T.T.....o~~~..~~~......T",
+    "T..2.....~~~~~~~~#.2.2.T",
+    "T...2.o....~~~~~..3.T..T",
+    "T....T.3....~~~....TT..T",
+    "T....TT...2.~~~...2..3.T",
+    "TT..o..2....~~~..2....TT",
+    "TTT.....TT..~~~.TT...TTT",
+    "TTTTTTTTTTTT~~~TTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "templateId": "far-grove-bend",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "The Far Grove · Frost bend",
+  "description": "The best timber stands far across the river, behind a five-log bridge. Will it pay you back before the clock runs out? (Frost bend variation.)",
+  "intent": "Spread-out free wood around a corner lodge and a rich north-east grove behind one expensive, distant bridge. Simulated routes that build beat never building by several logs; building at the first chance and after a first deposit are close.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 5371,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT..........TT......TTT",
+    "TT.2...#.2..2...2.....TT",
+    "TT....o...TT..........TT",
+    "T.........T.o..:::@:H.TT",
+    "T..3..2..3.2..::.......T",
+    "TT..TT.......::......2.T",
+    "TT..T.o.....::..2.2....T",
+    "T..2.3.....::..#...2...T",
+    "T.......T.::#....o....TT",
+    "~~~~....:::....2......TT",
+    "~~~~~~.::..........2.oTT",
+    "T..~~~~A....2..2....T..T",
+    "T....~~A~....TT.....T..T",
+    "T...2..:~~..3.T....2...T",
+    "TT.3..::.~~..o.2.......T",
+    "TT...::..3~~~....T....TT",
+    "T.3.3...2..~~....TT...TT",
+    "T..T.2....3.~~........TT",
+    "T..TT.3.2....~......#..T",
+    "T.2.2..T.3...~~........T",
+    "TT.2.3.TT.22..~.......TT",
+    "TTT...oTTo....~.....TTTT",
+    "TTTTTTTTTTTTTT~TTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-far",
+      "cost": 5
+    }
+  ]
+}

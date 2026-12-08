@@ -136,6 +136,8 @@ export type ResultsActions = {
   playAgain(): void;
   /** Verified results: open the leaderboard. */
   toLeaderboard(): void;
+  /** Verified results: share directly to the Reddit daily post thread. */
+  share?(challengeId: string, dayKey: string): Promise<{ posted: boolean }>;
 };
 
 export type ResultsContext = {

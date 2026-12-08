@@ -1,0 +1,48 @@
+{
+  "templateId": "stepping-stones-bend",
+  "templateVersion": 1,
+  "family": "the-far-grove",
+  "title": "Stepping Stones · Frost bend",
+  "description": "Two logs reach the island, four more the far west bank. Stop at the island, or push on to the big grove while there is time? (Frost bend variation.)",
+  "intent": "A chain of two bridges from an east-bank lodge: a cheap hop to a small island, then a dearer crossing to the rich far bank. Stopping at the island should lose to pushing on, best done after a first deposit.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 8739,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT.....2.oT..........TT",
+    "TT.3..2..T..2..3.2..3.TT",
+    "T...TT...T...T....T...TT",
+    "T...T.2.3.2..TT...TT...T",
+    "T..2.3....:..o.2.2..2..T",
+    "TT2...#.2.:::...2......T",
+    "TT....~~~~~~B~~~~~..o..T",
+    "T....~~~~~~~B~~~~~~...TT",
+    "~~~~~~~~..2.:.2.~~~...TT",
+    "~~~~~~~.2...:.#..~~~~~~~",
+    "~~~~~~~..T..:..o.~~~~~~~",
+    "T....~~~...::2..~~~~~~~~",
+    "T..2..~~~~~A~~~~~~~....T",
+    "TT....~~~~~A~~~~~~..2.TT",
+    "TT.....o...:..........TT",
+    "T.2.3....#.:..o..2.o..TT",
+    "T..T.o.....:......T....T",
+    "T..TT......:......T....T",
+    "T.o..2.....::....2.2...T",
+    "T.....2..2..H:@....#.o.T",
+    "TT.....TT.......2.....TT",
+    "TTT......oTT.........TTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-island",
+      "cost": 2
+    },
+    {
+      "marker": "B",
+      "id": "bridge-far",
+      "cost": 4
+    }
+  ]
+}

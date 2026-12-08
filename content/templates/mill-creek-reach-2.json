@@ -1,0 +1,43 @@
+{
+  "templateId": "mill-creek-reach-2",
+  "templateVersion": 1,
+  "family": "the-shortcut",
+  "title": "Mill Creek · Drift #2",
+  "description": "A two-log footbridge puts the busy north-east grove a short hop from the lodge. Build it early or walk the long way round the po (Drift reach variation.)",
+  "intent": "Introductory map. Free logs beside the lodge give a first deposit within a few seconds; the cheap bridge pays for itself on the first grove trip, so building early should win clearly over the walk round the pond.",
+  "rulesVersion": "bb-rules-1",
+  "seed": 4350,
+  "map": [
+    "TTTTTTTTTTTTTTTTTTTTTTTT",
+    "TTT...T.......T......TTT",
+    "TTT..........2.....2.TTT",
+    "TT...2...2......2.T...TT",
+    "T...#............TT...TT",
+    "T...#...::@:H....o..#..T",
+    "T.....:::...:.......#..T",
+    "T..2..:.2...:..........T",
+    "T...:::..T..:..o......TT",
+    "TT..:...TT..:......o..TT",
+    "TT..:...o...:.#..T....TT",
+    "TT..:~~.....:..........T",
+    "TT.2:~~~~~..:~.....~~~~~",
+    "TT..:~~~~~~~A~~~~~~~~~~~",
+    "T...:~~..~~~A~~~~~~~...T",
+    "T...:.~.....:..o....o.TT",
+    "T.T.::::.#.2::::::.3..TT",
+    "T..2....2.....2.2.2..2TT",
+    "TT..2.3...3..2.3.2.TT.TT",
+    "TTo..T.........T...TT.TT",
+    "TT..TT.....2..TT..3..oTT",
+    "TTT.o.2.....T.o.2..o2TTT",
+    "TTT........TTT......TTTT",
+    "TTTTTTTTTTTTTTTTTTTTTTTT"
+  ],
+  "bridges": [
+    {
+      "marker": "A",
+      "id": "bridge-mill",
+      "cost": 3
+    }
+  ]
+}

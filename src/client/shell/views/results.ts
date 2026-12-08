@@ -4,7 +4,8 @@ import { modeBadge } from '../controls.ts';
 import { h, icon, setText, type Child } from '../dom.ts';
 import { formatDuration, plural, rankedAvailability } from '../format.ts';
 import type { IconName } from '../icons.ts';
-import { copyText, currentPostId, shareSheet } from '../platform.ts';
+import { ApiRequestError } from '../api.ts';
+import { copyText, currentPostId } from '../platform.ts';
 import { formatClock, resultDetails, resultStatus, type ResultDetails } from '../results-model.ts';
 import { drawRoute, traceRoute, type RouteTrace } from '../route.ts';
 import type { MountResults, ResultsModel, Standing } from '../session.ts';
@@ -313,14 +314,31 @@ export const mountResults: MountResults = (container, model, actions, context) =
     return null;
   };
   const shareButtons: HTMLButtonElement[] = [];
-  if (verified || (practice && model.result.summary && context.boot?.features.share !== false)) {
+  if (verified) {
+    const receipt = model.receipt;
     const share = h('button', { class: 'btn' }, icon('share'), h('span', { text: 'Share' }));
+    const labelEl = share.querySelector('span');
     share.addEventListener('click', () => {
-      const payload = sharePayload();
-      if (!payload) return;
-      void shareSheet(payload.title, payload.text).then((ok) => {
-        if (!ok) setText(shareStatus, 'No share here. Use Copy.');
-      });
+      if (share.disabled || !actions.share) return;
+      share.disabled = true;
+      if (labelEl) labelEl.textContent = 'Posting…';
+      setText(shareStatus, '');
+      void actions
+        .share(receipt.challengeId, manifest.dayKey)
+        .then(() => {
+          if (labelEl) labelEl.textContent = 'Shared!';
+          setText(shareStatus, 'Posted to thread!');
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiRequestError && error.code === 'CONFLICT') {
+            if (labelEl) labelEl.textContent = 'Shared!';
+            setText(shareStatus, 'Already shared on this thread.');
+            return;
+          }
+          share.disabled = false;
+          if (labelEl) labelEl.textContent = 'Share';
+          setText(shareStatus, error instanceof Error ? error.message : 'Couldn’t post right now.');
+        });
     });
     const copy = h('button', { class: 'btn', attrs: { 'aria-label': 'Copy result' } }, icon('copy'), h('span', { text: 'Copy' }));
     copy.addEventListener('click', () => {
@@ -329,6 +347,14 @@ export const mountResults: MountResults = (container, model, actions, context) =
       void copyText(payload.text).then((ok) => setText(shareStatus, ok ? 'Copied!' : 'Couldn’t copy here.'));
     });
     shareButtons.push(share, copy);
+  } else if (practice && model.result.summary && context.boot?.features.share !== false) {
+    const copy = h('button', { class: 'btn', attrs: { 'aria-label': 'Copy result' } }, icon('copy'), h('span', { text: 'Copy' }));
+    copy.addEventListener('click', () => {
+      const payload = sharePayload();
+      if (!payload) return;
+      void copyText(payload.text).then((ok) => setText(shareStatus, ok ? 'Copied!' : 'Couldn’t copy here.'));
+    });
+    shareButtons.push(copy);
   }
 
   const buttons: Child[] = [];

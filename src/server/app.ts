@@ -6,6 +6,7 @@ import { createLiveRoutes } from './routes/live.ts';
 import { createModRoutes } from './routes/mod.ts';
 import { createProfileRoutes } from './routes/profile.ts';
 import { createSessionRoutes } from './routes/session.ts';
+import { createShareRoutes } from './routes/share.ts';
 import { createSubmitRoutes } from './routes/submit.ts';
 
 /**
@@ -23,6 +24,7 @@ export const ROUTE_MODULES: readonly RouteModule[] = [
   createModRoutes, // A70
   createJobRoutes, // A50
   createLiveRoutes, // A31 live matches (C7)
+  createShareRoutes, // direct thread comments
 ];
 
 export const createApp = (deps: Deps, extra: readonly RouteModule[] = []): Hono => {

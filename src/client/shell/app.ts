@@ -674,6 +674,7 @@ export class ShellApp {
         this.later(() => this.play('practice', again));
       },
       toLeaderboard: () => this.machine.tryGo('Leaderboard', { from: 'results' }),
+      share: (challengeId, dayKey) => this.api.share(challengeId, dayKey),
     }, { boot: this.boot, reducedMotion: () => this.settings.reducedMotion() });
     if (model.screen === 'ResultsLocal') {
       const { session, frames, endedEarly } = model.result;
