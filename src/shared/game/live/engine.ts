@@ -542,7 +542,7 @@ const cloneBeaver = (beaver: LiveBeaverState): LiveBeaverState => ({
   metrics: { ...beaver.metrics },
 });
 
-/** Snapshot for client rollback: the dynamic state and blocked map are copied, the manifest shared. */
+/** Snapshot for client rollback: the dynamic state and blocked map are copied, while manifest and immutable worldLogs entries are shared. */
 export const cloneLiveGame = (game: LiveGame): LiveGame => {
   const { state } = game;
   return {
@@ -552,7 +552,7 @@ export const cloneLiveGame = (game: LiveGame): LiveGame => {
     state: {
       ...state,
       beavers: state.beavers.map(cloneBeaver),
-      worldLogs: state.worldLogs.map((log) => ({ ...log })),
+      worldLogs: state.worldLogs.slice(),
       spent: state.spent.slice(),
       bridges: { ...state.bridges },
       bridgeBuilders: { ...state.bridgeBuilders },

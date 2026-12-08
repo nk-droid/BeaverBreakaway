@@ -115,7 +115,7 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
       setText(countdown, '…');
       countdown.dataset.phase = 'joining';
     } else if (model.phase === 'starting' || (model.joinClosesAtMs !== null && now >= model.joinClosesAtMs)) {
-      setText(countdown, model.status === 'reconnecting' ? 'Retrying…' : 'Starting…');
+      setText(countdown, model.status === 'reconnecting' ? 'Retrying…' : 'Go!');
       countdown.dataset.phase = 'starting';
       left = 0;
     } else {

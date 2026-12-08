@@ -71,6 +71,11 @@ export const loadDiorama = (): Promise<Diorama | null> => {
   return loading;
 };
 
+/** Frees cached map-preview canvases while a level is open. */
+export const releasePreviewArt = (): void => {
+  diorama?.releaseSnapshotKit();
+};
+
 /** The latest paint request per canvas, so a slow load never overwrites a newer picture. */
 const requests = new WeakMap<HTMLCanvasElement, number>();
 let requestCount = 0;

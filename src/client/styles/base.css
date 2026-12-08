@@ -66,6 +66,12 @@ body {
   background: #e9a368 url('/assets/ui/valley.svg') center bottom / cover no-repeat;
 }
 
+body:has(#app[data-screen='Countdown']),
+body:has(#app[data-screen='Playing']),
+body:has(#app[data-screen='LivePlaying']) {
+  background: #2a4a27;
+}
+
 h1,
 h2,
 h3,

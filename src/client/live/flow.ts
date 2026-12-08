@@ -17,6 +17,7 @@ import { chip } from '../shell/chips.ts';
 import { modeBadge } from '../shell/controls.ts';
 import { harnessParam } from '../shell/debug.ts';
 import { h, icon, setText } from '../shell/dom.ts';
+import { releasePreviewArt } from '../shell/map-preview.ts';
 import { createPlayStage, type PlayStage } from '../shell/play-layout.ts';
 import type { GameModule } from '../shell/session.ts';
 import type { SettingsStore } from '../shell/settings.ts';
@@ -83,6 +84,7 @@ type Match = {
   fetching: boolean;
   timers: number[];
   cleanups: (() => void)[];
+  lobbyCleanups: (() => void)[];
   starting: boolean;
 };
 
@@ -219,6 +221,7 @@ export class LiveFlow {
       fetching: false,
       timers: [],
       cleanups: [],
+      lobbyCleanups: [],
       starting: false,
     };
     this.match = match;
@@ -242,7 +245,7 @@ export class LiveFlow {
     const pulse = window.setInterval(check, 1000);
     const resume = (): void => { if (!document.hidden) check(); };
     document.addEventListener('visibilitychange', resume);
-    match.cleanups.push(() => { window.clearInterval(pulse); document.removeEventListener('visibilitychange', resume); });
+    match.lobbyCleanups.push(() => { window.clearInterval(pulse); document.removeEventListener('visibilitychange', resume); });
   }
 
   private onRoster(match: Match, players: { slot: number; displayName: string }[] | undefined): void {
@@ -393,6 +396,8 @@ export class LiveFlow {
     // Fill in everything the server already holds (a resumed match catches up here).
     void match.net.poll();
     this.addOverlays(match);
+    for (const cleanup of match.lobbyCleanups.splice(0)) cleanup();
+    releasePreviewArt();
     if (!this.deps.go('LivePlaying', { matchId: match.join.matchId })) return;
   }
 
@@ -626,6 +631,7 @@ export class LiveFlow {
     this.token += 1;
     if (!match) return;
     for (const timer of match.timers) window.clearTimeout(timer);
+    for (const cleanup of match.lobbyCleanups.splice(0)) cleanup();
     for (const cleanup of match.cleanups.splice(0)) cleanup();
     match.net.stop();
     match.mount?.destroy();

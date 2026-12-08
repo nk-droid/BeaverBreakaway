@@ -67,6 +67,7 @@ let terrain: {
 } | null = null;
 const bridges = new Map<string, BridgeArt>();
 const badges = new Map<number, HTMLCanvasElement>();
+let challengeKey = '';
 
 const terrainKey = (manifest: DailyManifest): string => `${manifest.challengeId}:${manifest.contentHash}:${leanRendering() ? 'lean' : 'full'}`;
 
@@ -146,6 +147,12 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
     terrain.baked = true;
   },
   () => {
+    const nextChallenge = `${manifest.challengeId}:${manifest.contentHash}`;
+    if (challengeKey !== nextChallenge) {
+      challengeKey = nextChallenge;
+      bridges.clear();
+      badges.clear();
+    }
     for (const spec of manifest.bridges) {
       const { length, horizontal } = bridgeLength(spec.cells, manifest.world.widthTiles);
       bridgeArt(length, horizontal);
@@ -183,6 +190,11 @@ export const prepaint = (manifest: DailyManifest, pause: () => Promise<void> = n
 export const prepaintLive = async (manifest: DailyManifest, slots: readonly number[]): Promise<void> => {
   await prepaint(manifest);
   await paintHatAtlasAsync(slots, beaver!.resolution, nextTask);
+};
+
+/** Releases the CPU terrain/caustic canvases once Phaser has uploaded them to GPU textures. */
+export const releaseTerrainCpu = (): void => {
+  terrain = null;
 };
 
 /** Whether `manifest`'s round is already fully painted. */

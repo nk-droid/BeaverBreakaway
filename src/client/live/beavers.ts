@@ -61,6 +61,7 @@ type Rival = {
   body: Phaser.GameObjects.Image;
   hat: Phaser.GameObjects.Image;
   tinted: boolean;
+  visible: boolean;
   shadow: Phaser.GameObjects.Image;
   /** Tight contact shadow under the feet. */
   ao: Phaser.GameObjects.Image;
@@ -183,6 +184,7 @@ export class LiveBeaversView implements SceneExtension {
       .image(0, 0, hatKey, hatFrame(this.source.mySlot, viewOf(facingAngle(state.beavers[this.source.mySlot]?.facing ?? 0))))
       .setOrigin(HAT_CELL.ox / HAT_CELL.w, HAT_CELL.oy / HAT_CELL.h)
       .setScale(k);
+    kit.addSorted?.(this.myHat);
 
     for (const beaver of state.beavers) {
       this.tags.push({
@@ -215,6 +217,7 @@ export class LiveBeaversView implements SceneExtension {
           .setOrigin(HAT_CELL.ox / HAT_CELL.w, HAT_CELL.oy / HAT_CELL.h)
           .setScale(k),
         tinted: false,
+        visible: true,
         logs: Array.from({ length: 12 }, () =>
           scene.add
             .image(x, y, 'bb-log')
@@ -232,6 +235,9 @@ export class LiveBeaversView implements SceneExtension {
         gaitFor: 0,
       };
       rival.path.reset(beaver.playerX, beaver.playerY);
+      kit.addSorted?.(rival.body);
+      kit.addSorted?.(rival.hat);
+      for (const log of rival.logs) kit.addSorted?.(log);
       this.rivals.push(rival);
     }
 
@@ -298,6 +304,8 @@ export class LiveBeaversView implements SceneExtension {
     }
 
     const grounds = new Map<number, { x: number; y: number }>([[this.source.mySlot, { x: mx, y: my }]]);
+    const viewRect = this.scene.cameras.main.worldView;
+    const cullMargin = 160;
     for (const rival of this.rivals) {
       const beaver = state.beavers[rival.slot];
       if (!beaver) continue;
@@ -313,6 +321,38 @@ export class LiveBeaversView implements SceneExtension {
       rival.walk += moved;
       rival.x = nx;
       rival.y = ny;
+      const wx = (nx * 1024) / TILE_PX;
+      const wy = (ny * 1024) / TILE_PX;
+      rival.path.push(wx, wy);
+
+      const onScreen =
+        nx >= viewRect.x - cullMargin &&
+        nx <= viewRect.right + cullMargin &&
+        ny >= viewRect.y - cullMargin &&
+        ny <= viewRect.bottom + cullMargin;
+      if (!onScreen) {
+        if (rival.visible) {
+          rival.visible = false;
+          rival.body.setVisible(false);
+          rival.hat.setVisible(false);
+          rival.shadow.setVisible(false);
+          rival.ao.setVisible(false);
+          for (const log of rival.logs) log.setVisible(false);
+        }
+        rival.walking = false;
+        rival.gaitFor = 0;
+        rival.angle = facingAngle(beaver.facing);
+        rival.squash.reset();
+        continue;
+      }
+      if (!rival.visible) {
+        rival.visible = true;
+        rival.body.setVisible(true);
+        rival.hat.setVisible(true);
+        rival.shadow.setVisible(true);
+        rival.ao.setVisible(true);
+      }
+
       const walking = moved > 0.05;
       if (walking === rival.walking) rival.gaitFor = 0;
       else if ((rival.gaitFor += delta) > 60) {
@@ -379,9 +419,6 @@ export class LiveBeaversView implements SceneExtension {
       rival.ao.setPosition(nx + push.x + 2, ny + push.y + 4).setScale((0.5 + 0.3 * side) * rise, 0.42 * rise);
       grounds.set(rival.slot, { x: nx + push.x, y: ny + push.y });
 
-      const wx = (nx * 1024) / TILE_PX;
-      const wy = (ny * 1024) / TILE_PX;
-      rival.path.push(wx, wy);
       const slots = rival.path.slots(beaver.carried.length, { x: wx, y: wy });
       rival.logs.forEach((log, i) => {
         const slot = slots[i];
@@ -485,6 +522,12 @@ export class LiveBeaversView implements SceneExtension {
     const dpr = Math.max(1, Math.round(this.kit.pixelRatio() * 2) / 2);
     const view = camera.worldView;
     const toCss = (x: number, y: number): { x: number; y: number } => ({ x: ((x - view.x) * zoom) / dpr, y: ((y - view.y) * zoom) / dpr });
+    for (const t of this.tags) {
+      if ((!grounds.has(t.slot) || !state.beavers[t.slot]) && !t.hidden) {
+        t.img.setVisible(false);
+        t.hidden = true;
+      }
+    }
     const live = this.tags.filter((t) => grounds.has(t.slot) && state.beavers[t.slot]);
     const layout = (sizes: TagSize[]) => {
       const metas = live.map((t, i) => this.tagKey(t.slot, sizes[i]!, dpr));

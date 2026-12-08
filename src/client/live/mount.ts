@@ -68,7 +68,7 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     backgroundColor: '#4a7a3c',
     scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio,
     },
-    render: { antialias: !lean, antialiasGL: surface.quality === 'high', roundPixels: true, powerPreference: lean ? 'default' : 'high-performance',
+    render: { antialias: !lean, antialiasGL: false, roundPixels: true, powerPreference: lean ? 'default' : 'high-performance',
     },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },

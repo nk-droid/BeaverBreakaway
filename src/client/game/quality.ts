@@ -2,8 +2,8 @@
 export type RenderQuality = 'high' | 'balanced' | 'low';
 
 export const QUALITY_LIMITS: Readonly<Record<RenderQuality, { ratio: number; pixels: number }>> = {
-  high: { ratio: 2, pixels: 2_000_000 },
-  balanced: { ratio: 1.5, pixels: 1_200_000 },
+  high: { ratio: 2, pixels: 1_250_000 },
+  balanced: { ratio: 1.5, pixels: 900_000 },
   low: { ratio: 1, pixels: 750_000 },
 };
 

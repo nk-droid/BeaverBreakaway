@@ -20,6 +20,8 @@ import type { InputTable } from './inputs.ts';
 export const TICKS_PER_SAMPLE = 3;
 /** Snapshots kept below the confirmed point, for authoritative corrections that land late. */
 const KEEP_BELOW_CONFIRMED = 20;
+const SNAPSHOT_STRIDE = 2;
+const MAX_SNAPSHOTS = 40;
 
 export class LiveSimulation {
   readonly manifest: DailyManifest;
@@ -80,7 +82,9 @@ export class LiveSimulation {
     }
     if (tick % TICKS_PER_SAMPLE === 0) {
       const sample = tick / TICKS_PER_SAMPLE;
-      if (!this.snapshots.has(sample)) this.snapshots.set(sample, this.engine.cloneLiveGame(this.current));
+      if (sample % SNAPSHOT_STRIDE === 0 && !this.snapshots.has(sample)) {
+        this.snapshots.set(sample, this.engine.cloneLiveGame(this.current));
+      }
     }
     const out = this.engine.stepLiveGame(this.current, this.samplesAt(tick));
     if (tick > this.reportedThrough) {
@@ -119,8 +123,14 @@ export class LiveSimulation {
 
   private prune(): void {
     const keepFrom = this.table.confirmedBelow() - KEEP_BELOW_CONFIRMED;
-    if (keepFrom <= 0) return;
-    for (const key of [...this.snapshots.keys()]) if (key < keepFrom) this.snapshots.delete(key);
+    if (keepFrom > 0) {
+      for (const key of this.snapshots.keys()) if (key < keepFrom) this.snapshots.delete(key);
+    }
+    while (this.snapshots.size > MAX_SNAPSHOTS) {
+      const oldest = this.snapshots.keys().next().value;
+      if (oldest === undefined) break;
+      this.snapshots.delete(oldest);
+    }
   }
 
   get snapshotCount(): number {

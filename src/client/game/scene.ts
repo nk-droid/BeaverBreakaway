@@ -34,7 +34,7 @@ import {
   type BridgeArt,
   type PropSprite,
 } from './art.ts';
-import { LODGE_SCALE, sceneArt, type SceneArt } from './art/prepaint.ts';
+import { LODGE_SCALE, releaseTerrainCpu, sceneArt, type SceneArt } from './art/prepaint.ts';
 import { edgePin, FollowCamera, introProgress, type CameraView } from './camera.ts';
 import { HOME_PIN_CSS, HOME_PIN_PX, paintHomePin } from './guide.ts';
 import { RETURN_HOME_MS } from './hud.ts';
@@ -198,6 +198,7 @@ export class RiverScene extends Phaser.Scene {
   private beaverShadow!: Phaser.GameObjects.Image;
   private readonly ropeEdges: Phaser.GameObjects.Image[] = [];
   private readonly ropeCores: Phaser.GameObjects.Image[] = [];
+  private yLayer!: Phaser.GameObjects.Layer;
   private ring!: Phaser.GameObjects.Graphics;
   private lodge!: Phaser.GameObjects.Image;
   private lodgeTall!: Tall;
@@ -288,11 +289,13 @@ export class RiverScene extends Phaser.Scene {
     const w = sprite.canvas.width;
     const h = sprite.canvas.height;
     return (x, y, scale) => {
-      const img = this.add
-        .image(x, y, key)
-        .setOrigin(sprite.ox / w, sprite.oy / h)
-        .setScale(scale / sprite.res)
-        .setDepth(sortedDepth(y));
+      const img = this.yLayer.add(
+        this.add
+          .image(x, y, key)
+          .setOrigin(sprite.ox / w, sprite.oy / h)
+          .setScale(scale / sprite.res)
+          .setDepth(sortedDepth(y))
+      ) as Phaser.GameObjects.Image;
       this.staticProps.push(img);
       const b = sprite.bounds;
       return { img, box: { x: x + b.left * scale, y: y + b.top * scale, w: (b.right - b.left) * scale, h: (b.bottom - b.top) * scale } };
@@ -321,6 +324,7 @@ export class RiverScene extends Phaser.Scene {
 
     this.cameras.main.setBackgroundColor('#3f6b35');
     this.add.image(0, 0, 'bb-terrain').setOrigin(0, 0).setDisplaySize(WORLD_PX, WORLD_PX).setDepth(D.ground);
+    this.yLayer = this.add.layer().setDepth(D.sorted);
 
     // Caustic light over all water tiles: two pre-composited normal-blended layers cross-fading in phase.
     if (!this.lean && art.causticLayers) {
@@ -370,12 +374,14 @@ export class RiverScene extends Phaser.Scene {
         .setBlendMode(Phaser.BlendModes.ADD)
         .setScale(1.5 * S.lodge, 0.55 * S.lodge)
         .setAlpha(0.2);
-      this.doorGlow = this.add
-        .image(base.x, base.y - 13 * S.lodge, 'bb-glow')
-        .setDepth(sortedDepth(base.y) + 0.0002)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setScale(0.62 * S.lodge, 0.7 * S.lodge)
-        .setAlpha(0.5);
+      this.doorGlow = this.yLayer.add(
+        this.add
+          .image(base.x, base.y - 13 * S.lodge, 'bb-glow')
+          .setDepth(sortedDepth(base.y) + 0.0002)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(0.62 * S.lodge, 0.7 * S.lodge)
+          .setAlpha(0.5)
+      ) as Phaser.GameObjects.Image;
     }
 
     for (const log of manifest.logs) {
@@ -394,20 +400,24 @@ export class RiverScene extends Phaser.Scene {
         .setScale(0.66 * S.log, 0.24 * S.log)
         .setDepth(D.shadows + 0.1)
         .setAlpha(0.8);
-      const img = this.add
-        .image(x, y, 'bb-log')
-        .setAngle(angle)
-        .setScale(S.log / LOG.res)
-        .setDepth(sortedDepth(y));
+      const img = this.yLayer.add(
+        this.add
+          .image(x, y, 'bb-log')
+          .setAngle(angle)
+          .setScale(S.log / LOG.res)
+          .setDepth(sortedDepth(y))
+      ) as Phaser.GameObjects.Image;
       this.logs.set(log.id, { img, shadow, ao });
     }
 
     for (let i = 0; i < this.runtime.driver.game.context.rules.carryLimit; i += 1) {
       this.train.push({
-        img: this.add
-          .image(0, 0, 'bb-log')
-          .setVisible(false)
-          .setScale(S.trainLog / LOG.res),
+        img: this.yLayer.add(
+          this.add
+            .image(0, 0, 'bb-log')
+            .setVisible(false)
+            .setScale(S.trainLog / LOG.res)
+        ) as Phaser.GameObjects.Image,
         shadow: this.add
           .image(0, 0, 'bb-shadow')
           .setVisible(false)
@@ -425,10 +435,12 @@ export class RiverScene extends Phaser.Scene {
       .image(this.lastPose.x, this.lastPose.y, 'bb-shadow')
       .setDepth(D.shadows + 0.1)
       .setAlpha(0.75);
-    this.beaver = this.add
-      .image(this.lastPose.x, this.lastPose.y, 'bb-beaver', beaverFrame(viewOf(this.angle), BEAVER_POSE.idle))
-      .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
-      .setScale(S.beaver / this.art.beaver.resolution);
+    this.beaver = this.yLayer.add(
+      this.add
+        .image(this.lastPose.x, this.lastPose.y, 'bb-beaver', beaverFrame(viewOf(this.angle), BEAVER_POSE.idle))
+        .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
+        .setScale(S.beaver / this.art.beaver.resolution)
+    ) as Phaser.GameObjects.Image;
     this.arrow = this.add.image(0, 0, 'bb-arrow').setDepth(D.arrow).setVisible(false);
     if (!this.textures.exists('bb-home-pin')) add('bb-home-pin', paintHomePin());
     this.homePin = this.add.image(0, 0, 'bb-home-pin').setDepth(D.arrow).setVisible(false);
@@ -503,7 +515,11 @@ export class RiverScene extends Phaser.Scene {
       floatingLabel: (text, x, y, life = 1100, size = 34) => {
         this.label(text, x, y, life, size);
       },
+      addSorted: (obj) => {
+        this.yLayer.add(obj);
+      },
     });
+    releaseTerrainCpu();
     this.draw(1, 0, 0);
   }
 
@@ -563,11 +579,13 @@ export class RiverScene extends Phaser.Scene {
     let rail: Phaser.GameObjects.Image | null = null;
     if (art.rail) {
       this.addCanvas(`${key}-rail`, art.rail);
-      rail = this.add
-        .image(left, top, `${key}-rail`)
-        .setOrigin(0, 0)
-        .setDepth(sortedDepth(box.y + box.h - 8))
-        .setAlpha(0);
+      rail = this.yLayer.add(
+        this.add
+          .image(left, top, `${key}-rail`)
+          .setOrigin(0, 0)
+          .setDepth(sortedDepth(box.y + box.h - 8))
+          .setAlpha(0)
+      ) as Phaser.GameObjects.Image;
     }
     const outline = this.add.graphics().setDepth(D.outline);
     outline.lineStyle(5, 0xfff6e3, 0.95);
@@ -608,14 +626,14 @@ export class RiverScene extends Phaser.Scene {
     const stakes = spec.anchors.map((anchor) => {
       const x = unitsToPx(anchor.positionX);
       const y = unitsToPx(anchor.positionY);
-      return (
+      return this.yLayer.add(
         this.add
           .image(x, y, 'bb-stake')
           .setOrigin(STAKE.ox / STAKE.w, STAKE.oy / STAKE.h)
           .setScale(S.stake / STAKE.res)
           // A beaver standing at its anchor to build stays in front of the stake.
           .setDepth(sortedDepth(y - TILE_PX * 0.4))
-      );
+      ) as Phaser.GameObjects.Image;
     });
     return {
       spec,
@@ -1053,6 +1071,7 @@ export class RiverScene extends Phaser.Scene {
     const swayNow = !reduced && this.renderQuality() === 'high';
     const body = { x: px.x, y: px.y - 14 };
     for (const tall of this.talls) {
+      if (this.lean && !tall.img.visible) continue;
       // Trees sway a touch about their trunks (the lodge stands still).
       if (tall.sway && (swayNow || this.wasHighQuality)) {
         tall.img.setRotation(swayNow ? Math.sin(time / 2100 + tall.phase) * 0.014 + Math.sin(time / 830 + tall.phase * 2.3) * 0.005 : 0);

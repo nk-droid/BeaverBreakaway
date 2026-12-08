@@ -421,6 +421,11 @@ const paintMarkers = (ctx: CanvasRenderingContext2D, route: RouteArt, unit: numb
   ctx.restore();
 };
 
+/** Releases cached preview sprites/canvases when entering gameplay. */
+export const releaseSnapshotKit = (): void => {
+  kit = null;
+};
+
 /** A snapshot on a fresh canvas (`px` device pixels square). */
 export const snapshotCanvas = (manifest: DailyManifest, px: number, cssSize: number, options: SnapshotOptions = {}): HTMLCanvasElement => {
   const [c, ctx] = canvas(px, px);

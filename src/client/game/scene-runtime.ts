@@ -52,6 +52,8 @@ export type SceneKit = {
   burstAt?(key: 'bb-chip' | 'bb-puff' | 'bb-spark' | 'bb-ring' | 'bb-drop', x: number, y: number, count: number, speed: number, life: number, scale?: number): void;
   /** Pops a clamped floating combat/status label in world pixels. */
   floatingLabel?(text: string, x: number, y: number, life?: number, size?: number): void;
+  /** Moves an extension GameObject into the scene's dedicated y-sorted layer. */
+  addSorted?(obj: Phaser.GameObjects.GameObject): void;
 };
 
 /** Extra layers drawn by the runtime's owner (the live match draws the other beavers). */

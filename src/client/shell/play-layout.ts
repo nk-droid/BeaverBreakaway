@@ -232,7 +232,12 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   // The banked count ticks up to each deposit; the carried count and the final seconds pop as they change.
   const showBanked = counter(banked.value);
   let shownCarried = -1;
+  let shownCapacity = -1;
   let shownClock = '';
+  let shownWarn = '';
+  let shownLeft = '';
+  let shownFull = '';
+  let shownHome = false;
   const hud: HudController = {
     update: (patch) => {
       Object.assign(state, patch);
@@ -240,19 +245,46 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
       if (clock !== shownClock) {
         if (shownClock !== '' && state.timeLeftMs <= 10_000 && state.timeLeftMs > 0) pop(time.value, 1.18, 320);
         shownClock = clock;
+        setText(time.value, clock);
       }
-      setText(time.value, clock);
-      time.el.dataset.warn = String(state.timeLeftMs <= 10_000);
+      const warn = String(state.timeLeftMs <= 10_000);
+      if (warn !== shownWarn) {
+        shownWarn = warn;
+        time.el.dataset.warn = warn;
+      }
       // The clock face empties with the minute (a timer ring around the icon).
-      time.el.style.setProperty('--left', Math.max(0, Math.min(1, state.timeLeftMs / 60_000)).toFixed(3));
+      const left = Math.max(0, Math.min(1, state.timeLeftMs / 60_000)).toFixed(2);
+      if (left !== shownLeft) {
+        shownLeft = left;
+        time.el.style.setProperty('--left', left);
+      }
       showBanked(state.score);
-      if (shownCarried >= 0 && state.carried > shownCarried) pop(carried.value);
-      shownCarried = state.carried;
-      setText(carried.value, `${state.carried}/${state.capacity}`);
-      carried.el.dataset.full = String(state.carried >= state.capacity);
-      if (pips.childElementCount !== state.capacity) pips.replaceChildren(...Array.from({ length: state.capacity }, () => h('i')));
-      [...pips.children].forEach((pip, i) => pip.classList.toggle('is-on', i < state.carried));
-      homeChip.hidden = !state.returnHome;
+      if (state.capacity !== shownCapacity) {
+        shownCapacity = state.capacity;
+        pips.replaceChildren(...Array.from({ length: state.capacity }, (_, i) => {
+          const pip = h('i');
+          pip.classList.toggle('is-on', i < state.carried);
+          return pip;
+        }));
+      }
+      if (state.carried !== shownCarried) {
+        if (shownCarried >= 0 && state.carried > shownCarried) pop(carried.value);
+        shownCarried = state.carried;
+        setText(carried.value, `${state.carried}/${state.capacity}`);
+        const full = String(state.carried >= state.capacity);
+        if (full !== shownFull) {
+          shownFull = full;
+          carried.el.dataset.full = full;
+        }
+        const nodes = pips.children;
+        for (let i = 0; i < nodes.length; i += 1) {
+          nodes[i]!.classList.toggle('is-on', i < state.carried);
+        }
+      }
+      if (state.returnHome !== shownHome) {
+        shownHome = state.returnHome;
+        homeChip.hidden = !shownHome;
+      }
     },
     announce: (text, visual?: HudToast | null) => {
       live.textContent = text;

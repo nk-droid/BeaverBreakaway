@@ -23,6 +23,7 @@ import {
 } from './errors.ts';
 import { formatDay, guestRace, type PlayMode } from './format.ts';
 import { loadGameModule } from './game-loader.ts';
+import { releasePreviewArt } from './map-preview.ts';
 import { ScreenMachine, type Screen, type ScreenChange } from './machine.ts';
 import { loadPending, pendingDeadline, pendingFrames, recoverable, removePending, savePending, type PendingRun } from './pending.ts';
 import { createPlayStage, type PlayStage } from './play-layout.ts';
@@ -593,6 +594,7 @@ export class ShellApp {
   private enterCountdown(session: GameSession): void {
     const prepared = this.prepared;
     if (!prepared) return;
+    releasePreviewArt();
     const { stage } = prepared;
     this.main.replaceChildren(stage.root);
     stage.root.hidden = false;
