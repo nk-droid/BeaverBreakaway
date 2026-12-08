@@ -324,7 +324,16 @@
   "testNote": "The initial 26-check combined browser run passed 25 checks and timed out waiting for a polling race to enter LivePlaying. That unchanged test passed alone and again immediately after the guest-race test. Assertions and timeouts were not weakened.",
   "limits": [
     "RGBA pixel counts estimate texture source sizes, not actual GPU/process memory.",
-    "Desktop results do not establish smoothness on the reported physical phones.",
-    "Changes are local; no app upload or GitHub push was performed for this task."
-  ]
+    "Desktop results do not establish smoothness on the reported physical phones."
+  ],
+  "deployment": {
+    "date": "2026-12-08",
+    "redditVersion": "0.0.9",
+    "subreddit": "beaver_breakaway_dev",
+    "sourceCommit": "e1e093f",
+    "githubBranch": "main",
+    "upload": "succeeded",
+    "installation": "succeeded",
+    "physicalPhoneValidation": "pending"
+  }
 }

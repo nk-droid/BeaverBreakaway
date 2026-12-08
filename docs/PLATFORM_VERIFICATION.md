@@ -1,5 +1,10 @@
 # M0 platform verification
 
+## Mobile performance release — 2026-12-08
+
+Uploaded **v0.0.9** from source commit `e1e093f` and upgraded **r/beaver_breakaway_dev** from v0.0.8 using the Devvit CLI. The install command reported success. GitHub `main` contains the tested source and regression tests. Full release check passed (916 unit/integration tests, 26 property tests, content validation, bundle drift checks, typecheck, lint and build); 31 focused browser checks passed across the documented runs. See [performance evidence](PERFORMANCE.md) for the earlier polling timeout and successful repeat checks. Physical-phone smoothness after this deployment remains unverified.
+
+
 Record of what the real platform was observed to do. Targets and assumptions are not results; each row says how it was established.
 
 ## Environment
