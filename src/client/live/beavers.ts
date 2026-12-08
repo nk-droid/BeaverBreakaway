@@ -37,6 +37,7 @@ export type BeaverSource = {
   nameOf(slot: number): string;
   /** The local beaver's interpolated position (world units). */
   myPose(alpha: number): { x: number; y: number };
+  pose(slot: number, alpha: number): { x: number; y: number };
   onLiveEvents(listener: (events: LiveEvent[]) => void): () => void;
   /** Logs in the air (the scene leaves them off the ground until they land). */
   flights(): readonly ScatterFlight[];
@@ -56,10 +57,6 @@ type Rival = {
   y: number;
   angle: number;
   walk: number;
-  /** The engine's position at the previous and the current tick (world units), for interpolation. */
-  prev: { x: number; y: number };
-  cur: { x: number; y: number };
-  tick: number;
   smooth: PoseSmoother;
   squash: Spring;
   walking: boolean;
@@ -137,7 +134,6 @@ export class LiveBeaversView implements SceneExtension {
       }
       const x = unitsToPx(beaver.playerX);
       const y = unitsToPx(beaver.playerY);
-      const at = { x: beaver.playerX, y: beaver.playerY };
       const rival: Rival = {
         slot: beaver.slot,
         key,
@@ -153,9 +149,6 @@ export class LiveBeaversView implements SceneExtension {
         y,
         angle: facingAngle(beaver.facing),
         walk: 0,
-        prev: at,
-        cur: at,
-        tick: state.tick,
         smooth: new PoseSmoother({ maxSpeed: SPEED_UNITS_S, snap: SNAP_PX * (1024 / TILE_PX) }),
         squash: new Spring(300, 15),
         walking: false,
@@ -213,18 +206,7 @@ export class LiveBeaversView implements SceneExtension {
     for (const rival of this.rivals) {
       const beaver = state.beavers[rival.slot];
       if (!beaver) continue;
-      // Interpolate between the last two ticks; a rollback correction (the
-      // position changing under the same tick) is absorbed by the smoother.
-      if (state.tick !== rival.tick) {
-        const n = state.tick - rival.tick;
-        rival.prev =
-          n === 1
-            ? rival.cur
-            : { x: beaver.playerX - (beaver.playerX - rival.cur.x) / Math.max(1, n), y: beaver.playerY - (beaver.playerY - rival.cur.y) / Math.max(1, n) };
-        rival.tick = state.tick;
-      }
-      rival.cur = { x: beaver.playerX, y: beaver.playerY };
-      const target = { x: rival.prev.x + (rival.cur.x - rival.prev.x) * a, y: rival.prev.y + (rival.cur.y - rival.prev.y) * a };
+      const target = this.source.pose(rival.slot, a);
       const at = rival.smooth.update(target, delta, reduced);
       const nx = unitsToPx(at.x);
       const ny = unitsToPx(at.y);

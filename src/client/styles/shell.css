@@ -3992,8 +3992,18 @@ dialog.settings {
 
 .live-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
+}
+
+.live-col-place {
+  width: 42px;
+}
+
+.live-col-stat {
+  /* Leave room for the 20px heading and two-digit values plus cell padding. */
+  width: clamp(36px, 8vw, 64px);
 }
 
 .live-table th {
@@ -4003,16 +4013,27 @@ dialog.settings {
   text-transform: uppercase;
 }
 
+.live-table th,
+.live-table td {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.live-table th:nth-child(2),
+.live-table td.live-name {
+  text-align: left;
+  padding-left: 10px;
+}
+
 .live-table th .icon {
   width: 20px;
   height: 20px;
   color: var(--wood-700);
+  vertical-align: middle;
 }
 
 .live-table td.live-place {
-  width: 46px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding: 4px;
 }
 
 .live-place .medal {
@@ -4045,6 +4066,10 @@ dialog.settings {
   border-top: 1px solid var(--cream-3);
 }
 
+.live-table td:nth-child(n + 3) {
+  padding-inline: 2px;
+}
+
 .live-table tr[data-me='true'] td {
   background: rgb(246 185 79 / 22%);
   font-weight: 800;
@@ -4057,8 +4082,22 @@ dialog.settings {
   text-align: left;
 }
 
-.live-name > .lobby-you {
-  margin-left: 6px;
+.live-name-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.live-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.live-name-content > .lobby-you {
+  flex: none;
 }
 
 .live-place,

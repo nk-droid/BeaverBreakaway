@@ -191,10 +191,12 @@ export class FollowCamera {
 
   /** The field is `width` x `height` CSS px at `pixelRatio` device px per CSS px. */
   resize(width: number, height: number, pixelRatio: number): void {
-    this.css = { width: Math.max(1, width), height: Math.max(1, height) };
+    const css = { width: Math.max(1, width), height: Math.max(1, height) };
+    const changed = css.width !== this.css.width || css.height !== this.css.height;
+    this.css = css;
     this.ratio = Math.max(0.1, pixelRatio);
     this.choice = chooseView(this.css.width, this.css.height, this.options.worldTiles ?? 24);
-    this.snap = true;
+    if (changed) this.snap = true;
   }
 
   /** Jump straight to the target on the next update (no easing). */

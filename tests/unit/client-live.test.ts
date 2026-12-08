@@ -204,6 +204,36 @@ const playWithArrival = (frames: (InputSample | null)[][], delays: (slot: number
 };
 
 describe('rollback simulation (shared bb-live-1 engine)', () => {
+  it('interpolates the actual last two ticks after a same-tick rollback and catch-up', () => {
+    const table = new InputTable(2);
+    table.apply(0, { from: 0, directions: Array(20).fill(64), builds: [] });
+    table.apply(1, { from: 0, directions: Array(20).fill(0), builds: [] });
+    const sim = new LiveSimulation(liveEngine, MANIFEST, 2, table);
+    sim.advanceTo(17);
+    table.set(1, 2, 128, false, true);
+    table.set(1, 4, 64, false, true);
+    sim.advanceTo(17); // Corrects history without advancing the displayed tick.
+    const reference = liveEngine.createLiveGame(MANIFEST, 2);
+    const check = (tick: number): void => {
+      while (reference.state.tick < tick - 1) {
+        const n = reference.state.tick;
+        liveEngine.stepLiveGame(reference, n % 3 === 0 ? [table.sampleFor(0, n / 3), table.sampleFor(1, n / 3)] : []);
+      }
+      const before = reference.state.beavers.map((b) => ({ x: b.playerX, y: b.playerY }));
+      const n = reference.state.tick;
+      liveEngine.stepLiveGame(reference, n % 3 === 0 ? [table.sampleFor(0, n / 3), table.sampleFor(1, n / 3)] : []);
+      assert.equal(sim.hash(), liveEngine.hashLiveState(reference.state));
+      for (let slot = 0; slot < 2; slot++) {
+        const after = reference.state.beavers[slot]!;
+        assert.deepEqual(sim.pose(slot, 0), before[slot]);
+        assert.deepEqual(sim.pose(slot, 1), { x: after.playerX, y: after.playerY });
+        assert.deepEqual(sim.pose(slot, 0.5), { x: (before[slot]!.x + after.playerX) / 2, y: (before[slot]!.y + after.playerY) / 2 });
+      }
+    };
+    check(17);
+    sim.advanceTo(50); // Many ticks in one rendering frame still use just the last pair.
+    check(50);
+  });
   it('a late turn still replays correctly through an already-confirmed held direction', () => {
     const frames = Array.from({ length: 2 }, () => Array.from({ length: SAMPLES }, (_, sample) => ({ sample, direction: 0, build: false })));
     frames[1]![2] = { sample: 2, direction: 128, build: true };

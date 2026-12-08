@@ -74,6 +74,7 @@ export const liveResultsView = (
         'table',
         { class: 'live-table' },
         h('caption', { class: 'sr-only', text: 'Match standings' }),
+        h('colgroup', {}, h('col', { class: 'live-col-place' }), h('col'), ...Array.from({ length: 3 }, () => h('col', { class: 'live-col-stat' }))),
         h('thead', {}, h('tr', {}, col(null, '#'), col('user', 'Beaver'), col('lodge', 'Banked'), col('bump', 'Bumps'), col('alert', 'Lost'))),
         body
       ),
@@ -101,8 +102,7 @@ export const liveResultsView = (
             h(
               'td',
               { class: 'live-name', attrs: { style: slotStyle(row.slot) } },
-              h('span', { class: 'live-name-text', text: row.name }),
-              row.me ? h('span', { class: 'lobby-you', text: 'you' }) : null
+              h('span', { class: 'live-name-content' }, h('span', { class: 'live-name-text', text: row.name }), row.me ? h('span', { class: 'lobby-you', text: 'you' }) : null)
             ),
             h('td', { class: 'live-score', text: String(row.score) }),
             h('td', { text: String(row.bumps) }),

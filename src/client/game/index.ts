@@ -4,7 +4,8 @@ import { prepaint } from './art/prepaint.ts';
 import { MiniMap } from './minimap.ts';
 import { debugParam, GameRuntime } from './runtime.ts';
 import { RiverScene } from './scene.ts';
-import { hudInset, renderSize, touchControlInset } from './viewport.ts';
+import { RenderSurface } from './surface.ts';
+import { hudInset, touchControlInset } from './viewport.ts';
 
 /**
  * The game module (A21), loaded lazily by the shell during Starting so the
@@ -16,42 +17,27 @@ import { hudInset, renderSize, touchControlInset } from './viewport.ts';
 
 export const mountGame: MountGame = (container, session, hooks) => {
   const runtime = new GameRuntime(session, hooks);
-  let ratio = 1;
-  const minimap = new MiniMap(session.manifest, { pixelRatio: () => ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
+  const surface = new RenderSurface(container);
+  const minimap = new MiniMap(session.manifest, { pixelRatio: () => surface.ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
   container.append(minimap.el);
-  const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion(), pixelRatio: () => ratio, minimap });
-  const measure = (): { width: number; height: number } => ({
-    width: Math.max(64, Math.floor(container.clientWidth)),
-    height: Math.max(64, Math.floor(container.clientHeight)),
-  });
-  const size = measure();
-  const pixels = renderSize(size.width, size.height, globalThis.devicePixelRatio);
-  ratio = pixels.ratio;
+  const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion(), pixelRatio: () => surface.ratio, viewport: () => surface.size, quality: () => surface.quality, onFrame: (now) => surface.frame(now), minimap });
+  const pixels = surface.pixels;
   const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / ratio },
-    render: { antialias: true, powerPreference: 'high-performance' },
+    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio },
+    render: { antialias: true, antialiasGL: surface.quality === 'high', powerPreference: 'high-performance' },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
-    ...(fps > 0 ? { fps: { target: fps, forceSetTimeOut: true } } : {}),
+    fps: { smoothStep: false, ...(fps > 0 ? { target: fps, forceSetTimeOut: true } : {}) },
     scene,
   });
 
-  const resize = (): void => {
-    if (!game.isBooted) return;
-    const next = measure();
-    const pixels = renderSize(next.width, next.height, globalThis.devicePixelRatio);
-    if (pixels.ratio === ratio && game.scale.width === pixels.width && game.scale.height === pixels.height) return;
-    ratio = pixels.ratio;
-    game.scale.setZoom(1 / ratio);
-    game.scale.resize(pixels.width, pixels.height);
-  };
-  const observer = new ResizeObserver(resize);
-  observer.observe(container);
+  surface.attach(game);
+  const resize = (): void => surface.resize();
   const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbMiniMap?: MiniMap };
   if (debug.__bbDebug) {
     debug.__bbScene = scene;
@@ -65,7 +51,7 @@ export const mountGame: MountGame = (container, session, hooks) => {
     setPaused: (paused) => runtime.setPaused(paused),
     resize,
     destroy: () => {
-      observer.disconnect();
+      surface.destroy();
       runtime.destroy();
       minimap.destroy();
       game.destroy(true);

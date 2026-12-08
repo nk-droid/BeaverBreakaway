@@ -29,6 +29,8 @@ export class LiveSimulation {
   private current: LiveGame;
   private readonly snapshots = new Map<number, LiveGame>();
   private reportedThrough = -1;
+  /** Positions immediately before the current tick, including corrected/replayed ticks. */
+  private readonly previous: { x: number; y: number }[];
   /** Diagnostics: rollbacks done and ticks re-simulated by them. */
   rollbacks = 0;
   resimulated = 0;
@@ -39,6 +41,7 @@ export class LiveSimulation {
     this.players = players;
     this.table = table;
     this.current = engine.createLiveGame(manifest, players);
+    this.previous = this.current.state.beavers.map((b) => ({ x: b.playerX, y: b.playerY }));
   }
 
   get game(): LiveGame {
@@ -47,6 +50,14 @@ export class LiveSimulation {
 
   get tick(): number {
     return this.current.state.tick;
+  }
+
+  /** One coherent interpolation pair, even after rollback or several catch-up ticks. */
+  pose(slot: number, alpha: number): { x: number; y: number } {
+    const before = this.previous[slot]!;
+    const after = this.current.state.beavers[slot]!;
+    const a = Math.min(1, Math.max(0, alpha));
+    return { x: before.x + (after.playerX - before.x) * a, y: before.y + (after.playerY - before.y) * a };
   }
 
   /** Samples the current game has already read (sample k is read on tick 3k). */
@@ -62,6 +73,11 @@ export class LiveSimulation {
 
   private stepOnce(events: LiveEvent[] | null): void {
     const tick = this.current.state.tick;
+    for (let slot = 0; slot < this.players; slot++) {
+      const b = this.current.state.beavers[slot]!;
+      this.previous[slot]!.x = b.playerX;
+      this.previous[slot]!.y = b.playerY;
+    }
     if (tick % TICKS_PER_SAMPLE === 0) {
       const sample = tick / TICKS_PER_SAMPLE;
       if (!this.snapshots.has(sample)) this.snapshots.set(sample, this.engine.cloneLiveGame(this.current));

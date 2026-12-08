@@ -1,11 +1,14 @@
+import { QUALITY_LIMITS, type RenderQuality } from './quality.ts';
+
 /** Bound GPU fill cost on Retina/3x screens, independently of CSS map size. */
 export const MAX_RENDER_PIXELS = 2_000_000;
 export const MAX_RENDER_RATIO = 2;
 
-export const renderSize = (width: number, height: number, dpr = 1): { width: number; height: number; ratio: number } => {
+export const renderSize = (width: number, height: number, dpr = 1, quality: RenderQuality = 'high'): { width: number; height: number; ratio: number } => {
   const w = Math.max(64, Math.floor(width));
   const h = Math.max(64, Math.floor(height));
-  const ratio = Math.min(MAX_RENDER_RATIO, Math.max(1, dpr || 1), Math.sqrt(MAX_RENDER_PIXELS / (w * h)));
+  const limit = QUALITY_LIMITS[quality];
+  const ratio = Math.min(limit.ratio, Math.max(1, dpr || 1), Math.sqrt(limit.pixels / (w * h)));
   return { width: Math.floor(w * ratio), height: Math.floor(h * ratio), ratio };
 };
 

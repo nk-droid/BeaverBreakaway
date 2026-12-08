@@ -181,6 +181,17 @@ describe('edge pin', () => {
 });
 
 describe('FollowCamera', () => {
+  it('changing only backing resolution preserves the follow centre and world view', () => {
+    const cam = camera(390, 844, false, 1.5);
+    cam.update({ x: 400, y: 700 }, 16);
+    const before = cam.update({ x: 900, y: 700 }, 16);
+    cam.resize(390, 844, 1);
+    const after = cam.update({ x: 900, y: 700 }, 0);
+    assert.deepEqual(after.centre, before.centre);
+    for (const key of ['x', 'y', 'width', 'height'] as const) assert.ok(close(after.view[key], before.view[key]));
+    assert.equal(after.tilePx, before.tilePx);
+    assert.ok(close(after.zoom, before.zoom / 1.5));
+  });
   it('a full-view field always shows the whole world, centred', () => {
     const cam = camera(800, 800, false, 2);
     const v = cam.update({ x: 100, y: 1400 }, 16);

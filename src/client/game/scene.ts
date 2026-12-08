@@ -184,6 +184,10 @@ export type SceneOptions = {
   reducedMotion: () => boolean;
   /** Device px per CSS px of the canvas (defaults to 1). */
   pixelRatio?: () => number;
+  /** CSS viewport is independent of the adaptive backing resolution. */
+  viewport?: () => { width: number; height: number };
+  quality?: () => import('./quality.ts').RenderQuality;
+  onFrame?: (now: number) => void;
   /** The mini-map over the field, fed from the engine state each frame. */
   minimap?: MiniMap | null;
 };
@@ -240,6 +244,7 @@ export class RiverScene extends Phaser.Scene {
   /** Eased 0..1: the lodge ring warming while carrying, and turning urgent in the final seconds. */
   private ringWarm = 0;
   private ringUrgent = 0;
+  private ringKey = '';
   /** 0..1 since the home arrow or the edge pin appeared (they ease in). */
   private arrowFade = 0;
   private pinFade = 0;
@@ -259,6 +264,10 @@ export class RiverScene extends Phaser.Scene {
 
   private get reduced(): boolean {
     return this.options.reducedMotion();
+  }
+
+  renderQuality(): import('./quality.ts').RenderQuality {
+    return this.options.quality?.() ?? 'high';
   }
 
   // ---------------------------------------------------------------- setup
@@ -474,7 +483,7 @@ export class RiverScene extends Phaser.Scene {
    */
   fit(): void {
     const ratio = this.ratio;
-    this.css = { width: this.scale.width / ratio, height: this.scale.height / ratio };
+    this.css = this.options.viewport?.() ?? { width: this.scale.width / ratio, height: this.scale.height / ratio };
     this.follow.resize(this.css.width, this.css.height, ratio);
     this.applyCamera(this.follow.update(this.lastPose, 0, this.intro()));
     this.minimapShown = this.wantMinimap();
@@ -590,6 +599,7 @@ export class RiverScene extends Phaser.Scene {
   // ---------------------------------------------------------------- frame
 
   override update(time: number, delta: number): void {
+    this.options.onFrame?.(performance.now());
     const result = this.runtime.frame(this.runtime.session.clock.now());
     for (const event of result.events) this.onEvent(event, time);
     this.draw(result.alpha, time, delta);
@@ -899,17 +909,24 @@ export class RiverScene extends Phaser.Scene {
     this.ringWarm = reduced ? (carrying ? 1 : 0) : ease(this.ringWarm, carrying ? 1 : 0, delta, 160);
     this.ringUrgent = reduced ? (homeward ? 1 : 0) : ease(this.ringUrgent, homeward ? 1 : 0, delta, 160);
     const ringAlpha = reduced ? (carrying ? 0.95 : 0.45) : 0.45 + this.ringWarm * (0.15 + Math.sin(time / (homeward ? 120 : 300)) * 0.35);
-    this.ring.clear();
-    this.ring.fillStyle(0xfff6e3, 0.06 + 0.08 * this.ringWarm);
-    this.ring.fillCircle(this.lodgePx.x, this.lodgePx.y, ringRadius);
-    this.ring.lineStyle(7 + 3 * this.ringUrgent, mix(0xfff6e3, 0xf6b94f, this.ringUrgent), ringAlpha);
-    const dashes = 22;
-    for (let i = 0; i < dashes; i += 1) {
-      const a0 = (i / dashes) * Math.PI * 2 + (reduced ? 0 : time / 4000);
-      this.ring.beginPath();
-      this.ring.arc(this.lodgePx.x, this.lodgePx.y, ringRadius, a0, a0 + (Math.PI * 2) / dashes / 1.8);
-      this.ring.strokePath();
+    // Keep the dashed geometry cached; rotate/fade the object instead of
+    // re-tessellating 22 arcs on every animation frame.
+    const ringKey = `${Math.round(this.ringWarm * 20)}:${Math.round(this.ringUrgent * 20)}`;
+    if (ringKey !== this.ringKey) {
+      this.ringKey = ringKey;
+      this.ring.clear();
+      this.ring.fillStyle(0xfff6e3, 0.12 + 0.08 * this.ringWarm);
+      this.ring.fillCircle(0, 0, ringRadius);
+      this.ring.lineStyle(7 + 3 * this.ringUrgent, mix(0xfff6e3, 0xf6b94f, this.ringUrgent), 1);
+      const dashes = 22;
+      for (let i = 0; i < dashes; i++) {
+        const a0 = (i / dashes) * Math.PI * 2;
+        this.ring.beginPath();
+        this.ring.arc(0, 0, ringRadius, a0, a0 + (Math.PI * 2) / dashes / 1.8);
+        this.ring.strokePath();
+      }
     }
+    this.ring.setPosition(this.lodgePx.x, this.lodgePx.y).setRotation(reduced ? 0 : time / 4000).setAlpha(ringAlpha);
 
     // Lodge bounce after a deposit, and a little chimney smoke.
     this.lodgeBounce = Math.max(0, this.lodgeBounce - delta / 260);
@@ -985,7 +1002,14 @@ export class RiverScene extends Phaser.Scene {
           .setAlpha(0.3 + (Math.sin(time / 800 + ripple.phase) + 1) * 0.22);
       }
     }
+    const quality = this.renderQuality();
     for (const c of this.caustics) {
+      c.a.setVisible(quality !== 'low');
+      c.b.setVisible(quality === 'high');
+      if (quality !== 'high') {
+        if (quality === 'balanced') c.a.setAlpha(0.13);
+        continue;
+      }
       const wave = reduced ? 0 : Math.sin(time / 1500 + c.phase);
       c.a.setAlpha(0.09 + 0.07 * wave);
       c.b.setAlpha(0.09 - 0.07 * wave);
@@ -1002,11 +1026,13 @@ export class RiverScene extends Phaser.Scene {
   /** Cloud shadows drift over the world; motes float above it, sliding a little faster than the ground as the view pans. */
   private drawAir(cam: CameraView, time: number, delta: number, intro: number): void {
     const reduced = this.reduced;
+    const quality = this.renderQuality();
     const dt = Math.min(delta, 100) / 1000;
     const margin = 500;
-    for (const c of this.clouds) {
-      c.img.setVisible(!reduced);
-      if (reduced) continue;
+    for (const [i, c] of this.clouds.entries()) {
+      const visible = !reduced && (quality === 'high' || (quality === 'balanced' && i < 2));
+      c.img.setVisible(visible);
+      if (!visible) continue;
       c.x = wrap(c.x + c.vx * dt + margin, WORLD_PX + margin * 2) - margin;
       c.y = wrap(c.y + c.vy * dt + margin, WORLD_PX + margin * 2) - margin;
       c.img.setPosition(c.x, c.y);
@@ -1014,11 +1040,12 @@ export class RiverScene extends Phaser.Scene {
     const v = cam.view;
     // World px per CSS px: motes keep one on-screen size whatever the zoom.
     const k = v.width / Math.max(1, this.css.width);
-    const shown = reduced ? 0 : Math.max(0, Math.min(1, (intro - 0.6) / 0.4));
+    const shown = reduced || quality === 'low' ? 0 : Math.max(0, Math.min(1, (intro - 0.6) / 0.4));
     const pad = 24 * k;
-    for (const m of this.motes) {
-      m.img.setVisible(shown > 0);
-      if (shown <= 0) continue;
+    for (const [i, m] of this.motes.entries()) {
+      const visible = shown > 0 && (quality === 'high' || i < 5);
+      m.img.setVisible(visible);
+      if (!visible) continue;
       m.x += m.vx * dt + Math.sin(time / 1300 + m.phase) * 4 * dt;
       m.y += m.vy * dt;
       const sx = wrap(m.x - v.x * MOTE_PARALLAX, v.width + pad * 2) - pad;

@@ -1,5 +1,23 @@
 # Performance and storage measurements
 
+## Mobile frame pacing and live corrections — D-048
+
+A second investigation found a presentation issue independent of raw frame rate: the live renderer retained a position from before a correction, or estimated the previous tick from an entire catch-up frame. It now interpolates the actual final two simulation ticks for every beaver after both rollback and catch-up. Tests compare that pair to a fresh engine replay.
+
+Both renderers use real animation deltas. A shared backing surface starts touch devices at 1.5× DPR / 1.2 MP, keeps smooth sprite filtering, and disables WebGL MSAA on touch. Two sustained slow frame windows lower resolution and decorative effects; quality stays consistent for the rest of the round. The map's CSS size, camera centre and input targets do not change. Ring geometry is cached instead of rebuilding 22 arcs every frame.
+
+Before/after runs sampled actual `requestAnimationFrame` intervals in eight-player local races:
+
+| Device emulation | CPU slowdown | Backing pixels before → after | rAF p95 before → after | Renderer JS p95 before → after |
+| --- | ---: | --- | --- | --- |
+| Desktop 1440×900 @2× | 2× | 1414×1414 → unchanged | 16.8 → 16.7 ms | 1.3 → 1.9 ms |
+| Phone 390×844 @3× | 6× | 780×1688 → 585×1266 (**44% fewer**) | 16.7 → 16.7 ms | 3.6 → 3.2 ms |
+| Phone landscape 844×390 @3× | 6× | 1688×780 → 1266×585 (**44% fewer**) | 16.7 → 16.7 ms | 3.7 → 3.2 ms |
+| Tablet 768×1024 @2× | 4× | 1224×1632 → 948×1264 (**40% fewer**) | 16.7 → 16.7 ms | 2.4 → 2.3 ms |
+
+No JavaScript errors occurred. Both builds were near 60 FPS on the development Mac; that does not reproduce every physical phone's GPU or Reddit latency. The candidate desktop sample overlapped the check command and shows higher renderer CPU time; no desktop speedup is claimed. The adaptive fallback and corrected interpolation are covered separately by unit/browser regression tests. Full measurements and conditions: [2026-12-08-render.json](performance/2026-12-08-render.json).
+
+
 ## Live rendering update — 2026-12-08 (D-047)
 
 The client formerly requested up to 3× DPR without a pixel budget and requested a low-power GPU. Both solo and live renderers now cap the backing canvas at **2 million pixels / 2× DPR**, use the high-performance GPU preference, and compare integer backing sizes to avoid fractional-DPR resize loops. CSS map dimensions are independent of this limit.

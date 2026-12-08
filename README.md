@@ -1,66 +1,68 @@
 # Beaver Breakaway
 
-A 60-second daily log-hauling game for Reddit, built with Devvit Web, Phaser, Hono and TypeScript.
+**Your shortcut is everyone's shortcut.**
 
-Every player in a subreddit gets the same river valley each UTC day. Collect a train of logs, haul it home to the lodge to bank it, or spend some of it on a bridge that shortens every later trip. The ranked daily is a **live race**: everyone online plays the map together, up to 8 beavers a round, with a new round every minute. Your best verified match of the day goes on the subreddit's leaderboard.
+Race through a river valley inside Reddit. Collect a train of timber, haul it home to score, or spend your logs on a bridge that your rivals can use too. You have sixty seconds to make the biggest haul.
 
-## How it plays
+[Play today's daily](https://www.reddit.com/r/beaver_breakaway_dev/new/) · [Reddit app](https://developers.reddit.com/apps/beaver-breakaway) · [Community](https://www.reddit.com/r/beaver_breakaway_dev/)
 
-- Walk over logs to pick them up, up to 12 at a time. They follow you as a train.
-- Enter the lodge's ring to bank everything you carry. One banked log is one point; logs still carried when time runs out score nothing.
-- At a bridge marker, press Build (Space, E or the button) to spend the bridge's cost in logs. Construction takes half a second, and the bridge stays open for the rest of the round. Building scores nothing by itself; it only shortens later trips.
-- Rivers are too deep to swim. Logs never respawn.
-- A ranked round is exactly 60 seconds and cannot pause. Retry as often as you like; only your best verified score counts. Tied scores share a rank (1, 1, 3).
-- In a live race, logs and bridges are shared: anyone can cross a bridge anyone built. Bump a beaver that is carrying logs and up to 3 fly loose for anyone to grab (no bumps near the lodge).
-- On phones the camera follows your beaver, and a mini-map shows the whole valley: logs left, home, bridges and every beaver.
-- Logged-out visitors can practice, and can race live as a guest under a friendly stand-in name ("Mossy Otter"). Guests are scored in the race but never ranked: the daily leaderboard needs a Reddit account.
+## Collect. Build. Bank.
 
-## Features
+1. **Collect a train.** Walk over logs to pick them up. Carry up to twelve at once.
+2. **Choose your route.** Bank the haul now, or spend some of it on a bridge. A shortcut helps everyone in your race, including the beaver chasing the same grove.
+3. **Bring it home.** Enter the lodge's ring to bank your whole train. Each banked log is one point. Timber still carried when the minute ends scores nothing.
 
-- One reviewed, immutable challenge per UTC day, published as one canonical post per subreddit
-- Live races of up to 8 players over Devvit realtime: clients share only input samples, run the same deterministic multi-beaver engine with rollback, and the server replays every player's stored inputs to score the match
-- Server-verified scores: the client sends only its input samples, and the server replays them with the same engine
-- Daily leaderboard with shared ranks, archive of past days as practice, streaks, native sharing
-- Seven reviewed launch maps across five map families, each balanced with engine-driven route simulation
-- Moderator tools: content queue with exact-hash approval, safe publishing and recovery, void, exclusions, audit and health
-- Keyboard and touch controls, a zoomed follow camera and mini-map on phones, reduced motion, sound toggle, 44 px targets, colour-blind-safe player colours with a hat for each slot, and every racer named on screen (a marker shape for each slot on the mini-map)
-- Privacy page and complete deletion of your stored data
+The river is impassable until a crossing opens. Logs are shared and do not respawn within a round. Outside the lodge's protected area, a bump can scatter up to three carried logs for anyone to grab.
 
-## How it is built
+## Race the valley together
 
-| Folder | What it holds |
+| Mode | What to expect |
 | --- | --- |
-| `src/shared/contracts` | The frozen contracts: manifest schema, rules registry and direction table, API types, timing, Redis keys, platform ports |
-| `src/shared/game` | The deterministic fixed-tick engine (integer maths, no clock or randomness) |
-| `src/shared/challenges` | Map templates, materializer, content validator and the route-simulation autopilot |
-| `src/server` | Hono routes, ranked sessions, replay verification, atomic scores, publication state machine, jobs, moderation |
-| `src/client` | Feed card, shell and screens, input, the Phaser game and the moderator panel |
-| `content` | Templates, the reviewed launch-week dailies and their review reports |
-| `docs` | The specification (`docs/spec`), decision log, performance results, platform verification and content review |
+| **Live daily** | Up to eight beavers share one valley. New sixty-second rounds start every minute. Logs, bridges and bumps belong to that round. |
+| **Guest race** | Join live under a friendly stand-in name. Your haul counts in the match; a Reddit account is needed for the daily ranking. |
+| **Practice** | Learn today's route or revisit an earlier day's map. Pause or end a practice run at any time. Practice scores stay out of the daily board. |
 
-The client, server, content tools and tests all use one engine, so they cannot disagree about a rule. Contract changes go through `docs/DECISIONS.md` first. Any change that affects movement, collection, construction or scoring needs a new rules version and new replay fixtures.
+Retry as often as you like. The server verifies each race by replaying its stored inputs. Only your best verified haul of the day enters the subreddit leaderboard. Equal scores share a rank: 1, 1, 3.
 
-## Commands
+## A fresh route every day
 
-Node 24 or newer.
+A daily challenge arrives at **00:00 UTC** with its own numbered Reddit post. The rotation contains 98 template entries across seven base valleys: **Mill Creek, Hearth Meadow, Beaver Fork, Oxbow Bend, The Far Grove, Split Rock and Stepping Stones**.
+
+Different river bends, log clusters and bridge costs change the decision. An expensive crossing may never pay for itself on one map; another rewards building early. Each published map is frozen to its date, so an old post keeps its original challenge and becomes practice when its competition closes.
+
+## Controls and comfort
+
+| Device | Move | Build |
+| --- | --- | --- |
+| **Desktop** | WASD or arrow keys | Space or E |
+| **Phone / tablet** | Left thumb joystick, or choose Pad in Settings | Tap Build near a bridge marker |
+
+Desktop play keeps the map clear of movement buttons. On touch devices the map fills the screen, with faint controls over its bottom corners. The following camera and mini-map help you find logs, crossings and the way home.
+
+Sound and motion preferences are in Settings. Names, hats and mini-map marker shapes help identify racers beyond colour alone. Privacy and stored-data deletion controls are available in the game.
+
+## Built for Reddit
+
+The daily post is the entrance: preview the valley, see its strategic twist and open the game directly from the feed. Compare verified best hauls on your community's daily board, keep a streak, and come back for tomorrow's route.
+
+Daily publication and a repeating watchdog keep one canonical post tied to each date. Moderators can review content, pause future posting, inspect health, recover a failed publication and manage ranking exclusions from the in-game tools.
+
+## Run locally
+
+Node **24+**.
 
 ```sh
-npm install
-npm run check            # typecheck, lint, unit and integration tests, property tests, content, bundle drift, build
-npm run test:browser     # real-Chrome tests (set CHROME_PATH if Chrome is elsewhere)
-npm run preview          # local harness on :4801 with the in-memory platform (no Reddit writes)
-npm run simulate:content # re-run route simulation and review reports
-npm run dev              # devvit playtest on the test subreddit
+npm ci
+npm run build
+npm run preview       # local game on :4801
 ```
 
-There is intentionally no publish script. Uploading, enabling scheduled public posting and app review are deliberate operator actions.
+The preview uses an in-memory Reddit platform and makes no real Reddit writes.
 
-## Moderators
+```sh
+npm run check         # types, lint, tests, content validation and production build
+npm run test:browser  # gameplay checks in Chrome
+npm run dev           # Devvit playtest on your configured test subreddit
+```
 
-Subreddit menu: **Post today's daily** (safe to repeat; never posts twice), **Moderator tools** (opens today's post, where the panel lives), and **Platform check** (test subreddit only).
-
-Automatic posting starts disabled. To launch: import the bundled drafts, review and approve each day's exact hash, set the launch day, then enable posting.
-
-## Status
-
-See `docs/RELEASE_CHECKLIST.md`. The app is registered and runs as a private playtest on the test subreddit; local and automated gates pass. Live multiplayer still needs a real playtest with several Reddit accounts in one round. Nothing has been deployed publicly, scheduled posting is off, and no app review has been submitted.
+Built with **Devvit Web, Phaser 4, TypeScript, Hono, Vite, Redis and Devvit realtime**. The same deterministic engine runs on the client and verifies the result on the server.

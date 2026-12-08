@@ -211,6 +211,38 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       assert.equal(rb.local.finalStateHash, rb.server.finalStateHash, "bob's prediction converged on the server's replay");
       assert.ok(ra.server.standings.some((s) => s.bumps > 0 && s.logsLost > 0));
       assert.equal(await ann.page.locator('.live-table tbody tr').count(), 2);
+      // Column headings and values share an anchor; long names must not
+      // push score columns out of the card on a narrow phone.
+      for (const size of [{ width: 320, height: 740 }, { width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+        await ann.page.setViewportSize(size);
+        await ann.page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+        const alignment = await ann.page.evaluate(() => {
+          const table = document.querySelector<HTMLTableElement>('.live-table')!;
+          table.querySelector<HTMLElement>('.live-name-text')!.textContent = 'a_very_long_beaver_username';
+          table.tBodies[0]!.rows[0]!.cells[3]!.textContent = '123';
+          table.tBodies[0]!.rows[0]!.cells[4]!.textContent = '100';
+          const centre = (r: DOMRect): number => r.left + r.width / 2;
+          const issues: string[] = [];
+          const heads = [...table.querySelectorAll('th')];
+          for (const row of table.tBodies[0]!.rows) {
+            [...row.cells].forEach((cell, i) => {
+              const head = heads[i]!.querySelector('.icon, span')!.getBoundingClientRect();
+              if (i === 1) {
+                const name = cell.querySelector('.live-name-text')!.getBoundingClientRect();
+                if (Math.abs(head.left - name.left) > 1) issues.push('name heading');
+              } else {
+                const range = document.createRange();
+                range.selectNodeContents(cell.querySelector('.medal') ?? cell);
+                const content = i === 0 ? cell.querySelector('.medal')!.getBoundingClientRect() : range.getBoundingClientRect();
+                if (Math.abs(centre(head) - centre(content)) > 1) issues.push(`column ${i}: heading ${centre(head).toFixed(2)}, value ${centre(content).toFixed(2)}`);
+              }
+            });
+          }
+          return { issues, overflow: document.documentElement.scrollWidth > innerWidth };
+        });
+        if (process.env.BB_RESULT_SCREENSHOT) await ann.page.screenshot({ path: process.env.BB_RESULT_SCREENSHOT.replace('.png', `-${size.width}.png`) });
+        assert.deepEqual(alignment, { issues: [], overflow: false }, `${size.width}px: aligned result columns`);
+      }
       assert.match((await ann.page.textContent('.live-standing')) ?? '', /Your best today/);
       assert.match((await ann.page.textContent('.live-next')) ?? '', /Next round you can join starts in \d:\d\d/);
       assert.match((await ann.page.textContent('.live-again')) ?? '', /Race again/);

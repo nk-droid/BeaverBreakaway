@@ -72,10 +72,10 @@ type Size = { width: number; height: number };
 type Round = { context: BrowserContext; page: Page; errors: string[] };
 
 /** A logged-out practice round; `autopilot` plays the harness route by itself. */
-const startRound = async (kind: Kind, size: Size, options: { autopilot?: boolean; reducedMotion?: boolean; waitPlaying?: boolean } = {}): Promise<Round> => {
+const startRound = async (kind: Kind, size: Size, options: { autopilot?: boolean; reducedMotion?: boolean; waitPlaying?: boolean; dpr?: number } = {}): Promise<Round> => {
   if (!browser) throw new Error('no browser');
   const touch = kind !== 'desktop';
-  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, hasTouch: touch, isMobile: touch });
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: options.dpr ?? 1, hasTouch: touch, isMobile: touch });
   await context.addCookies([{ name: 'u', value: 'none', url: base }]);
   await context.addInitScript((reducedMotion) => {
     try {
@@ -286,11 +286,24 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     }
   });
 
-  it('resizing mid-round changes neither the tick nor the outcome', async () => {
+  it('adaptive resolution and resizing mid-round change neither the tick nor the outcome', async () => {
     const steady = startRound('phone', { width: 390, height: 844 }, { autopilot: true, waitPlaying: false });
-    const resized = startRound('phone', { width: 390, height: 844 }, { autopilot: true });
+    const resized = startRound('phone', { width: 390, height: 844 }, { autopilot: true, dpr: 3 });
     const [a, b] = await Promise.all([steady, resized]);
     try {
+      const quality = await b.page.evaluate(async () => {
+        const g = globalThis as unknown as { __bbRender: { quality: string; ratio: number; size: { width: number; height: number }; frame(now: number): void }; __bbScene: { game: { config: { antialiasGL: boolean }; loop: { smoothStep: boolean } } } };
+        const surface = g.__bbRender;
+        const before = { ...surface.size };
+        const ratio = surface.ratio;
+        // Simulate a sustained slow device in the presentation monitor only.
+        // Neither the server clock nor the engine's samples see this clock.
+        const now = performance.now();
+        for (let t = 0; t < 8000; t += 34) surface.frame(now + t);
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        return { quality: surface.quality, smaller: surface.ratio < ratio, sameViewport: JSON.stringify(before) === JSON.stringify(surface.size), msaa: g.__bbScene.game.config.antialiasGL, smoothedTime: g.__bbScene.game.loop.smoothStep };
+      });
+      assert.deepEqual(quality, { quality: 'low', smaller: true, sameViewport: true, msaa: false, smoothedTime: false });
       const sizes: Size[] = [
         { width: 900, height: 900 },
         { width: 844, height: 390 },

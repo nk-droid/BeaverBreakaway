@@ -96,7 +96,6 @@ export class LiveRuntime implements SceneRuntime {
   private readonly logPositions = new Map<string, { x: number; y: number }>();
   private logsKey = 0;
   private lastLogs = '';
-  private prev = { x: 0, y: 0 };
   private hint: BuildHint = { kind: 'none' };
   private hudKey = '';
   private standingsKey = '';
@@ -122,8 +121,6 @@ export class LiveRuntime implements SceneRuntime {
     this.sim = new LiveSimulation(this.engine, session.manifest, session.players.length, this.table);
     this.batcher = new InputBatcher(session.matchId, session.startAtMs);
     this.facade = this.buildFacade();
-    const me = this.me();
-    this.prev = { x: me.playerX, y: me.playerY };
     const facade = (): Game => this.facade;
     this.driver = {
       get game() {
@@ -254,19 +251,8 @@ export class LiveRuntime implements SceneRuntime {
       return { alpha: 0, events: [], running: false };
     }
     this.recordOwn(now, document.hidden);
-    const before = this.me();
-    const prevX = before.playerX;
-    const prevY = before.playerY;
     const target = ticksDueAt(now - this.session.startAtMs);
-    const fromTick = this.sim.tick;
     const liveEvents = this.sim.advanceTo(target);
-    // Interpolation runs from the previous tick: after several ticks in one frame, an even
-    // share of the distance back (a rollback correction in it is smoothed by the scene).
-    const ran = this.sim.tick - fromTick;
-    if (ran > 0) {
-      const after = this.me();
-      this.prev = ran === 1 ? { x: prevX, y: prevY } : { x: after.playerX - (after.playerX - prevX) / ran, y: after.playerY - (after.playerY - prevY) / ran };
-    }
     this.trackFlights(liveEvents);
     this.facade = this.buildFacade();
     const events = this.mapEvents(liveEvents);
@@ -328,9 +314,7 @@ export class LiveRuntime implements SceneRuntime {
   }
 
   private pose(alpha: number): { x: number; y: number } {
-    const me = this.me();
-    const a = Math.min(1, Math.max(0, alpha));
-    return { x: this.prev.x + (me.playerX - this.prev.x) * a, y: this.prev.y + (me.playerY - this.prev.y) * a };
+    return this.sim.pose(this.mySlot, alpha);
   }
 
   /**
