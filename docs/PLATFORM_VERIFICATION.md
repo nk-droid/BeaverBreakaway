@@ -1,5 +1,10 @@
 # M0 platform verification
 
+## Centred joystick / smooth cadence release — 2026-12-08
+
+Uploaded and installed **v0.0.11** in **r/beaver_breakaway_dev**, replacing v0.0.10. Source `7753667` on GitHub `main`. The mobile joystick is centred at the bottom, a double-tap requests one build, Pad retains its Build button, and desktop remains keyboard-only. Automatic cadence attempts 60 FPS with a 30 FPS fallback; explicit Performance mode stays at 30. Full release check passed (923 unit/integration tests, 26 property tests, content/bundle validation, typecheck, lint and build), with 33 distinct focused browser checks across the documented runs. A legal mobile route verified spending exactly three logs and opening a bridge through the gesture. Raw [performance evidence](performance/2026-12-08-centred-stick.json) records about 59.9 FPS in both layouts under desktop 6× CPU throttling. Physical Android/WebView validation remains pending; reopen the post and leave explicit Performance mode off when testing automatic cadence.
+
+
 ## Lean mobile / lobby recovery release — 2026-12-08
 
 Uploaded and installed **v0.0.10** in **r/beaver_breakaway_dev**, replacing v0.0.9. Source: `65abd7f` on GitHub `main`. The Devvit install command reported success. Full release check passed: 918 unit/integration tests, 26 property tests, content validation, generated-bundle checks, typecheck, lint and build. 27 distinct focused browser checks passed, including a snapshot transport ignoring abort and an indefinitely stalled engine download. Local eight-player, 96-log Canvas2D tests under 6× CPU throttling measured 30.00 / 29.94 FPS in portrait / landscape; [raw evidence](performance/2026-12-08-lean-render.json) includes long-task limits. Actual smoothness and lobby recovery on the reported Android phones remain pending operator retest of this new version.

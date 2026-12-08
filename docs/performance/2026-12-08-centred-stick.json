@@ -349,5 +349,15 @@
     "inputLayout": "one layout read across pointer-down plus 40 pointer moves; direction immediate",
     "replay": "G12/G13 and two-player authoritative result agree",
     "onDeviceRetest": "pending"
+  },
+  "deployment": {
+    "date": "2026-12-08",
+    "version": "0.0.11",
+    "sourceCommit": "7753667",
+    "githubBranch": "main",
+    "subreddit": "beaver_breakaway_dev",
+    "upload": "succeeded",
+    "installation": "succeeded",
+    "physicalPhoneValidation": "pending"
   }
 }

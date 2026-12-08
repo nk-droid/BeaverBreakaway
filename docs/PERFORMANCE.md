@@ -2,6 +2,8 @@
 
 ## Centred joystick and automatic 60 FPS — D-051, 2026-12-08
 
+Released as **v0.0.11**, installed in **r/beaver_breakaway_dev** on 2026-12-08 (source `7753667`, GitHub `main`). Reopen the post to load the update. Leave explicit Performance mode **off** to test automatic 60 FPS; that saved setting otherwise deliberately forces 30 FPS. Actual Android-phone confirmation remains pending.
+
 After v0.0.10, the operator reports improved but still slightly laggy play. The lean Canvas2D/native-resolution graphics remain. Automatic mode now attempts 60 FPS, retaining the 30 FPS fallback for sustained overload; explicit Performance mode still selects 30. This addresses the deliberately conservative 30 FPS cap as a possible source of perceived roughness without claiming the cause has been confirmed on the phones. The monitor tolerates normal capped-frame cadence on 90/144 Hz screens.
 
 Touch steering moves to a faint bottom-centre joystick. **Double-tap to build** uses the same one-shot input flag as the previous Build button. A single tap cannot build. Gesture thresholds reject drags, long presses, stale/distant pairs and extra fingers; pause/blur/visibility/resize reset the pair. Keyboard/assistive activation remains available; Pad keeps its separate Build button. The expanded minimap, home prompt and landscape pause dialog leave the joystick usable/clear.
