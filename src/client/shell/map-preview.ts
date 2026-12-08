@@ -333,7 +333,7 @@ export const practiceMap = (dayKey: string, load = (day: string) => createApiCli
 };
 
 /** The tag on a practice preview: the day it comes from, or the training river. */
-export const practiceTag = (dayKey: string | null): string => (dayKey ? `${formatDay(dayKey)} · practice only` : 'Training river');
+export const practiceTag = (dayKey: string | null): string => (dayKey ? `${formatDay(dayKey)} (practice only)` : 'Training river');
 
 // Start fetching the diorama right away (it never blocks the first paint).
 if (typeof document !== 'undefined') void loadDiorama();

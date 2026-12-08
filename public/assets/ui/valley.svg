@@ -1,87 +1,89 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice">
-  <!-- Beaver Breakaway backdrop: a river valley at golden hour, lit from the upper left like the game. Hand-authored. -->
+  <!-- Beaver Breakaway backdrop: a river valley at golden hour, lit from the upper left. -->
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f9cf8a"/><stop offset=".5" stop-color="#f4b072"/><stop offset="1" stop-color="#e8946a"/>
-    </linearGradient>
-    <radialGradient id="glow" cx=".3" cy=".44" r=".45">
-      <stop offset="0" stop-color="#fff4cc" stop-opacity=".95"/><stop offset=".45" stop-color="#ffe1a0" stop-opacity=".35"/><stop offset="1" stop-color="#ffe1a0" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="far" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dba07c"/><stop offset="1" stop-color="#b9786a"/></linearGradient>
-    <linearGradient id="mid" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#a9ad66"/><stop offset=".6" stop-color="#8a9455"/><stop offset="1" stop-color="#6e7c46"/></linearGradient>
-    <linearGradient id="near" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#7aa452"/><stop offset=".55" stop-color="#5e8a45"/><stop offset="1" stop-color="#47733a"/></linearGradient>
-    <linearGradient id="front" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#5a8a44"/><stop offset="1" stop-color="#3a6331"/></linearGradient>
-    <linearGradient id="river" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#8fd0dc"/><stop offset=".3" stop-color="#4f9fc2"/><stop offset=".7" stop-color="#2d779e"/><stop offset="1" stop-color="#6fb6cc"/>
-    </linearGradient>
-    <linearGradient id="crest" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="400" y2="0"><stop offset="0" stop-color="#fff0b8" stop-opacity=".75"/><stop offset="1" stop-color="#fff0b8" stop-opacity=".08"/></linearGradient>
-    <!-- Lit from the upper left: needles and leaves bright there, deep in the lower right. -->
-    <linearGradient id="needles" x1="0" y1="0" x2="1" y2=".4"><stop offset="0" stop-color="#6fa864"/><stop offset=".5" stop-color="#2d5e40"/><stop offset="1" stop-color="#163222"/></linearGradient>
-    <radialGradient id="leaf" cx=".55" cy=".6" fx=".3" fy=".25" r=".75"><stop offset="0" stop-color="#a8d26c"/><stop offset=".5" stop-color="#45804a"/><stop offset="1" stop-color="#1d3a26"/></radialGradient>
-    <radialGradient id="leafLow" cx=".55" cy=".6" fx=".3" fy=".25" r=".75"><stop offset="0" stop-color="#7fb45a"/><stop offset=".55" stop-color="#336a3c"/><stop offset="1" stop-color="#173322"/></radialGradient>
-    <linearGradient id="bark" x1="0" x2="1"><stop offset="0" stop-color="#b07a4a"/><stop offset="1" stop-color="#33200f"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e59e68"/><stop offset=".4" stop-color="#f4bd7b"/><stop offset=".75" stop-color="#fbd798"/><stop offset="1" stop-color="#fde8be"/></linearGradient>
+    <radialGradient id="glow" cx=".21" cy=".31" r=".5"><stop offset="0" stop-color="#fff9db" stop-opacity=".95"/><stop offset=".35" stop-color="#ffe5a3" stop-opacity=".48"/><stop offset="1" stop-color="#ffc97a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="beam" x1=".1" y1=".2" x2=".8" y2=".9"><stop offset="0" stop-color="#fff4c8" stop-opacity=".24"/><stop offset="1" stop-color="#ffe3a0" stop-opacity="0"/></linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff7e2" stop-opacity=".88"/><stop offset="1" stop-color="#f6ba86" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="peak" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#d89e86"/><stop offset="1" stop-color="#9f6d63"/></linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#cc9378"/><stop offset="1" stop-color="#9e6d62"/></linearGradient>
+    <linearGradient id="mid" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#aeb468"/><stop offset=".55" stop-color="#879352"/><stop offset="1" stop-color="#627340"/></linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#7fa954"/><stop offset=".55" stop-color="#5a8741"/><stop offset="1" stop-color="#3f6a33"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#5d8d45"/><stop offset="1" stop-color="#2e5428"/></linearGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff0c6" stop-opacity="0"/><stop offset=".55" stop-color="#fff0c6" stop-opacity=".36"/><stop offset="1" stop-color="#fff0c6" stop-opacity="0"/></linearGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stop-color="#9bd8e3"/><stop offset=".35" stop-color="#4fa1c4"/><stop offset=".75" stop-color="#2c759c"/><stop offset="1" stop-color="#69b3ca"/></linearGradient>
+    <linearGradient id="crest" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="400" y2="0"><stop offset="0" stop-color="#fff3c4" stop-opacity=".5"/><stop offset="1" stop-color="#fff3c4" stop-opacity=".08"/></linearGradient>
+    <linearGradient id="needles" x1="0" y1="0" x2="1" y2=".5"><stop offset="0" stop-color="#7db469"/><stop offset=".45" stop-color="#326644"/><stop offset="1" stop-color="#173422"/></linearGradient>
+    <radialGradient id="leaf" cx=".55" cy=".6" fx=".3" fy=".25" r=".75"><stop offset="0" stop-color="#b4dc72"/><stop offset=".5" stop-color="#48854c"/><stop offset="1" stop-color="#1c3b25"/></radialGradient>
+    <radialGradient id="leafLow" cx=".55" cy=".6" fx=".3" fy=".25" r=".75"><stop offset="0" stop-color="#84b85c"/><stop offset=".55" stop-color="#346c3d"/><stop offset="1" stop-color="#163221"/></radialGradient>
+    <linearGradient id="bark" x1="0" x2="1"><stop offset="0" stop-color="#b57e4c"/><stop offset="1" stop-color="#362110"/></linearGradient>
     <filter id="blur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.6"/></filter>
-    <!-- A pine: scalloped skirts stacked, each shading the one below, with a warm rim on the lit side. -->
     <g id="fir">
-      <path d="M-1.6 0h3.2v5h-3.2z" fill="url(#bark)"/>
+      <path d="M-1.8 0h3.6v5h-3.6z" fill="url(#bark)"/>
       <path d="M-13 0q1.6 2 3.2 0t3.3 0 3.2 0 3.3 0 3.2 0 3.3 0 3.2 0 3.3 0L0-14Z" fill="url(#needles)"/>
-      <path d="M-10.5-9q1.3 1.8 2.6 0t2.6 0 2.7 0 2.6 0 2.7 0 2.6 0 2.7 0L0-21Z" fill="#0d2416" opacity=".35" transform="translate(1 2)"/>
+      <path d="M-10.5-9q1.3 1.8 2.6 0t2.6 0 2.7 0 2.6 0 2.7 0 2.6 0 2.7 0L0-21Z" fill="#0d2416" opacity=".32" transform="translate(1 2)"/>
       <path d="M-10.5-9q1.3 1.8 2.6 0t2.6 0 2.7 0 2.6 0 2.7 0 2.6 0 2.7 0L0-21Z" fill="url(#needles)"/>
-      <path d="M-7.6-17q1 1.6 1.9 0t1.9 0 1.9 0 1.9 0 1.9 0 1.9 0 1.9 0L0-29Z" fill="#0d2416" opacity=".35" transform="translate(1 2)"/>
+      <path d="M-7.6-17q1 1.6 1.9 0t1.9 0 1.9 0 1.9 0 1.9 0 1.9 0 1.9 0L0-29Z" fill="#0d2416" opacity=".32" transform="translate(1 2)"/>
       <path d="M-7.6-17q1 1.6 1.9 0t1.9 0 1.9 0 1.9 0 1.9 0 1.9 0 1.9 0L0-29Z" fill="url(#needles)"/>
-      <path d="M0-29L-7.6-17M0-21l-10.5 12M0-14L-13 0" stroke="#ffe2a0" stroke-width=".9" stroke-linecap="round" opacity=".6"/>
+      <path d="M0-29L-7.6-17M0-21l-10.5 12M0-14L-13 0" stroke="#cbe396" stroke-width=".9" stroke-linecap="round" opacity=".55"/>
     </g>
-    <!-- A broadleaf tree: a rooted trunk under a shaded skirt of leaves and a sunlit crown. -->
     <g id="oak">
       <path d="M-2 0q-.4-6 .4-9h3.2q.8 3 .4 9q-2 1-4 0z" fill="url(#bark)"/>
       <circle cx="-5" cy="-11" r="7" fill="url(#leafLow)"/><circle cx="5" cy="-11" r="7" fill="url(#leafLow)"/><circle cy="-13" r="8" fill="url(#leafLow)"/>
-      <circle cx="-3" cy="-18" r="6.5" fill="url(#leaf)"/><circle cx="4" cy="-17" r="6" fill="url(#leaf)"/>
-      <circle cx="-1" cy="-23" r="4.5" fill="url(#leaf)"/>
-      <path d="M-11.5-12a7 7 0 0 1 4-6.5M-8.5-20a6.5 6.5 0 0 1 6-5.5" stroke="#ffe7a6" stroke-width="1.1" fill="none" stroke-linecap="round" opacity=".6"/>
+      <circle cx="-3" cy="-18" r="6.5" fill="url(#leaf)"/><circle cx="4" cy="-17" r="6" fill="url(#leaf)"/><circle cx="-1" cy="-23" r="4.5" fill="url(#leaf)"/>
+      <path d="M-11.5-12a7 7 0 0 1 4-6.5M-8.5-20a6.5 6.5 0 0 1 6-5.5" stroke="#f2e6a4" stroke-width="1.1" fill="none" stroke-linecap="round" opacity=".55"/>
     </g>
-    <!-- Soft shadows fall to the lower right. -->
-    <ellipse id="shade" cx="8" cy="2.5" rx="12" ry="3" fill="#1f3a22" opacity=".4" filter="url(#blur)"/>
-    <!-- Distant trees: plain shapes, hazier the farther they are. -->
-    <path id="distant" d="M0-12l4.5 8h-2l3 4H-5.5l3-4h-2z"/>
+    <ellipse id="shade" cx="8" cy="2.5" rx="12" ry="3" fill="#18301b" opacity=".36" filter="url(#blur)"/>
+    <path id="bird" d="M-3 0q1.5-2 3 0q1.5-2 3 0" fill="none" stroke="#8f5b4a" stroke-width=".9" stroke-linecap="round"/>
+    <path id="copse" d="M-20 2q4-8 8-5q4-9 8-4q4-10 8-3q5-7 8-2q4-5 8 4z"/>
+    <g id="tuft"><path d="M-3 0l-1-4M0 0v-5M3 0l1-3.5" stroke="#85b557" stroke-width="1" stroke-linecap="round"/><circle cx="-1" cy="-4.5" r=".9" fill="#fff3c4"/><circle cx="3" cy="-3.5" r=".8" fill="#ffd978"/></g>
   </defs>
   <rect width="400" height="300" fill="url(#sky)"/>
   <rect width="400" height="300" fill="url(#glow)"/>
-  <circle cx="118" cy="140" r="20" fill="#fff2c2"/>
-  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146V300H0Z" fill="url(#far)" opacity=".7"/>
-  <path d="M0 168C46 146 92 150 140 160S228 138 276 146S358 160 400 146" fill="none" stroke="url(#crest)" stroke-width="1.5"/>
-  <!-- The far forest, almost lost in the haze. -->
-  <g fill="#b07e72" opacity=".5">
-    <use href="#distant" x="150" y="160" transform="translate(150 160) scale(.7) translate(-150 -160)"/>
-    <use href="#distant" x="160" y="158"/><use href="#distant" x="171" y="157" transform="translate(171 157) scale(.8) translate(-171 -157)"/>
-    <use href="#distant" x="236" y="147"/><use href="#distant" x="246" y="146" transform="translate(246 146) scale(1.2) translate(-246 -146)"/><use href="#distant" x="257" y="146"/>
-    <use href="#distant" x="300" y="151"/><use href="#distant" x="311" y="153" transform="translate(311 153) scale(.8) translate(-311 -153)"/>
+  <polygon points="48,60 120,60 360,300 130,300" fill="url(#beam)"/>
+  <path d="M18 68q8-9 20-5q8-10 22-4q12-4 18 6q7 2 5 7H14q-4-4 4-4zm256-16q10-8 22-4q10-9 24-3q11-3 17 5q8 2 6 7h-74q-3-4 5-5zm52 32q7-6 16-3q8-6 18-2q9-2 13 4q6 2 4 6h-55q-2-3 4-5z" fill="url(#cloud)" opacity=".8"/>
+  <g opacity=".65"><use href="#bird" x="148" y="64"/><use href="#bird" x="160" y="70"/><use href="#bird" x="242" y="76"/><use href="#bird" x="255" y="69"/></g>
+  <circle cx="84" cy="92" r="24" fill="#fff6cf" opacity=".45"/>
+  <circle cx="84" cy="92" r="16" fill="#fff9e2"/>
+  <path d="M0 156L34 128L68 144L104 122L144 146L186 156L236 144L276 126L318 140L362 118L400 138V300H0Z" fill="url(#peak)" opacity=".65"/>
+  <path d="M34 128L46 149L68 144ZM104 122L118 148L144 146ZM276 126L288 146L318 140ZM362 118L374 142L400 138Z" fill="#fce4bc" opacity=".28"/>
+  <rect y="124" width="400" height="36" fill="url(#mist)"/>
+  <path d="M0 168C48 150 96 154 144 164S236 144 288 152S360 162 400 150V300H0Z" fill="url(#far)" opacity=".88"/>
+  <g fill="#8e6058" opacity=".32">
+    <use href="#copse" x="30" y="160"/><use href="#copse" x="248" y="150"/><use href="#copse" x="370" y="158"/>
   </g>
-  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180V300H0Z" fill="url(#mid)"/>
-  <path d="M0 188C40 172 104 174 160 186S262 166 318 176S378 186 400 180" fill="none" stroke="url(#crest)" stroke-width="1.6"/>
-  <!-- A nearer tree line, clearer but still hazed. -->
-  <g fill="#55703f" opacity=".7">
-    <use href="#distant" x="60" y="178" transform="translate(60 178) scale(1.3) translate(-60 -178)"/><use href="#distant" x="72" y="177"/>
-    <use href="#distant" x="84" y="177" transform="translate(84 177) scale(1.4) translate(-84 -177)"/>
-    <use href="#distant" x="268" y="171" transform="translate(268 171) scale(1.3) translate(-268 -171)"/><use href="#distant" x="281" y="172"/>
-    <use href="#distant" x="352" y="181" transform="translate(352 181) scale(1.2) translate(-352 -181)"/><use href="#distant" x="364" y="182"/>
+  <rect y="148" width="400" height="34" fill="url(#mist)"/>
+  <path d="M0 190C52 172 110 176 168 188S266 168 324 178S376 186 400 180V300H0Z" fill="url(#mid)"/>
+  <path d="M0 188C52 172 110 176 168 188S266 168 324 178S376 186 400 180" fill="none" stroke="url(#crest)" stroke-width="1.3"/>
+  <g fill="#516d3b" opacity=".52">
+    <use href="#copse" x="68" y="180"/><use href="#copse" x="278" y="174"/><use href="#copse" x="355" y="182"/>
   </g>
-  <path d="M0 214C64 198 130 202 196 212S318 196 400 206V300H0Z" fill="url(#near)"/>
-  <path d="M0 214C64 198 130 202 196 212S318 196 400 206" fill="none" stroke="url(#crest)" stroke-width="1.6" opacity=".8"/>
-  <g transform="translate(117 221) scale(.8)"><use href="#shade"/><use href="#oak"/></g>
-  <g transform="translate(298 211) scale(.62)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(312 214) scale(.48)"><use href="#shade"/><use href="#fir"/></g>
-  <path d="M0 246C80 232 150 238 220 244S340 234 400 240V300H0Z" fill="url(#front)"/>
-  <path d="M0 246C80 232 150 238 220 244S340 234 400 240" fill="none" stroke="url(#crest)" stroke-width="1.6" opacity=".6"/>
-  <path d="M168 300C178 276 226 266 236 248S222 222 246 212L258 212C238 224 258 240 250 254S206 280 206 300Z" fill="url(#river)"/>
-  <path d="M168 300C178 276 226 266 236 248S222 222 246 212" fill="none" stroke="#3f2a18" stroke-width="1.4" opacity=".35"/>
-  <path d="M214 270C220 266 228 266 234 262M226 250C230 248 236 248 240 246M244 226C247 224 250 224 252 222" stroke="#e6f5f8" stroke-width="2" stroke-linecap="round" fill="none" opacity=".75"/>
-  <!-- The near groves, fully lit. -->
-  <g transform="translate(16 240) scale(.85)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(37 233) scale(1.2)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(55 239) scale(.95)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(78 242) scale(.8)"><use href="#shade"/><use href="#oak"/></g>
-  <g transform="translate(320 239) scale(.75)"><use href="#shade"/><use href="#oak"/></g>
-  <g transform="translate(341 229) scale(1.25)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(361 233) scale(1)"><use href="#shade"/><use href="#fir"/></g>
-  <g transform="translate(383 231) scale(1.15)"><use href="#shade"/><use href="#fir"/></g>
+  <path d="M0 216C68 198 138 202 204 212S322 196 400 206V300H0Z" fill="url(#near)"/>
+  <path d="M0 216C68 198 138 202 204 212S322 196 400 206" fill="none" stroke="url(#crest)" stroke-width="1.4" opacity=".8"/>
+  <g transform="translate(82 222)">
+    <ellipse cx="3" cy="2" rx="14" ry="4" fill="#23421e" opacity=".4"/>
+    <path d="M-11 1c1-9 5-13 11-13s10 4 11 13z" fill="#82502a" stroke="#3a2313"/>
+    <path d="M-2 1v-4a2 2 0 0 1 4 0v4z" fill="#ffbe55"/>
+  </g>
+  <g transform="translate(115 219) scale(.76)"><use href="#shade"/><use href="#oak"/></g>
+  <g transform="translate(292 210) scale(.62)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(309 213) scale(.5)"><use href="#shade"/><use href="#fir"/></g>
+  <path d="M0 246C76 232 146 236 218 242S338 232 400 238V300H0Z" fill="url(#front)"/>
+  <path d="M0 246C76 232 146 236 218 242S338 232 400 238" fill="none" stroke="url(#crest)" stroke-width="1.4" opacity=".55"/>
+  <path d="M132 300C148 272 214 260 228 244S226 220 252 210L266 210C246 222 258 240 246 254S192 278 184 300Z" fill="#d9ba86" opacity=".55"/>
+  <path d="M138 300C154 274 218 262 232 245S230 220 254 210L262 210C244 222 254 239 242 253S186 278 178 300Z" fill="url(#river)"/>
+  <path d="M138 300C154 274 218 262 232 245S230 220 254 210" fill="none" stroke="#47301b" stroke-width="1.2" opacity=".35"/>
+  <path d="M168 286c8-4 16-6 22-10M194 270c7-4 14-5 20-8M235 247c4-2 8-3 11-5M247 224c3-2 6-2 8-4" stroke="#eef9fc" stroke-width="1.8" stroke-linecap="round" fill="none" opacity=".78"/>
+  <ellipse cx="144" cy="276" rx="4.5" ry="2.5" fill="#9a9588"/><ellipse cx="151" cy="278" rx="3" ry="1.8" fill="#c2bcb0"/><ellipse cx="222" cy="259" rx="3.5" ry="2" fill="#8b867a"/>
+  <g transform="translate(15 244) scale(.92)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(38 236) scale(1.24)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(59 243) scale(.98)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(83 248) scale(.84)"><use href="#shade"/><use href="#oak"/></g>
+  <g transform="translate(28 280) scale(1.08)"><use href="#shade"/><use href="#oak"/></g>
+  <g transform="translate(318 242) scale(.8)"><use href="#shade"/><use href="#oak"/></g>
+  <g transform="translate(340 232) scale(1.28)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(362 237) scale(1.04)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(385 234) scale(1.18)"><use href="#shade"/><use href="#fir"/></g>
+  <g transform="translate(370 282) scale(1.1)"><use href="#shade"/><use href="#oak"/></g>
+  <use href="#tuft" x="48" y="274"/><use href="#tuft" x="96" y="284"/><use href="#tuft" x="288" y="276"/><use href="#tuft" x="344" y="286"/>
 </svg>

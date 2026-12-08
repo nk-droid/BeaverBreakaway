@@ -32,11 +32,9 @@
   gap: 10px;
   width: min(400px, 100%);
   padding: 14px 18px 16px;
-  border: 3px solid var(--wood-700);
+  border: 2.5px solid var(--wood-700);
   border-radius: var(--radius-l);
-  background:
-    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 65%), transparent 60%),
-    var(--cream);
+  background: linear-gradient(180deg, #fffdf7 0%, #fff7e6 55%, #faecd1 100%);
   box-shadow: var(--shadow);
   color: var(--ink);
   text-align: center;

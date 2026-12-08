@@ -263,7 +263,7 @@ export const mountResults: MountResults = (container, model, actions, context) =
     { class: 'result-cards' },
     card('log', 'Best haul', details.bestHaul === null ? dash : String(details.bestHaul)),
     card('lodge', 'Trips', String(details.trips)),
-    card('bridge', 'Bridges', details.bridgesBuilt === null ? dash : String(details.bridgesBuilt), details.logsSpent > 0 ? ` · −${details.logsSpent}` : undefined),
+    card('bridge', 'Bridges', details.bridgesBuilt === null ? dash : String(details.bridgesBuilt), details.logsSpent > 0 ? ` (−${details.logsSpent})` : undefined),
     card('clock', '1st bank', details.firstDepositMs === null ? dash : formatClock(details.firstDepositMs)),
     card('hand', 'Collected', `${details.collected}`, ` of ${details.totalLogs}`)
   );
@@ -414,7 +414,7 @@ export const mountResults: MountResults = (container, model, actions, context) =
       h('h1', { id: 'results-title' }, improved ? icon('star') : null, h('span', { text: title })),
       h('p', {
         class: 'results-day',
-        text: manifest.challengeId === TRAINING_RIVER.challengeId ? 'The Training River · practice only' : `Daily #${manifest.dailyNumber} · ${manifest.title}`,
+        text: manifest.challengeId === TRAINING_RIVER.challengeId ? 'The Training River (practice only)' : `Daily #${manifest.dailyNumber} — ${manifest.title}`,
       })
     ),
     // The state as a stamp: icon and word. Its detail is shown only when it tells the player something to know (not confirmed, not ranked).

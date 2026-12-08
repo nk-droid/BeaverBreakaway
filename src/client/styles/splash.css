@@ -24,33 +24,36 @@
   max-width: 460px;
   min-height: 0;
   padding: 10px 12px 10px;
-  border: 3px solid var(--wood-700);
+  border: 2.5px solid var(--wood-700);
   border-radius: var(--radius-l);
-  background:
-    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 70%), transparent 60%),
-    var(--cream);
+  background: linear-gradient(180deg, #fffdf7 0%, #fff7e6 55%, #faecd1 100%);
   box-shadow: var(--shadow);
 }
 
 .brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 6px 8px;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid rgb(135 85 45 / 14%);
   color: var(--wood-900);
 }
 
 .brand .icon-beaver {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
 }
 
 .brand-name {
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
+  color: var(--wood-700);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
@@ -67,12 +70,19 @@
   letter-spacing: 0.02em;
 }
 
+.day-num {
+  color: var(--wood-900);
+  font-weight: 800;
+}
+
 .brand .day {
   flex: none;
   margin-left: auto;
-  padding: 2px 9px 2px 7px;
+  padding: 3px 9px 3px 7px;
+  border: 1px solid rgb(135 85 45 / 18%);
   border-radius: 999px;
-  background: var(--cream-2);
+  background: var(--surface);
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -168,20 +178,35 @@
   min-height: var(--tap);
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  margin: -6px -6px -8px 0;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding-top: 8px;
+  border-top: 1.5px solid rgb(135 85 45 / 14%);
 }
 
 .card-foot .ranks {
   flex: none;
-  padding: 6px 8px;
+  min-height: var(--tap);
+  padding: 6px 14px;
+  border: 1.5px solid rgb(135 85 45 / 32%);
+  background: var(--surface);
+  box-shadow: 0 2px 0 rgb(135 85 45 / 26%);
   font-size: 14px;
+  text-decoration: none;
+}
+
+.card-foot .ranks:hover {
+  background: #ffffff;
 }
 
 .next {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid rgb(135 85 45 / 14%);
+  border-radius: 999px;
+  background: rgb(244 230 202 / 65%);
   color: var(--ink-soft);
   font-size: 13px;
   font-weight: 600;
@@ -234,16 +259,23 @@
   }
 }
 
-/* Wide feed cards: map on the left, details on the right. */
+/* Wide feed cards: map on the left, details on the right, framed by the valley backdrop. */
 @media (min-width: 540px) and (min-height: 300px) {
+  .splash {
+    align-items: center;
+    padding: 14px 18px;
+  }
+
   .card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.14fr);
     align-content: center;
-    column-gap: 16px;
-    row-gap: 8px;
-    max-width: 760px;
-    padding: 14px 16px;
+    column-gap: 20px;
+    row-gap: 10px;
+    max-width: 780px;
+    max-height: 100%;
+    height: auto;
+    padding: 18px 20px;
   }
 
   .card > * {
@@ -253,7 +285,7 @@
   .card > .preview-wrap {
     grid-column: 1;
     grid-row: 1 / span 7;
-    min-height: min(300px, calc(100vh - 60px));
+    min-height: min(260px, calc(100vh - 64px));
   }
 
   .card-title {
@@ -262,9 +294,10 @@
 
   .twist {
     align-self: start;
-    font-size: 15px;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    font-size: 14px;
+    line-height: 1.42;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
 }
 

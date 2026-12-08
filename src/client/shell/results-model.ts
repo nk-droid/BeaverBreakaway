@@ -44,20 +44,20 @@ export const resultStatus = (model: ResultsModel): ResultStatus => {
   });
   switch (model.screen) {
     case 'ResultsLocal':
-      if (practice) return local('Practice', 'Practice runs are never ranked.', 'practice', 'leaf', 'logs banked · practice');
+      if (practice) return local('Practice', 'Practice runs are never ranked.', 'practice', 'leaf', 'logs banked (practice)');
       if (model.result.endedEarly) {
-        return local('Local only', 'The round stopped early, so it can’t be ranked.', 'unranked', 'alert', 'logs banked · local score');
+        return local('Local only', 'The round stopped early, so it can’t be ranked.', 'unranked', 'alert', 'logs banked (local score)');
       }
-      return local('Pending', 'Sending your run to be verified…', 'pending', 'clock', 'logs banked · not yet verified');
+      return local('Pending', 'Sending your run to be verified…', 'pending', 'clock', 'logs banked (not yet verified)');
     case 'Submitting':
-      return local('Verifying', 'The river server is replaying your run…', 'pending', 'clock', 'logs banked · not yet verified');
+      return local('Verifying', 'The river server is replaying your run…', 'pending', 'clock', 'logs banked (not yet verified)');
     case 'SubmissionRetry':
       return local(
         'Not confirmed yet',
         RETRY_DETAIL(model.error.code, model.error.kind, model.error.message),
         'retry',
         'refresh',
-        'logs banked · not yet verified'
+        'logs banked (not yet verified)'
       );
     case 'ResultsVerified':
       return {
@@ -66,12 +66,12 @@ export const resultStatus = (model: ResultsModel): ResultStatus => {
         label: 'Verified',
         detail: 'The server replayed your run and recorded it.',
         scoreSource: 'receipt',
-        scoreCaption: 'logs banked · verified',
+        scoreCaption: 'logs banked (verified)',
       };
     case 'ResultsUnranked': {
       const label =
-        model.reason === 'expired' ? 'Expired · not ranked' : model.reason === 'void' ? 'Day void · not ranked' : 'Not ranked';
-      return local(label, model.message, 'unranked', 'alert', 'logs banked · local score');
+        model.reason === 'expired' ? 'Expired (not ranked)' : model.reason === 'void' ? 'Day void (not ranked)' : 'Not ranked';
+      return local(label, model.message, 'unranked', 'alert', 'logs banked (local score)');
     }
   }
 };

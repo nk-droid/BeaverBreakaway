@@ -140,7 +140,7 @@ describe('posts without a daily in the browser', { skip }, () => {
       await page.click('.end-btn');
       await page.waitForFunction(() => document.getElementById('app')?.dataset.screen === 'ResultsLocal');
       assert.equal(await page.getAttribute('.result-status', 'data-tone'), 'practice');
-      assert.match((await page.textContent('.results-day')) ?? '', /Training River · practice only/);
+      assert.match((await page.textContent('.results-day')) ?? '', /Training River \(practice only\)/);
       assert.ok(!requests.some((path) => path.startsWith('/api/runs/')), 'no run start or submission');
       assert.equal(await page.evaluate(() => localStorage.getItem('bb:pending')), null);
       // Back leads to a launch screen that still offers the training river, never a dead end.

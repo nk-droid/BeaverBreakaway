@@ -188,7 +188,7 @@ export const launchView = (boot: BootstrapResponse, clock: ServerClock, actions:
         'div',
         { class: 'launch-head' },
         h('h1', { id: 'launch-title', text: manifest?.title ?? 'No river today' }),
-        h('p', { class: 'day' }, icon('calendar'), h('span', { class: 'sr-only', text: 'Daily ' }), h('span', { text: `#${dayNumber} · ${formatDay(challenge.manifest.dayKey)}` }))
+        h('p', { class: 'day' }, icon('calendar'), h('span', { class: 'sr-only', text: 'Daily ' }), h('span', { class: 'day-num', text: `#${dayNumber}` }), ' ', h('span', { text: formatDay(challenge.manifest.dayKey) }))
       ),
       notice ?? null,
       h('p', { class: 'twist', text: manifest?.description ?? '', attrs: { title: manifest?.description ?? '' } }),

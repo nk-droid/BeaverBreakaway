@@ -22,10 +22,10 @@ import type { MountLeaderboard } from '../session.ts';
 
 const STATE_TEXT: Readonly<Record<CompetitionState, string>> = {
   SCHEDULED: 'Not open yet',
-  OPEN: 'Open · ranked',
+  OPEN: 'Open',
   GRACE: 'Closing',
   FINAL: 'Final',
-  VOID: 'Void · not ranked',
+  VOID: 'Void',
 };
 
 const timeOf = (ms: number): string => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
@@ -63,7 +63,7 @@ export const mountLeaderboard: MountLeaderboard = (container, context, actions, 
       const tied = data.rows[i - 1]?.rank === row.rank || data.rows[i + 1]?.rank === row.rank;
       return h(
         'li',
-        { class: 'board-row', data: { me: String(row.isMe), tied: String(tied), podium: String(row.rank <= 3) } },
+        { class: 'board-row', data: { me: String(row.isMe), tied: String(tied), podium: String(row.rank <= 3), rank: String(row.rank) } },
         h('span', { class: 'board-rank' }, medal(row.rank, `Rank ${row.rank}${tied ? ', tied' : ''}`), tied ? h('span', { class: 'board-tied', text: 'tied', attrs: { 'aria-hidden': 'true' } }) : null),
         h('span', { class: 'board-name', text: row.displayName }, row.isMe ? h('span', { class: 'board-you', text: 'You' }) : null),
         h('span', { class: 'board-score' }, h('b', { text: String(row.score) }), icon('log'), h('span', { class: 'sr-only', text: row.score === 1 ? ' log' : ' logs' }))
@@ -132,7 +132,7 @@ export const mountLeaderboard: MountLeaderboard = (container, context, actions, 
       h(
         'div',
         { class: 'board-summary' },
-        h('p', { class: 'board-day' }, icon('calendar'), h('span', { text: `${formatDay(data.dayKey)}${title ? ` · ${title}` : ''}` }), h('span', { class: 'board-state', data: { state: data.competition }, text: STATE_TEXT[data.competition] ?? '' })),
+        h('p', { class: 'board-day' }, icon('calendar'), h('span', { class: 'board-day-date', text: formatDay(data.dayKey) }), title ? h('span', { class: 'board-day-title', text: title }) : null, h('span', { class: 'board-state', data: { state: data.competition }, text: STATE_TEXT[data.competition] ?? '' })),
         h(
           'p',
           { class: 'board-count', attrs: { title: 'Ties share a rank' } },
@@ -146,8 +146,7 @@ export const mountLeaderboard: MountLeaderboard = (container, context, actions, 
         ? h('ol', { class: 'board-rows', attrs: { 'aria-label': `Rankings for ${formatDay(data.dayKey)}` } }, ...rows)
         : h('p', { class: 'board-empty' }, icon('trophy'), h('span', { text: data.competition === 'OPEN' ? 'No runs yet. Be the first!' : 'Nobody was ranked.' })),
       pager,
-      h('div', { class: 'board-foot' }, freshness, refresh),
-      dayLinks
+      h('div', { class: 'board-foot' }, freshness, h('div', { class: 'board-foot-actions' }, dayLinks, refresh))
     );
   };
 
@@ -235,7 +234,7 @@ export const mountLeaderboard: MountLeaderboard = (container, context, actions, 
       h(
         'div',
         { class: 'archive-info' },
-        h('p', { class: 'archive-day', text: `${isToday ? 'Today' : formatDay(entry.dayKey)} · Daily #${entry.dailyNumber}` }),
+        h('p', { class: 'archive-day' }, h('span', { text: isToday ? 'Today' : formatDay(entry.dayKey) }), h('span', { class: 'day-num', text: `Daily #${entry.dailyNumber}` })),
         h('h3', { text: entry.title }),
         h(
           'p',

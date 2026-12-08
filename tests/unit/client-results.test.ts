@@ -81,8 +81,8 @@ describe('result states', () => {
         'local',
       ],
       [{ screen: 'ResultsVerified', result: result('ranked'), receipt }, 'verified', 'Verified', 'receipt'],
-      [{ screen: 'ResultsUnranked', result: result('ranked'), reason: 'expired', message: 'late' }, 'unranked', 'Expired · not ranked', 'local'],
-      [{ screen: 'ResultsUnranked', result: result('ranked'), reason: 'void', message: 'void' }, 'unranked', 'Day void · not ranked', 'local'],
+      [{ screen: 'ResultsUnranked', result: result('ranked'), reason: 'expired', message: 'late' }, 'unranked', 'Expired (not ranked)', 'local'],
+      [{ screen: 'ResultsUnranked', result: result('ranked'), reason: 'void', message: 'void' }, 'unranked', 'Day void (not ranked)', 'local'],
       [{ screen: 'ResultsUnranked', result: result('ranked'), reason: 'rejected', message: 'no' }, 'unranked', 'Not ranked', 'local'],
     ];
     for (const [model, tone, label, source] of cases) {
@@ -92,7 +92,7 @@ describe('result states', () => {
       assert.equal(status.scoreSource, source, model.screen);
       if (model.screen !== 'ResultsVerified') {
         assert.notEqual(status.label, 'Verified', `${model.screen} never claims verified`);
-        assert.doesNotMatch(status.scoreCaption, /· verified$/, `${model.screen} never captions a verified score`);
+        assert.doesNotMatch(status.scoreCaption, /\(verified\)$/, `${model.screen} never captions a verified score`);
       }
     }
   });

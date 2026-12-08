@@ -126,7 +126,7 @@ export const mountLaunchCard = (root: HTMLElement, options: LaunchCardOptions = 
     const challenge = boot.challenge;
     if (challenge) {
       const { manifest, competition } = challenge;
-      setText(dayText, `#${competition.dailyNumber} · ${formatDay(manifest.dayKey)}`);
+      dayText.replaceChildren(h('span', { class: 'day-num', text: `#${competition.dailyNumber}` }), ' ', h('span', { text: formatDay(manifest.dayKey) }));
       setText(title, manifest.title);
       setText(twist, manifest.description);
       twist.title = manifest.description;
