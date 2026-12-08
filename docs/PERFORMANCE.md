@@ -4,6 +4,8 @@
 
 The operator retested Reddit v0.0.9: Redmi Note 13 5G and realme C85 still lagged, and the lobby/countdown sometimes stopped progressing in the **Reddit Android app**. Those are real operator reports; no Android phone is attached to this workspace.
 
+Released as **v0.0.10** and installed in **r/beaver_breakaway_dev** on 2026-12-08 (source commit `65abd7f`, GitHub `main`). Close the old game surface and reopen the Reddit post before the on-device retest.
+
 The mobile path now defaults to **Canvas2D, 1x backing and 30 FPS**. Optional scenery/effect textures and scene objects are omitted at creation, ground-log shadows are omitted, terrain is painted at half linear resolution, and off-screen static props/ground logs are not drawn. The same map geometry, beaver animations/hats, logs, lodge, bridges, minimap, gameplay controls and deterministic simulation remain. Desktop keeps the detailed WebGL path. This reduces initialization/drawing demand; the Phaser library download remains unchanged.
 
 Hearth Meadow (96 logs), system headless Chrome on the development Mac, full motion:

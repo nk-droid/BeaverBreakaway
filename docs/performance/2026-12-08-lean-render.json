@@ -533,5 +533,15 @@
     "stalledSnapshotIgnoringAbort": "recovered into LivePlaying",
     "stalledEngineDownload": "recoverable error",
     "physicalAndroidRetest": "pending"
+  },
+  "deployment": {
+    "date": "2026-12-08",
+    "version": "0.0.10",
+    "sourceCommit": "65abd7f",
+    "githubBranch": "main",
+    "subreddit": "beaver_breakaway_dev",
+    "upload": "succeeded",
+    "installation": "succeeded",
+    "physicalAndroidRetest": "pending"
   }
 }

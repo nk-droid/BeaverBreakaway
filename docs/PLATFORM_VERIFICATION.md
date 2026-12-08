@@ -1,5 +1,10 @@
 # M0 platform verification
 
+## Lean mobile / lobby recovery release — 2026-12-08
+
+Uploaded and installed **v0.0.10** in **r/beaver_breakaway_dev**, replacing v0.0.9. Source: `65abd7f` on GitHub `main`. The Devvit install command reported success. Full release check passed: 918 unit/integration tests, 26 property tests, content validation, generated-bundle checks, typecheck, lint and build. 27 distinct focused browser checks passed, including a snapshot transport ignoring abort and an indefinitely stalled engine download. Local eight-player, 96-log Canvas2D tests under 6× CPU throttling measured 30.00 / 29.94 FPS in portrait / landscape; [raw evidence](performance/2026-12-08-lean-render.json) includes long-task limits. Actual smoothness and lobby recovery on the reported Android phones remain pending operator retest of this new version.
+
+
 ## Mobile performance release — 2026-12-08
 
 Uploaded **v0.0.9** from source commit `e1e093f` and upgraded **r/beaver_breakaway_dev** from v0.0.8 using the Devvit CLI. The install command reported success. GitHub `main` contains the tested source and regression tests. Full release check passed (916 unit/integration tests, 26 property tests, content validation, bundle drift checks, typecheck, lint and build); 31 focused browser checks passed across the documented runs. See [performance evidence](PERFORMANCE.md) for the earlier polling timeout and successful repeat checks. Physical-phone smoothness after this deployment remains unverified.
