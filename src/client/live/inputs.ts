@@ -1,4 +1,5 @@
 import type { InputSample } from '../../shared/contracts/engine.ts';
+import { IDLE_DIRECTION } from '../../shared/contracts/api.ts';
 
 /**
  * Every slot's input samples for one match, as far as this client knows them.
@@ -70,8 +71,14 @@ export class InputTable {
     const prev = row[sample]!;
     if (prev !== UNKNOWN && !authoritative) return false;
     if (sample > this.highest[slot]!) this.highest[slot] = sample;
-    const effectivePrev = prev < 0 ? MISSING : prev;
-    const changed = effectivePrev !== next || this.builds[slot]![sample] !== nextBuild;
+    // UNKNOWN/MISSING repeats the last direction, without a build. Receiving
+    // that same held direction confirms our prediction; replaying it only
+    // burns frame time (especially with seven remote players).
+    const needsPrediction = (prev < 0) !== (next < 0);
+    const predicted = needsPrediction ? (this.lastKnown(slot, sample - 1) ?? IDLE_DIRECTION) : IDLE_DIRECTION;
+    const effectivePrev = prev < 0 ? predicted : prev;
+    const effectiveNext = next < 0 ? predicted : next;
+    const changed = effectivePrev !== effectiveNext || this.builds[slot]![sample] !== nextBuild;
     row[sample] = next;
     this.builds[slot]![sample] = nextBuild;
     this.advanceContiguous(slot);

@@ -107,7 +107,7 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
     h(
       'fieldset',
       { class: 'setting setting-motion setting-controls' },
-      h('legend', { class: 'setting-name' }, icon('hand'), h('span', { text: 'Controls' })),
+      h('legend', { class: 'setting-name' }, icon('hand'), h('span', { text: 'Touch controls' })),
       h('div', { class: 'segments' }, ...controlRadios.map((r) => r.label))
     ),
     h('p', { class: 'setting-note sr-only', text: 'Sound starts only after you press a button, and the game never needs it. Arrow keys and WASD always work.' }),

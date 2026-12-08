@@ -143,6 +143,8 @@ export type MiniMapOptions = {
   /** Overrides the accessible name. */
   describe?: (summary: MiniMapSummary) => string;
   pixelRatio?: () => number;
+  topInset?: () => number;
+  bottomInset?: () => number;
 };
 
 export class MiniMap {
@@ -162,6 +164,8 @@ export class MiniMap {
   private beavers: readonly MiniMapBeaver[] = [];
   private view: MiniMapRect | null = null;
   private field = { width: 0, height: 0 };
+  private topInset = 0;
+  private bottomInset = 0;
   private shown = false;
   private isExpanded = false;
   private size = 0;
@@ -217,12 +221,15 @@ export class MiniMap {
   /** The map's box in field CSS px (top-right corner, with its count tab below), or null while hidden. */
   get rect(): { x: number; y: number; width: number; height: number } | null {
     if (!this.shown) return null;
-    return { x: this.field.width - MINIMAP_INSET - this.size, y: MINIMAP_INSET, width: this.size, height: this.size + MINIMAP_TAB };
+    return { x: this.field.width - MINIMAP_INSET - this.size, y: this.topInset + MINIMAP_INSET, width: this.size, height: this.size + MINIMAP_TAB };
   }
 
   /** Lays the map out for a field of `width` x `height` CSS px; `show` false hides it. */
   layout(width: number, height: number, show: boolean): void {
     this.field = { width, height };
+    this.topInset = this.options.topInset?.() ?? 0;
+    this.bottomInset = this.options.bottomInset?.() ?? 0;
+    this.el.style.top = `${this.topInset + MINIMAP_INSET}px`;
     this.shown = show;
     this.el.hidden = !show;
     if (!show) return;
@@ -322,7 +329,8 @@ export class MiniMap {
   }
 
   private resizeCanvas(): void {
-    const size = miniMapSize(this.field.width, this.field.height, this.isExpanded);
+    const height = this.field.height - this.topInset - this.bottomInset - (this.topInset > 0 ? MINIMAP_TAB : 0);
+    const size = miniMapSize(this.field.width, height, this.isExpanded);
     const px = Math.max(1, Math.round(size * this.ratio()));
     this.el.style.setProperty('--map', `${size}px`);
     if (size === this.size && px === this.px) return;

@@ -11,6 +11,7 @@ import { ApiRequestError, createApiClient, isApiRequestError, type ApiClient } f
 import { ServerClock } from './clock.ts';
 import { chip } from './chips.ts';
 import { detectTouch, modeBadge } from './controls.ts';
+import { currentEnv, deviceClass } from './device.ts';
 import { h, icon } from './dom.ts';
 import {
   describeAssetError,
@@ -253,6 +254,7 @@ export class ShellApp {
         this.show(
           helpView({
             touch: detectTouch(this.settings.get().controls),
+            pad: deviceClass(currentEnv()) !== 'desktop' && !detectTouch(this.settings.get().controls),
             firstTime: change.payload.firstTime,
             done: () => {
               this.settings.set({ helpSeen: true });

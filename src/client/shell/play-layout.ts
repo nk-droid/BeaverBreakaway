@@ -1,6 +1,5 @@
 import { buildHintLabel, type BuildHint, type InputController } from '../input/controller.ts';
 import { PAD_CENTRE, PAD_LABELS, padCellFor } from '../input/pad.ts';
-import { keycap } from './chips.ts';
 import { modeBadge, soundToggle, type BadgeMode } from './controls.ts';
 import { controlScheme, controlsOverride, currentEnv, deviceClass, playLayout } from './device.ts';
 import { h, icon, setText } from './dom.ts';
@@ -9,16 +8,8 @@ import { counter, pop } from './motion.ts';
 import type { HudController, HudState, HudToast } from './session.ts';
 import type { SettingsStore } from './settings.ts';
 
-/**
- * The play screen's layout (D-036): HUD, the largest square field that
- * leaves room for the controls, and the controls for the device class: a
- * floating stick and a big Build button on phones and tablets, a 3 x 3
- * movement pad, Build and key hints on desktops. `playLayout` decides
- * whether the controls go beside the field or in a band below it, and lets
- * a zoomed field (D-039) grow along the free axis. Resizing or rotating
- * only recomputes sizes and reports the new field size; nothing is rebuilt,
- * so the round, the screen state and the input bindings survive.
- */
+/** D-047: keyboard-only desktop; full-viewport touch map with faint controls.
+ * Resizing changes the view, never the round or its input bindings. */
 
 export type PlayStage = {
   root: HTMLElement;
@@ -70,11 +61,11 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const toast = h('div', { class: 'play-toast', attrs: { 'aria-hidden': 'true' } });
   const sound = soundToggle(settings, true);
   const end = options.onEnd
-    ? h('button', { class: 'btn btn-chip end-btn', onClick: () => options.onEnd?.() }, icon('flag'), h('span', { class: 'btn-text', text: 'End' }))
+    ? h('button', { class: 'btn btn-chip end-btn', label: 'End practice round', onClick: () => options.onEnd?.() }, icon('flag'), h('span', { class: 'btn-text', text: 'End' }))
     : null;
   const pauseText = h('span', { class: 'btn-text', text: 'Pause' });
   const pause = options.onPause
-    ? h('button', { class: 'btn btn-chip pause-btn', attrs: { 'aria-pressed': 'false' } }, icon('pause'), pauseText)
+    ? h('button', { class: 'btn btn-chip pause-btn', label: 'Pause', attrs: { 'aria-pressed': 'false' } }, icon('pause'), pauseText)
     : null;
 
   const hudEl = h(
@@ -125,44 +116,21 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     scheme === 'pad' ? h('div', { class: 'move-pad', role: 'group', label: 'Movement pad: hold a direction, release to stop' }, ...padCells) : null;
   const buildLabel = h('span', { class: 'build-label' });
   const buildDetail = h('span', { class: 'build-detail' });
-  const buildButton = h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
-  // Keycaps instead of sentences: the WASD cluster for moving, Space for building.
-  const keyHints = h(
-    'div',
-    { class: 'key-hints' },
-    h(
-      'p',
-      { class: 'key-hint' },
-      h('span', { class: 'key-cluster', attrs: { 'aria-hidden': 'true' } }, keycap('W'), keycap('A'), keycap('S'), keycap('D')),
-      h('span', { class: 'key-word', attrs: { 'aria-hidden': 'true' }, text: 'Move' }),
-      h('span', { class: 'sr-only', text: scheme === 'pad' ? 'Move: hold the pad, or WASD / arrow keys' : 'Move: WASD or arrow keys' })
-    ),
-    h(
-      'p',
-      { class: 'key-hint' },
-      h('span', { attrs: { 'aria-hidden': 'true' } }, keycap('Space', true)),
-      h('span', { class: 'key-word', attrs: { 'aria-hidden': 'true' }, text: 'Build' }),
-      h('span', { class: 'sr-only', text: 'Build: Space' })
-    )
-  );
+  const buildButton = scheme === 'keyboard' ? null : h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
 
   const root = h(
     'div',
     { class: 'play', data: { mode: options.mode, device, controls: scheme, arrange: 'side' } },
     hudEl,
     h('div', { class: 'play-field-cell' }, field),
-    h('div', { class: 'play-side play-left' }, stickZone, pad),
-    h(
-      'div',
-      { class: 'play-side play-right' },
-      pause || end ? h('div', { class: 'play-tools' }, pause, end) : null,
-      device === 'desktop' ? keyHints : null,
-      buildButton
-    ),
+    scheme === 'keyboard' ? null : h('div', { class: 'play-side play-left' }, stickZone, pad),
+    scheme === 'keyboard' ? null : h('div', { class: 'play-side play-right' }, buildButton),
+    pause || end ? h('div', { class: 'play-tools' }, pause, end) : null,
     live
   );
 
   const renderHint = (hint: BuildHint): void => {
+    if (!buildButton) return;
     const { label, detail, said, icon: detailIcon } = buildHintLabel(hint);
     setText(buildLabel, label);
     buildDetail.replaceChildren(...(detailIcon ? [icon(detailIcon)] : []), detail);
@@ -175,6 +143,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   input.attach({ window, stickZone, pad, buildButton });
   // The pad mirrors whatever is steering: its own buttons, or held keys.
   const offChange = input.onChange(() => {
+    if (!pad) return;
     const active = input.pad.active && input.pad.activeCell === PAD_CENTRE ? PAD_CENTRE : padCellFor(input.currentDirection());
     padCells.forEach((cell, i) => {
       cell.dataset.active = String(i === active);
@@ -193,6 +162,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     if (!options.onPause) return;
     paused = options.onPause(want);
     pause?.setAttribute('aria-pressed', String(paused));
+    pause?.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     pause?.replaceChildren(icon(paused ? 'play' : 'pause'), pauseText);
     pauseText.textContent = paused ? 'Resume' : 'Pause';
     if (paused) {

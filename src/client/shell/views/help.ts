@@ -13,11 +13,11 @@ import { pageClass, type View } from './view.ts';
 
 export type HelpStep = { image: string; title: string; text: string; badge?: { icon: IconName; value: string; said: string } };
 
-export const helpSteps = (touch: boolean): HelpStep[] => [
+export const helpSteps = (touch: boolean, pad = false): HelpStep[] => [
   {
     image: '/assets/help/move.svg',
     title: 'Move',
-    text: touch ? 'Drag anywhere on the left' : 'Arrow keys, WASD or the pad',
+    text: pad ? 'Hold a direction on the pad' : touch ? 'Drag anywhere on the left' : 'Arrow keys or WASD',
   },
   {
     image: '/assets/help/bank.svg',
@@ -44,7 +44,7 @@ export const RULES: readonly { icon: IconName; text: string }[] = [
   { icon: 'podium', text: 'Ties share a rank. Practice runs are never ranked.' },
 ];
 
-export const helpView = (options: { touch: boolean; firstTime: boolean; done: () => void }): View => {
+export const helpView = (options: { touch: boolean; pad?: boolean; firstTime: boolean; done: () => void }): View => {
   const done = h(
     'button',
     { class: 'btn btn-primary help-done', onClick: () => options.done() },
@@ -54,7 +54,7 @@ export const helpView = (options: { touch: boolean; firstTime: boolean; done: ()
   const steps = h(
     'ol',
     { class: 'help-steps', id: 'help-steps' },
-    ...helpSteps(options.touch).map((step, i) =>
+    ...helpSteps(options.touch || !!options.pad, options.pad).map((step, i) =>
       h(
         'li',
         { class: 'help-step' },

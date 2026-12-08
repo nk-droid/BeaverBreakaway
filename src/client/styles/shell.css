@@ -2751,13 +2751,96 @@ dialog.settings h2 {
     'left field right';
 }
 
-.play[data-arrange='below'] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: var(--hud-h) calc(var(--field-h, var(--field)) + var(--gap)) minmax(0, 1fr);
-  grid-template-areas:
-    'hud hud'
-    'field field'
-    'left right';
+.play[data-arrange='overlay'] {
+  display: block;
+  --pad-cell: clamp(44px, 5.8vmin, 64px);
+  --build-w: clamp(108px, 22vmin, 168px);
+  --build-h: clamp(92px, 18vmin, 132px);
+}
+
+.play[data-arrange='overlay'] .play-field-cell {
+  position: absolute;
+  inset: 0;
+}
+
+.play[data-arrange='overlay'] .play-field {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.play[data-arrange='overlay'] .play-hud {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--hud-h) + env(safe-area-inset-top, 0px));
+  padding-top: calc(4px + env(safe-area-inset-top, 0px));
+  z-index: 4;
+  border: 0;
+  background: linear-gradient(rgb(24 45 28 / 88%), rgb(24 45 28 / 40%));
+}
+
+.play[data-arrange='overlay'] .play-side {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  padding: 0;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.play[data-arrange='overlay'] .play-left {
+  left: max(10px, env(safe-area-inset-left, 0px));
+  width: min(48vw, 240px);
+}
+
+.play[data-arrange='overlay'] .play-right {
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+
+.play[data-arrange='overlay'] .play-side:has([data-active='true']),
+.play[data-arrange='overlay'] .play-side:has([data-pressed='true']) {
+  opacity: 0.30;
+}
+
+.play[data-arrange='overlay'] .stick-zone,
+.play[data-arrange='overlay'] .move-pad,
+.play[data-arrange='overlay'] .build-btn {
+  pointer-events: auto;
+}
+
+.play[data-arrange='overlay'] .stick-zone {
+  flex: none;
+  width: 100%;
+  height: clamp(148px, 26dvh, 220px);
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+
+.play[data-arrange='overlay'] .move-pad {
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+}
+
+.play[data-arrange='overlay'] .pad-cell {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.play[data-arrange='overlay'] .play-tools {
+  top: calc(var(--hud-h) + env(safe-area-inset-top, 0px) + 8px);
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: auto;
+  gap: 4px;
+}
+
+.play[data-arrange='overlay'] .play-tools .btn-text {
+  display: none;
+}
+
+.play[data-arrange='overlay'] .live-standings {
+  top: calc(var(--hud-h) + env(safe-area-inset-top, 0px) + 6px);
 }
 
 .play[data-device='tablet'] {
@@ -3228,10 +3311,17 @@ dialog.settings h2 {
 
 .play-tools {
   position: absolute;
-  top: clamp(8px, 1.4vmin, 16px);
-  right: clamp(8px, 1.4vmin, 16px);
+  top: calc(var(--hud-h) + 12px);
+  left: clamp(8px, 1.4vmin, 16px);
   display: flex;
   gap: 8px;
+  z-index: 5;
+}
+
+@media (max-width: 900px) {
+  .play-tools .btn-text {
+    display: none;
+  }
 }
 
 .play[data-arrange='below'] .play-right {

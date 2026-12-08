@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { debugParam } from '../game/runtime.ts';
 import { MiniMap } from '../game/minimap.ts';
 import { RiverScene } from '../game/scene.ts';
+import { hudInset, renderSize, touchControlInset } from '../game/viewport.ts';
 import { LiveBeaversView } from './beavers.ts';
 import type { LiveNet } from './net.ts';
 import { createPilot } from './pilot.ts';
@@ -14,8 +15,6 @@ import { LiveRuntime, type LiveHooks, type LiveSession } from './runtime.ts';
  * shows the whole world or follows our beaver with the mini-map, so a resize
  * or rotation only changes the view.
  */
-
-const pixelRatio = (): number => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
 
 export type LiveMount = { runtime: LiveRuntime; resize(): void; destroy(): void; view: LiveBeaversView };
 
@@ -47,9 +46,9 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     onLiveEvents: (listener) => runtime.onLiveEvents(listener),
   });
   runtime.extension = view;
-  let ratio = pixelRatio();
+  let ratio = 1;
   // The camera follows our beaver on small fields, with every beaver on the mini-map (D-039).
-  const minimap = new MiniMap(runtime.session.manifest, { pixelRatio: () => ratio });
+  const minimap = new MiniMap(runtime.session.manifest, { pixelRatio: () => ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
   container.append(minimap.el);
   const scene = new RiverScene(runtime, { reducedMotion, pixelRatio: () => ratio, minimap });
   const measure = (): { width: number; height: number } => ({
@@ -57,13 +56,15 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     height: Math.max(64, Math.floor(container.clientHeight)),
   });
   const size = measure();
+  const pixels = renderSize(size.width, size.height, globalThis.devicePixelRatio);
+  ratio = pixels.ratio;
   const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: size.width * ratio, height: size.height * ratio, zoom: 1 / ratio },
-    render: { antialias: true, powerPreference: 'low-power' },
+    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / ratio },
+    render: { antialias: true, powerPreference: 'high-performance' },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
@@ -73,11 +74,11 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
   const resize = (): void => {
     if (!game.isBooted) return;
     const next = measure();
-    const r = pixelRatio();
-    if (r === ratio && Math.round(game.scale.width) === next.width * r && Math.round(game.scale.height) === next.height * r) return;
-    ratio = r;
-    game.scale.setZoom(1 / r);
-    game.scale.resize(next.width * r, next.height * r);
+    const pixels = renderSize(next.width, next.height, globalThis.devicePixelRatio);
+    if (pixels.ratio === ratio && game.scale.width === pixels.width && game.scale.height === pixels.height) return;
+    ratio = pixels.ratio;
+    game.scale.setZoom(1 / ratio);
+    game.scale.resize(pixels.width, pixels.height);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);

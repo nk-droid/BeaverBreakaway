@@ -105,6 +105,21 @@ describe('input batcher (D-037)', () => {
 });
 
 describe('input table', () => {
+  it('confirms held-direction predictions without replay, while corrections and builds stay dirty', () => {
+    const table = new InputTable(1);
+    assert.equal(table.set(0, 0, 256, false), false, 'initial idle is already predicted');
+    assert.equal(table.set(0, 1, 64, false), true);
+    table.takeDirty();
+    for (let k = 2; k < 500; k++) assert.equal(table.set(0, k, 64, false), false);
+    assert.equal(table.confirmedBelow(), 500, 'confirmation still advances');
+    assert.equal(table.takeDirty(), Infinity);
+    assert.equal(table.set(0, 500, 64, true), true, 'build is never predicted');
+    assert.equal(table.takeDirty(), 500);
+    assert.equal(table.set(0, 501, null, false, true), false, 'missing repeats direction without build');
+    assert.equal(table.set(0, 502, 128, false), true, 'changed direction must replay');
+    assert.equal(table.takeDirty(), 502);
+    assert.equal(table.set(0, 502, null, false, true), true, 'removing a real direction must replay');
+  });
   it('keeps the first value, lets the server overwrite, and marks the earliest change', () => {
     const table = new InputTable(2);
     assert.equal(table.sampleFor(1, 5), null, 'unknown is predicted as repeat-previous');
@@ -189,6 +204,23 @@ const playWithArrival = (frames: (InputSample | null)[][], delays: (slot: number
 };
 
 describe('rollback simulation (shared bb-live-1 engine)', () => {
+  it('a late turn still replays correctly through an already-confirmed held direction', () => {
+    const frames = Array.from({ length: 2 }, () => Array.from({ length: SAMPLES }, (_, sample) => ({ sample, direction: 0, build: false })));
+    frames[1]![2] = { sample: 2, direction: 128, build: true };
+    const sim = playWithArrival(frames, (slot, sample) => slot === 1 && sample === 2 ? 4 : 0, 1);
+    const reference = liveEngine.replayLiveMatch(MANIFEST, frames);
+    assert.ok(reference.ok);
+    assert.equal(sim.hash(), reference.finalStateHash);
+    assert.ok(sim.rollbacks > 0, 'the actual correction is preserved');
+  });
+  it('delayed confirmations of eight held directions need no repeated rollbacks and match server replay', () => {
+    const frames = Array.from({ length: 8 }, (_, slot) => Array.from({ length: SAMPLES }, (_, sample) => ({ sample, direction: slot * 32, build: false })));
+    const sim = playWithArrival(frames, (_slot, sample) => sample === 0 ? 0 : 3, 1);
+    const reference = liveEngine.replayLiveMatch(MANIFEST, frames);
+    assert.ok(reference.ok);
+    assert.equal(sim.hash(), reference.finalStateHash);
+    assert.equal(sim.rollbacks, 0, 'a correct prediction never replays the simulation');
+  });
   it('in-order arrival matches the server replay exactly', () => {
     const frames = expand(fc.sample(arbitraryMatch(3), { numRuns: 1, seed: 7 })[0]!);
     const reference = liveEngine.replayLiveMatch(MANIFEST, frames);

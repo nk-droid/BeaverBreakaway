@@ -9,7 +9,6 @@ import { Compass } from '../../src/shared/contracts/rules.ts';
 import {
   FULL_VIEW_FIELD,
   TABLET_MIN_SIDE,
-  ZOOMED_MAX_ASPECT,
   controlScheme,
   deviceClass,
   playLayout,
@@ -44,129 +43,64 @@ describe('device classes (D-036)', () => {
 });
 
 describe('control scheme', () => {
-  it('automatic gives touch devices the joystick and desktops the pad', () => {
+  it('automatic gives touch devices the joystick and desktops the keyboard', () => {
     assert.equal(controlScheme('phone', 'auto', null), 'joystick');
     assert.equal(controlScheme('tablet', 'auto', null), 'joystick');
-    assert.equal(controlScheme('desktop', 'auto', null), 'pad');
+    assert.equal(controlScheme('desktop', 'auto', null), 'keyboard');
   });
 
   it('the setting overrides the device', () => {
-    assert.equal(controlScheme('desktop', 'joystick', null), 'joystick');
+    assert.equal(controlScheme('desktop', 'joystick', null), 'keyboard');
     assert.equal(controlScheme('phone', 'pad', null), 'pad');
     assert.equal(controlScheme('tablet', 'pad', null), 'pad');
   });
 
   it('the URL override beats both, including the older touch=1|0 spelling', () => {
-    for (const value of ['touch', 'joystick', '1']) assert.equal(controlScheme('desktop', 'pad', value), 'joystick');
+    for (const value of ['touch', 'joystick', '1']) assert.equal(controlScheme('tablet', 'pad', value), 'joystick');
     for (const value of ['pad', 'buttons', '0']) assert.equal(controlScheme('phone', 'joystick', value), 'pad');
     assert.equal(controlScheme('phone', 'auto', 'nonsense'), 'joystick');
   });
 });
 
-const layoutAt = (width: number, height: number, device: DeviceClass, scheme: ControlScheme = device === 'desktop' ? 'pad' : 'joystick') =>
+const layoutAt = (width: number, height: number, device: DeviceClass, scheme: ControlScheme = device === 'desktop' ? 'keyboard' : 'joystick') =>
   playLayout({ width, height, device, scheme });
 
-describe('play layout', () => {
-  const expected: [DeviceClass, number, number, 'side' | 'below'][] = [
-    ['phone', 360, 740, 'below'],
-    ['phone', 390, 844, 'below'],
-    ['phone', 844, 390, 'side'],
-    ['tablet', 768, 1024, 'below'],
-    ['tablet', 820, 1180, 'below'],
-    ['tablet', 1024, 768, 'side'],
-    ['tablet', 1180, 820, 'side'],
-    ['desktop', 1024, 700, 'side'],
-    ['desktop', 1280, 800, 'side'],
-    ['desktop', 1440, 900, 'side'],
-    ['desktop', 1920, 1080, 'side'],
-  ];
-
-  it('portrait puts controls below the field and landscape beside it at every target size', () => {
-    for (const [device, width, height, arrange] of expected) {
-      assert.equal(layoutAt(width, height, device).arrange, arrange, `${device} ${width}x${height}`);
-    }
-  });
-
-  it('the field and its controls always fit the viewport', () => {
-    for (const [device, width, height] of expected) {
-      const layout = layoutAt(width, height, device);
-      if (layout.arrange === 'side') {
-        assert.ok(layout.fieldWidth + 2 * layout.controls <= width, `${width}x${height} width`);
-        assert.ok(layout.hud + layout.fieldHeight <= height, `${width}x${height} height`);
-      } else {
-        assert.ok(layout.fieldWidth <= width, `${width}x${height} width`);
-        assert.ok(layout.hud + layout.fieldHeight + layout.controls <= height, `${width}x${height} height`);
+describe('play layout (D-047)', () => {
+  it('touch maps fill the viewport in portrait and landscape, regardless of control preference', () => {
+    for (const device of ['phone', 'tablet'] as const) for (const scheme of ['pad', 'joystick'] as const) {
+      for (const [w, h] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1180, 820]]) {
+        const layout = layoutAt(w!, h!, device, scheme);
+        assert.equal(layout.arrange, 'overlay');
+        assert.equal(layout.fieldWidth, w);
+        assert.equal(layout.fieldHeight, h);
+        assert.equal(layout.controls, 0);
+        assert.equal(layout.zoomed, true);
       }
     }
   });
 
-  it('fields big enough for the whole world stay square; smaller ones zoom (D-039)', () => {
-    for (const [device, width, height] of expected) {
-      const layout = layoutAt(width, height, device);
-      assert.equal(layout.zoomed, layout.field < FULL_VIEW_FIELD, `${device} ${width}x${height}`);
-      if (!layout.zoomed) assert.ok(layout.fieldWidth === layout.field && layout.fieldHeight === layout.field, `${width}x${height} square`);
-    }
-    for (const [device, width, height] of [['phone', 360, 740], ['phone', 390, 844], ['phone', 844, 390]] as const) {
-      assert.equal(layoutAt(width, height, device).zoomed, true, `${width}x${height} phones zoom`);
-    }
-    for (const [device, width, height] of [['tablet', 768, 1024], ['tablet', 820, 1180], ['desktop', 1440, 900]] as const) {
-      assert.equal(layoutAt(width, height, device).zoomed, false, `${width}x${height} keeps the whole world`);
+  it('desktop uses the largest square under the HUD with no control columns or band', () => {
+    for (const [w, h] of [[560, 900], [1280, 800], [1920, 1080]]) {
+      const layout = layoutAt(w!, h!, 'desktop');
+      assert.equal(layout.arrange, 'side');
+      assert.equal(layout.field, Math.min(w!, h! - layout.hud));
+      assert.equal(layout.fieldWidth, layout.fieldHeight);
+      assert.equal(layout.zoomed, layout.field < FULL_VIEW_FIELD);
+      assert.equal(layout.controls, 0);
     }
   });
 
-  it('a zoomed phone field grows taller in portrait and wider in landscape, leaving the controls their room', () => {
-    const portrait = layoutAt(390, 844, 'phone');
-    assert.equal(portrait.fieldWidth, portrait.field);
-    assert.ok(portrait.fieldHeight > portrait.field * 1.3, `portrait ${portrait.fieldWidth}x${portrait.fieldHeight}`);
-    assert.ok(portrait.controls >= 204, `the band holds the tools and Build (${portrait.controls})`);
-    const small = layoutAt(360, 740, 'phone');
-    assert.ok(small.fieldHeight > small.field && small.controls >= 204, `360x740: ${small.fieldWidth}x${small.fieldHeight}, band ${small.controls}`);
-    const landscape = layoutAt(844, 390, 'phone');
-    assert.equal(landscape.fieldHeight, landscape.field);
-    assert.ok(landscape.fieldWidth > landscape.field * 1.3, `landscape ${landscape.fieldWidth}x${landscape.fieldHeight}`);
-    assert.ok(landscape.controls >= 200, `columns hold the stick, tools and Build (${landscape.controls})`);
-  });
-
-  it('desktop side columns are wide enough for the pad (about 180 px or more)', () => {
-    for (const [device, width, height] of expected) {
-      if (device !== 'desktop') continue;
-      const layout = layoutAt(width, height, device);
-      assert.ok(layout.controls >= 180, `${width}x${height}: ${layout.controls}`);
-    }
-  });
-
-  it('a narrow desktop window moves the pad and Build below the field', () => {
-    assert.equal(layoutAt(700, 800, 'desktop').arrange, 'below');
-    assert.equal(layoutAt(560, 900, 'desktop').arrange, 'below');
-  });
-
-  it('is pure, never smaller than the minimum field, and fits whenever the window allows', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 320, max: 2560 }),
-        fc.integer({ min: 320, max: 1600 }),
-        fc.constantFrom<DeviceClass>('phone', 'tablet', 'desktop'),
-        fc.constantFrom<ControlScheme>('joystick', 'pad'),
-        (width, height, device, scheme) => {
-          const layout = playLayout({ width, height, device, scheme });
-          assert.ok(layout.field >= 120);
-          assert.ok(layout.controls >= 0);
-          const other = playLayout({ width, height, device, scheme });
-          assert.deepEqual(other, layout, 'pure');
-          assert.equal(Math.min(layout.fieldWidth, layout.fieldHeight), layout.field, 'field is the short side');
-          assert.ok(Math.max(layout.fieldWidth, layout.fieldHeight) <= Math.floor(layout.field * ZOOMED_MAX_ASPECT));
-          if (!layout.zoomed) assert.equal(layout.fieldWidth, layout.fieldHeight, 'square when not zoomed');
-          if (layout.field === 120) return;
-          if (layout.arrange === 'side') {
-            assert.ok(layout.fieldWidth + 2 * layout.controls <= width);
-            assert.ok(layout.hud + layout.fieldHeight <= height);
-          } else {
-            assert.ok(layout.fieldWidth <= width);
-            assert.ok(layout.hud + layout.fieldHeight + layout.controls <= height);
-          }
-        },
-      ),
-    );
+  it('always fits the viewport without scrolling, across sizes and rotations', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 320, max: 2560 }), fc.integer({ min: 320, max: 1600 }),
+      fc.constantFrom<DeviceClass>('phone', 'tablet', 'desktop'), (width, height, device) => {
+        const layout = layoutAt(width, height, device);
+        assert.deepEqual(layoutAt(width, height, device), layout);
+        assert.ok(layout.fieldWidth <= width);
+        assert.ok(layout.fieldHeight + (device === 'desktop' ? layout.hud : 0) <= height);
+        assert.equal(layout.field, Math.min(layout.fieldWidth, layout.fieldHeight));
+      }
+    ));
   });
 });
 

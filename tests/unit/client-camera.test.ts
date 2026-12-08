@@ -40,10 +40,18 @@ describe('view choice', () => {
     assert.equal(FULL_VIEW_FIELD, fullViewMinField(), 'the play layout zooms exactly the fields the camera follows on');
     assert.equal(chooseView(600, 600).mode, 'full');
     assert.equal(chooseView(599, 599).mode, 'follow');
-    for (const [w, h] of [[796, 796], [812, 812], [723, 723], [1000, 700], [612, 612]] as const) {
+    for (const [w, h] of [[796, 796], [812, 812], [723, 723], [612, 612]] as const) {
       const view = chooseView(w, h);
       assert.equal(view.mode, 'full', `${w}x${h}`);
       assert.ok(close(view.tilePx, Math.min(w, h) / 24));
+    }
+  });
+
+  it('rectangular touch viewports cover the screen without exposing space beyond the world', () => {
+    for (const [w, h] of [[390, 844], [844, 390], [768, 1024], [1180, 820], [1000, 700]]) {
+      const view = chooseView(w!, h!);
+      assert.equal(view.mode, 'follow');
+      assert.ok(Math.max(w!, h!) / view.tilePx <= 24 + 1e-9);
     }
   });
 

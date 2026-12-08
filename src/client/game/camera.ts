@@ -50,7 +50,9 @@ export const chooseView = (width: number, height: number, worldTiles = 24): { mo
   const short = Math.max(1, Math.min(width, height));
   const long = Math.max(1, width, height);
   const full = short / worldTiles;
-  if (full >= FULL_VIEW_MIN_TILE_PX) return { mode: 'full', tilePx: full };
+  // A rectangular touch viewport must cover the screen, rather than expose
+  // blank space beyond the square world. Square desktop fields keep overview.
+  if (full >= FULL_VIEW_MIN_TILE_PX && long - short < 1) return { mode: 'full', tilePx: full };
   const tilePx = Math.max(Math.min(FOLLOW_TILE_PX, short / MIN_TILES_ACROSS), long / worldTiles);
   return { mode: 'follow', tilePx };
 };

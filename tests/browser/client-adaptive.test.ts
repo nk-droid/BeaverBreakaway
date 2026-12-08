@@ -30,19 +30,7 @@ type Kind = 'phone' | 'tablet' | 'desktop';
 type Size = { width: number; height: number };
 const size = (width: number, height: number): Size => ({ width, height });
 
-const EXPECTED: Record<string, 'side' | 'below'> = {
-  '360x740': 'below',
-  '390x844': 'below',
-  '844x390': 'side',
-  '768x1024': 'below',
-  '820x1180': 'below',
-  '1024x768': 'side',
-  '1180x820': 'side',
-  '1024x700': 'side',
-  '1280x800': 'side',
-  '1440x900': 'side',
-  '1920x1080': 'side',
-};
+
 
 let harness: ChildProcess | null = null;
 let base = '';
@@ -120,6 +108,7 @@ type Snapshot = {
   screen: string;
   device: string;
   controls: string;
+  controlOpacity: number;
   arrange: string;
   zoomed: boolean;
   scrollW: number;
@@ -127,7 +116,7 @@ type Snapshot = {
   innerW: number;
   innerH: number;
   field: Box;
-  build: Box;
+  build: Box | null;
   stick: Box | null;
   stickBase: Box | null;
   pad: Box | null;
@@ -151,6 +140,7 @@ const snapshot = (page: Page): Promise<Snapshot> =>
       screen: document.getElementById('app')?.dataset.screen ?? '',
       device: play?.dataset.device ?? '',
       controls: play?.dataset.controls ?? '',
+      controlOpacity: Number(getComputedStyle(document.querySelector('.play-left') ?? play!).opacity),
       arrange: play?.dataset.arrange ?? '',
       zoomed: play?.dataset.zoomed === 'true',
       scrollW: root.scrollWidth,
@@ -176,38 +166,29 @@ const overlaps = (a: Box, b: Box): boolean => a.left < b.right - 1 && b.left < a
 const checkLayout = (s: Snapshot, kind: Kind, label: string): void => {
   assert.equal(s.screen, 'Playing', `${label}: still playing`);
   assert.equal(s.device, kind, `${label}: device class`);
-  assert.equal(s.arrange, EXPECTED[label], `${label}: arrangement`);
-  assert.ok(s.scrollW <= s.innerW && s.scrollH <= s.innerH, `${label}: no page scroll (${s.scrollW}x${s.scrollH})`);
+  assert.equal(s.arrange, kind === 'desktop' ? 'side' : 'overlay', `${label}: arrangement`);
+  assert.ok(s.scrollW <= s.innerW && s.scrollH <= s.innerH, `${label}: no page scroll`);
   assert.ok(inside(s.field, s), `${label}: the whole field is visible`);
-  if (s.zoomed) {
-    // D-039: a zoomed field follows the beaver, so it may grow along the free axis.
-    const aspect = Math.max(s.field.width, s.field.height) / Math.min(s.field.width, s.field.height);
-    assert.ok(aspect <= 1.61, `${label}: zoomed field within 1.6:1 (${s.field.width}x${s.field.height})`);
-    assert.ok(Math.min(s.field.width, s.field.height) < 600, `${label}: only small fields zoom`);
-  } else {
-    assert.ok(Math.abs(s.field.width - s.field.height) <= 1, `${label}: the field is square`);
-  }
-  assert.ok(s.field.top >= s.hud.bottom - 0.5, `${label}: the field sits under the HUD`);
-  assert.ok(inside(s.build, s), `${label}: Build is on screen`);
-  assert.ok(!overlaps(s.build, s.field), `${label}: Build does not cover the field`);
   if (kind === 'desktop') {
-    assert.equal(s.controls, 'pad', `${label}: desktop gets the pad`);
-    assert.equal(s.stick, null, `${label}: no stick on desktop`);
-    assert.ok(s.pad && inside(s.pad, s) && !overlaps(s.pad, s.field), `${label}: pad on screen beside or below the field`);
-    assert.equal(s.padCells.length, 9);
-    for (const cell of s.padCells) assert.ok(cell.width >= 56 && cell.height >= 56, `${label}: pad cell ${cell.width}x${cell.height} >= 56`);
-    assert.ok(s.build.width >= 56 && s.build.height >= 56, `${label}: Build ${s.build.width}x${s.build.height}`);
+    assert.equal(s.controls, 'keyboard');
+    assert.equal(s.build, null);
+    assert.equal(s.stick, null);
+    assert.equal(s.pad, null);
+    assert.equal(s.padCells.length, 0);
+    assert.ok(s.field.top >= s.hud.bottom - 0.5);
+    assert.ok(Math.abs(s.field.width - s.field.height) <= 1);
   } else {
-    assert.equal(s.controls, 'joystick', `${label}: touch devices get the stick`);
-    assert.equal(s.pad, null, `${label}: no pad on touch`);
-    assert.ok(s.stick && inside(s.stick, s) && !overlaps(s.stick, s.field), `${label}: stick zone on screen beside or below the field`);
-    assert.ok(s.stickBase && inside(s.stickBase, s), `${label}: idle stick inside the viewport`);
+    assert.ok(Math.abs(s.field.width - s.innerW) <= 1 && Math.abs(s.field.height - s.innerH) <= 1, `${label}: map fills screen`);
+    assert.ok(Math.abs(s.field.left) <= 1 && Math.abs(s.field.top) <= 1);
+    assert.equal(s.controls, 'joystick');
+    assert.equal(s.pad, null);
+    assert.ok(s.stick && inside(s.stick, s) && overlaps(s.stick, s.field));
+    assert.ok(s.build && inside(s.build, s) && overlaps(s.build, s.field));
+    assert.ok(!overlaps(s.stick, s.build), `${label}: thumbs have separate controls`);
+    assert.ok(s.controlOpacity > 0 && s.controlOpacity <= 0.2, `${label}: controls are faint`);
+    assert.ok(s.stickBase && inside(s.stickBase, s), `${label}: idle stick on screen`);
     const min = kind === 'tablet' ? 64 : 44;
-    assert.ok(s.build.width >= min && s.build.height >= min, `${label}: Build ${s.build.width}x${s.build.height} >= ${min}`);
-    assert.ok(s.stick.width >= min && s.stick.height >= min, `${label}: stick zone >= ${min}`);
-    if (kind === 'tablet') {
-      assert.ok(s.build.left > s.innerW / 2 && s.build.top > s.innerH / 2, `${label}: tablet Build sits lower right`);
-    }
+    assert.ok(s.build.width >= min && s.build.height >= min);
   }
 };
 
@@ -259,8 +240,6 @@ const expectBuild = async (page: Page, from: number, label: string): Promise<voi
 
 const centre = (b: Box): { x: number; y: number } => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
 
-const activeCells = (page: Page): Promise<number[]> =>
-  page.$$eval('.pad-cell', (cells) => cells.flatMap((c, i) => ((c as HTMLElement).dataset.active === 'true' ? [i] : [])));
 
 describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
   before(async () => {
@@ -273,7 +252,7 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
     await stopHarness();
   });
 
-  it('phones: the stick and Build fit below or beside the field at every size, through rotation', async () => {
+  it('phones: faint controls overlay a full-screen map at every size, through rotation', async () => {
     const { context, page, errors } = await startRound('phone', size(360, 740));
     try {
       checkLayout(await snapshot(page), 'phone', '360x740');
@@ -292,13 +271,13 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
 
       // Rotate 820 x 1180 -> 1180 x 820 mid-round: below -> side, same round.
       const portrait = await snapshot(page);
-      assert.equal(portrait.arrange, 'below');
+      assert.equal(portrait.arrange, 'overlay');
       await page.setViewportSize(size(1180, 820));
       await page.waitForTimeout(400);
       await settled(page);
       const landscape = await snapshot(page);
       checkLayout(landscape, 'tablet', '1180x820');
-      assert.equal(landscape.arrange, 'side');
+      assert.equal(landscape.arrange, 'overlay');
       assert.ok(landscape.tick > portrait.tick, 'rotation did not reset the round');
       assert.notEqual(landscape.canvas, portrait.canvas, 'the canvas followed the new field size');
 
@@ -319,7 +298,7 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
 
       // Build by tap.
       const from = await frameCount(page);
-      const build = centre(landscape.build);
+      const build = centre(landscape.build!);
       await page.touchscreen.tap(build.x, build.y);
       await expectBuild(page, from, 'tablet tap');
       assert.equal((await snapshot(page)).screen, 'Playing');
@@ -331,66 +310,39 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
     }
   });
 
-  it('desktops: the pad steers with the mouse, mirrors the keyboard, and Build clicks at every size', async () => {
+  it('desktops: no visible movement/build controls, keyboard works through resize and full screen', async () => {
     const { context, page, errors } = await startRound('desktop', size(1280, 800));
     try {
-      const s = await snapshot(page);
-      checkLayout(s, 'desktop', '1280x800');
-      assert.ok(await page.isVisible('.key-hints'), 'key hints beside the field');
-
-      // Hold north with the mouse, slide onto east, release.
-      const north = centre(s.padCells[1]!);
-      const east = centre(s.padCells[5]!);
-      await page.mouse.move(north.x, north.y);
-      await page.mouse.down();
-      await expectDirection(page, N, 'pad north held');
-      assert.deepEqual(await activeCells(page), [1], 'north lit');
-      await page.mouse.move(east.x, east.y);
-      await expectDirection(page, E, 'pad slid to east');
-      assert.deepEqual(await activeCells(page), [5], 'east lit');
-      await page.mouse.up();
-      await expectDirection(page, IDLE, 'pad released');
-      assert.deepEqual(await activeCells(page), [], 'nothing lit');
-
-      // The keyboard still steers and the pad mirrors it.
-      await page.keyboard.down('ArrowLeft');
-      await expectDirection(page, W, 'arrow left held');
-      assert.deepEqual(await activeCells(page), [3], 'west lit for the key');
-      await page.keyboard.up('ArrowLeft');
-      await expectDirection(page, IDLE, 'arrow left released');
-
-      // Build by click, and by Space.
-      let from = await frameCount(page);
-      await page.click('.build-btn');
-      await expectBuild(page, from, 'desktop click');
-      from = await frameCount(page);
-      await page.keyboard.press('Space');
-      await expectBuild(page, from, 'desktop Space');
-
-      await walkSizes(page, 'desktop', [size(1024, 700), size(1440, 900), size(1920, 1080), size(1280, 800)]);
-
-      // A narrow desktop window moves the pad and Build below the field.
-      await page.setViewportSize(size(700, 800));
-      await page.waitForTimeout(350);
-      await settled(page);
-      const narrow = await snapshot(page);
-      assert.equal(narrow.arrange, 'below');
-      assert.ok(narrow.pad && inside(narrow.pad, narrow) && narrow.pad.top >= narrow.field.bottom - 1, 'pad below the field');
-      assert.ok(inside(narrow.build, narrow) && narrow.build.top >= narrow.field.bottom - 1, 'Build below the field');
-      assert.ok(narrow.scrollH <= narrow.innerH, 'still no page scroll');
+      checkLayout(await snapshot(page), 'desktop', '1280x800');
+      assert.equal(await page.locator('.key-hints, .build-btn, .move-pad, .stick-zone').count(), 0);
+      for (const [key, direction] of [['ArrowLeft', W], ['w', N], ['d', E]] as const) {
+        await page.keyboard.down(key);
+        await expectDirection(page, direction, key);
+        await page.keyboard.up(key);
+        await expectDirection(page, IDLE, `${key} released`);
+      }
+      for (const key of ['Space', 'KeyE']) {
+        const from = await frameCount(page);
+        await page.keyboard.press(key);
+        await expectBuild(page, from, key);
+      }
+      await walkSizes(page, 'desktop', [size(1024, 700), size(1920, 1080), size(700, 800)]);
+      await page.click('.play-field');
+      await page.evaluate(() => document.documentElement.requestFullscreen());
+      assert.ok(await page.evaluate(() => !!document.fullscreenElement));
+      assert.equal(await page.locator('.key-hints, .build-btn, .move-pad, .stick-zone').count(), 0);
+      await page.evaluate(() => document.exitFullscreen());
       assert.deepEqual(errors, []);
-    } finally {
-      await context.close();
-    }
+    } finally { await context.close(); }
   });
 
-  it('the Controls setting gives a phone the pad (by touch) and ?controls=touch gives a desktop the stick', async () => {
+  it('the Controls setting gives a phone the pad (by touch) while desktop always stays keyboard-only', async () => {
     const phone = await startRound('phone', size(390, 844), { controls: 'pad' });
     try {
       const s = await snapshot(phone.page);
       assert.equal(s.controls, 'pad');
       assert.equal(s.stick, null);
-      for (const cell of s.padCells) assert.ok(cell.width >= 56 && cell.height >= 56, 'touch-sized pad cells');
+      for (const cell of s.padCells) assert.ok(cell.width >= 44 && cell.height >= 44, 'touch-sized pad cells');
       assert.ok(inside(s.pad!, s) && s.scrollH <= s.innerH, 'pad fits without scrolling');
       const cdp = await phone.context.newCDPSession(phone.page);
       const west = centre(s.padCells[3]!);
@@ -406,9 +358,10 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
     try {
       const s = await snapshot(desktop.page);
       assert.equal(s.device, 'desktop');
-      assert.equal(s.controls, 'joystick');
+      assert.equal(s.controls, 'keyboard');
       assert.equal(s.pad, null);
-      assert.ok(s.stick && inside(s.stick, s));
+      assert.equal(s.stick, null);
+      assert.equal(s.build, null);
       assert.deepEqual(desktop.errors, []);
     } finally {
       await desktop.context.close();

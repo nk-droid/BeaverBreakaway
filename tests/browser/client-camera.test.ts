@@ -210,10 +210,10 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     try {
       const first = await probe(page);
       assert.equal(first.mode, 'follow');
-      assert.ok(first.tilePx >= 27 && first.tilePx <= 31, `about 30 CSS px a tile (${first.tilePx.toFixed(1)})`);
-      const across = 366 / first.tilePx;
+      assert.ok(first.tilePx >= 27 && first.tilePx <= 36, `readable tiles covering the tall viewport (${first.tilePx.toFixed(1)})`);
+      const across = 390 / first.tilePx;
       assert.ok(across >= 11 && across <= 13.1, `11 to 13 tiles across (${across.toFixed(1)})`);
-      assert.ok(first.view.width < 1536 && first.view.height < 1536, 'only part of the world');
+      assert.ok(first.view.width < 1536 && first.view.height <= 1536.5, 'covers viewport inside the world');
       assert.equal(first.minimap.hidden, false, 'the mini-map shows');
       const field = (await boxes(page)).field;
       assert.ok(field.height > field.width * 1.3, `the zoomed field fills the free height (${field.width}x${field.height})`);
@@ -259,7 +259,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     try {
       const start = await probe(page);
       assert.equal(start.minimap.logs, String(start.worldLogs));
-      assert.equal(await page.textContent('.minimap-count'), `${start.worldLogs}left`);
+      assert.ok(await page.evaluate(() => { const map = document.querySelector<HTMLElement>('.minimap')!; return map.querySelector('.minimap-count')?.textContent === `${map.dataset.logs}left`; }), 'visible counter and map data agree in the same frame');
       // The name is refreshed a few times a second, so it may trail a pickup briefly.
       const nameMatchesCount = (): Promise<unknown> =>
         page.waitForFunction(() => {
@@ -292,6 +292,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     const [a, b] = await Promise.all([steady, resized]);
     try {
       const sizes: Size[] = [
+        { width: 900, height: 900 },
         { width: 844, height: 390 },
         { width: 1180, height: 820 },
         { width: 360, height: 740 },
@@ -329,8 +330,8 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
       { kind: 'phone', size: { width: 390, height: 844 }, zoomed: true },
       { kind: 'phone', size: { width: 360, height: 740 }, zoomed: true },
       { kind: 'phone', size: { width: 844, height: 390 }, zoomed: true },
-      { kind: 'tablet', size: { width: 820, height: 1180 }, zoomed: false },
-      { kind: 'tablet', size: { width: 1180, height: 820 }, zoomed: false },
+      { kind: 'tablet', size: { width: 820, height: 1180 }, zoomed: true },
+      { kind: 'tablet', size: { width: 1180, height: 820 }, zoomed: true },
       { kind: 'desktop', size: { width: 1440, height: 900 }, zoomed: false },
       { kind: 'desktop', size: { width: 1024, height: 700 }, zoomed: false },
       { kind: 'desktop', size: { width: 860, height: 560 }, zoomed: true },

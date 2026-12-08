@@ -4,6 +4,7 @@ import { prepaint } from './art/prepaint.ts';
 import { MiniMap } from './minimap.ts';
 import { debugParam, GameRuntime } from './runtime.ts';
 import { RiverScene } from './scene.ts';
+import { hudInset, renderSize, touchControlInset } from './viewport.ts';
 
 /**
  * The game module (A21), loaded lazily by the shell during Starting so the
@@ -13,12 +14,10 @@ import { RiverScene } from './scene.ts';
  * or rotating only changes the view, never the round.
  */
 
-const pixelRatio = (): number => Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
-
 export const mountGame: MountGame = (container, session, hooks) => {
   const runtime = new GameRuntime(session, hooks);
-  let ratio = pixelRatio();
-  const minimap = new MiniMap(session.manifest, { pixelRatio: () => ratio });
+  let ratio = 1;
+  const minimap = new MiniMap(session.manifest, { pixelRatio: () => ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
   container.append(minimap.el);
   const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion(), pixelRatio: () => ratio, minimap });
   const measure = (): { width: number; height: number } => ({
@@ -26,13 +25,15 @@ export const mountGame: MountGame = (container, session, hooks) => {
     height: Math.max(64, Math.floor(container.clientHeight)),
   });
   const size = measure();
+  const pixels = renderSize(size.width, size.height, globalThis.devicePixelRatio);
+  ratio = pixels.ratio;
   const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: size.width * ratio, height: size.height * ratio, zoom: 1 / ratio },
-    render: { antialias: true, powerPreference: 'low-power' },
+    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / ratio },
+    render: { antialias: true, powerPreference: 'high-performance' },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
@@ -43,11 +44,11 @@ export const mountGame: MountGame = (container, session, hooks) => {
   const resize = (): void => {
     if (!game.isBooted) return;
     const next = measure();
-    const r = pixelRatio();
-    if (r === ratio && Math.round(game.scale.width) === next.width * r && Math.round(game.scale.height) === next.height * r) return;
-    ratio = r;
-    game.scale.setZoom(1 / r);
-    game.scale.resize(next.width * r, next.height * r);
+    const pixels = renderSize(next.width, next.height, globalThis.devicePixelRatio);
+    if (pixels.ratio === ratio && game.scale.width === pixels.width && game.scale.height === pixels.height) return;
+    ratio = pixels.ratio;
+    game.scale.setZoom(1 / ratio);
+    game.scale.resize(pixels.width, pixels.height);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(container);

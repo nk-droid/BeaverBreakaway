@@ -1,0 +1,22 @@
+/** Bound GPU fill cost on Retina/3x screens, independently of CSS map size. */
+export const MAX_RENDER_PIXELS = 2_000_000;
+export const MAX_RENDER_RATIO = 2;
+
+export const renderSize = (width: number, height: number, dpr = 1): { width: number; height: number; ratio: number } => {
+  const w = Math.max(64, Math.floor(width));
+  const h = Math.max(64, Math.floor(height));
+  const ratio = Math.min(MAX_RENDER_RATIO, Math.max(1, dpr || 1), Math.sqrt(MAX_RENDER_PIXELS / (w * h)));
+  return { width: Math.floor(w * ratio), height: Math.floor(h * ratio), ratio };
+};
+
+/** Only read layout when the map resizes, never in the render loop. */
+export const hudInset = (container: HTMLElement): number => {
+  const stage = container.closest<HTMLElement>('.play');
+  return stage?.dataset.arrange === 'overlay' ? (stage.querySelector<HTMLElement>('.play-hud')?.offsetHeight ?? 0) : 0;
+};
+
+export const touchControlInset = (container: HTMLElement): number => {
+  const stage = container.closest<HTMLElement>('.play');
+  const controls = stage?.querySelector<HTMLElement>('.play-right');
+  return stage?.dataset.arrange === 'overlay' && controls ? stage.getBoundingClientRect().bottom - controls.getBoundingClientRect().top : 0;
+};

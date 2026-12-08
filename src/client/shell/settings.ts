@@ -11,7 +11,7 @@ export type Settings = {
   reducedMotion: boolean | null;
   /** First-time help has been shown (it stays reopenable). */
   helpSeen: boolean;
-  /** On-screen controls: automatic by device (D-036), or always the joystick or the button pad. */
+  /** Touch controls: automatic joystick, or the selected joystick / pad. Desktop stays keyboard-only (D-047). */
   controls: ControlsSetting;
 };
 

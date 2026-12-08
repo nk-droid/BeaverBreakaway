@@ -1,5 +1,24 @@
 # Performance and storage measurements
 
+## Live rendering update — 2026-12-08 (D-047)
+
+The client formerly requested up to 3× DPR without a pixel budget and requested a low-power GPU. Both solo and live renderers now cap the backing canvas at **2 million pixels / 2× DPR**, use the high-performance GPU preference, and compare integer backing sizes to avoid fractional-DPR resize loops. CSS map dimensions are independent of this limit.
+
+Input confirmations that match the engine's repeat-previous prediction now advance confirmation without rolling back. Changed direction, build pulses and authoritative corrections still replay. Regression tests cover delayed eight-player held inputs (zero redundant rollbacks), a late turn through an already-confirmed input, and final hashes against the server replay.
+
+Headless Chrome on the development Mac, WebGL, **8 players (7 local harness bots)**, full motion, CDP 4× CPU throttle:
+
+| Probe | Desktop 1710×1000 @2× | Phone emulation 390×844 @3× |
+| --- | ---: | ---: |
+| Backing canvas | 1414×1414 | 780×1688 |
+| Scene drawing JS p95 | 1.1 ms | 1.3 ms |
+| Live runtime JS p95 | 0.6 ms | 0.7 ms |
+| Simulation JS p95 | 0.3 ms | 0.3 ms |
+| Frames sampled | 973 | 950 |
+| JavaScript errors | 0 | 0 |
+
+These are CPU measurements from wrappers around `RiverScene.draw`, `LiveRuntime.frame` and `LiveSimulation.advanceTo`; GPU presentation and real Reddit network/device latency need an on-device play check. The older measurements below describe their original solo build.
+
 Observed results for ACCEPTANCE "Performance and storage targets". Targets are listed beside results, never in place of them. Reproduce with `npm run build && node --experimental-strip-types scripts/measure-performance.ts`.
 
 Measured 2026-12-03 on the development MacBook (Apple Silicon, Node 25.8.1), commit range at the end of wave 3; the rendering row and client bundle re-measured on 2026-12-04 with the follow camera and mini-map (D-039). **Not yet measured on real devices or the real Devvit runtime**; those rows say so.
