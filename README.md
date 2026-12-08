@@ -116,4 +116,4 @@ src/server/   Hono API, Devvit realtime matchmaking, input replay verifier and d
 
 ## License
 
-BSD-3-Clause
+[BSD-3-Clause](https://github.com/nk-droid/BeaverBreakaway/blob/main/LICENSE)
