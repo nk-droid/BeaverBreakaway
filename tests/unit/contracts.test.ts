@@ -252,6 +252,6 @@ describe('live contract helpers', () => {
   it('schedules rounds on the minute after the join window and sample deadlines with grace', () => {
     assert.equal(nextRoundStart(Date.parse('2026-12-05T10:00:56.000Z')), Date.parse('2026-12-05T10:01:00.000Z'));
     assert.equal(nextRoundStart(Date.parse('2026-12-05T10:00:57.001Z')), Date.parse('2026-12-05T10:02:00.000Z'));
-    assert.equal(sampleDeadline(1_000_000, 10), 1_000_000 + 1_000 + 600);
+    assert.equal(sampleDeadline(1_000_000, 10), 1_000_000 + 1_000 + 2_000);
   });
 });

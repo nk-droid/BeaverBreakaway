@@ -84,14 +84,30 @@ describe('input batcher (D-037)', () => {
     assert.equal(batcher.take(at(5))!.from, 3);
   });
 
-  it('never sends more than ten samples in one batch (server limit)', () => {
+  it('never sends more than twenty samples in one batch (server limit)', () => {
     const batcher = new InputBatcher('m1', START);
-    for (let k = 0; k < 14; k += 1) batcher.record(k, 0, false);
+    for (let k = 0; k < 24; k += 1) batcher.record(k, 0, false);
     const batch = batcher.take(at(5))!;
     assert.equal(batch.from, 0);
-    assert.equal(batch.directions.length, 10);
+    assert.equal(batch.directions.length, 20);
     batcher.ack(batch, ack(batch.directions.map((_, i) => i)));
-    assert.deepEqual(batcher.take(at(5) + 200)?.from, 10);
+    assert.deepEqual(batcher.take(at(5) + 200)?.from, 20);
+  });
+
+  it('sends newer pending samples right away instead of stalling behind an in-flight batch', () => {
+    const batcher = new InputBatcher('m1', START);
+    batcher.record(0, 0, false);
+    batcher.record(1, 0, false);
+    const first = batcher.take(at(1))!;
+    assert.deepEqual([first.from, first.directions.length], [0, 2]);
+    batcher.record(2, 64, false);
+    batcher.record(3, 64, false);
+    // Batch 0..1 is still in flight; 2..3 must still go out at the next cadence instead of starving.
+    const second = batcher.take(at(3))!;
+    assert.deepEqual([second.from, second.directions], [2, [64, 64]]);
+    // After the resend cooldown elapses without an ack, 0..1 become eligible to retry cleanly.
+    const retry = batcher.take(at(1) + 750)!;
+    assert.equal(retry.from, 0);
   });
 
   it('limits open requests, and a forced flush skips the cadence (page hiding)', () => {

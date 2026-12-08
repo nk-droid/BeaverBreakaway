@@ -227,6 +227,7 @@ export class LiveRuntime implements SceneRuntime {
     if (!this.started) return;
     // Sample k is read on tick 3k, which is processed once more than 3k ticks are due.
     const due = ticksDueAt(now - this.session.startAtMs);
+    let recorded = false;
     while (this.nextOwn < 600 && this.nextOwn * TICKS_PER_SAMPLE < due) {
       const sample = this.nextOwn;
       const at = this.tickTime(sample * TICKS_PER_SAMPLE);
@@ -236,7 +237,9 @@ export class LiveRuntime implements SceneRuntime {
       this.batcher.record(sample, read.direction, read.build);
       this.table.set(this.mySlot, sample, read.direction, read.build);
       this.nextOwn += 1;
+      recorded = true;
     }
+    if (recorded && !hidden) this.net?.flush();
   }
 
   /** Set when the server's roster differs from the one this match was built with (the shell rebuilds). */

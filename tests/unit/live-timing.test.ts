@@ -9,9 +9,9 @@ const START = 1_765_368_000_000;
 describe('live sample finality (D-042)', () => {
   it('makes a sample final one commit margin after its deadline', () => {
     assert.equal(LIVE_RULES.commitMarginMs, 1_000);
-    assert.equal(sampleDeadline(START, 0), START + 600);
-    assert.equal(sampleFinalAt(START, 0), START + 1_600);
-    assert.equal(sampleFinalAt(START, 599), START + 59_900 + 600 + 1_000);
+    assert.equal(sampleDeadline(START, 0), START + 2_000);
+    assert.equal(sampleFinalAt(START, 0), START + 3_000);
+    assert.equal(sampleFinalAt(START, 599), START + 59_900 + 2_000 + 1_000);
   });
 
   it('leaves every accepted write time to land before it is final', () => {
@@ -22,8 +22,8 @@ describe('live sample finality (D-042)', () => {
   });
 
   it('computes results only after the last sample is final', () => {
-    assert.equal(LIVE_RULES.resultDelayMs, 2_000);
-    assert.equal(liveResultAt(START), START + RUN_MS + 2_000);
+    assert.equal(LIVE_RULES.resultDelayMs, 3_200);
+    assert.equal(liveResultAt(START), START + RUN_MS + 3_200);
     assert.ok(liveResultAt(START) >= sampleFinalAt(START, 599));
     assert.ok(START + RUN_MS + LIVE_RULES.resultDelayMs >= sampleFinalAt(START, 599), 'holds for the contract values alone');
   });

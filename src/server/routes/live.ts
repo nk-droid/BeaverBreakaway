@@ -13,8 +13,8 @@ import { handle, parseJson, readBody, requireLivePlayer } from './http.ts';
  */
 
 const SMALL_BODY_BYTES = 256;
-/** Ten samples with builds and keys fit well inside this. */
-const INPUT_BODY_BYTES = 1_024;
+/** Twenty samples with builds and keys fit well inside this. */
+const INPUT_BODY_BYTES = 2_048;
 
 export const createLiveRoutes = (deps: Deps, engine: LiveScorer = defaultLiveEngine): Hono => {
   const app = new Hono();

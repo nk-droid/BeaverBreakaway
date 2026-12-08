@@ -16,8 +16,10 @@ import { LIVE_RULES, sampleDeadline, type LiveInputAck, type LiveInputBatch } fr
 type OwnState = 'pending' | 'acked' | 'late' | 'expired';
 
 /** Samples per request accepted by POST /api/live/inputs. */
-export const MAX_BATCH = 10;
-type Own = { direction: number; build: boolean; state: OwnState };
+export const MAX_BATCH = 20;
+/** Minimum ms before an unacknowledged in-flight sample may be included in another batch. */
+export const RESEND_MS = 700;
+type Own = { direction: number; build: boolean; state: OwnState; sentAt: number };
 
 export type BatcherOptions = { batchMs?: number; maxInFlight?: number };
 
@@ -36,7 +38,7 @@ export class InputBatcher {
     this.matchId = matchId;
     this.startAtMs = startAtMs;
     this.batchMs = options.batchMs ?? LIVE_RULES.inputBatchMs;
-    this.maxInFlight = options.maxInFlight ?? 2;
+    this.maxInFlight = options.maxInFlight ?? 4;
   }
 
   deadline(sample: number): number {
@@ -46,7 +48,7 @@ export class InputBatcher {
   /** Records our sample `sample` (called once per sample, in order). */
   record(sample: number, direction: number, build: boolean): void {
     if (this.own[sample] !== undefined) return;
-    this.own[sample] = { direction, build, state: 'pending' };
+    this.own[sample] = { direction, build, state: 'pending', sentAt: Number.NEGATIVE_INFINITY };
   }
 
   state(sample: number): OwnState | 'none' {
@@ -68,23 +70,35 @@ export class InputBatcher {
   /**
    * The batch to send now, or null (not due yet, nothing pending, or too many
    * requests open). `force` skips the cadence (the page is being hidden).
+   * In-flight samples skip ahead for `RESEND_MS` so newer samples are never
+   * blocked behind a slow request.
    */
   take(now: number, force = false): LiveInputBatch | null {
     if (!force && (now - this.lastTakeAt < this.batchMs || this.inFlight >= this.maxInFlight)) return null;
     let from = -1;
     let to = -1;
-    this.own.forEach((own, sample) => {
-      if (own?.state !== 'pending' || now > this.deadline(sample)) return;
+    for (let sample = 0; sample < this.own.length; sample += 1) {
+      const own = this.own[sample];
+      if (!own || own.state !== 'pending' || now > this.deadline(sample)) {
+        if (from >= 0) break;
+        continue;
+      }
+      if (!force && now - own.sentAt < RESEND_MS) {
+        if (from >= 0) break;
+        continue;
+      }
       if (from < 0) from = sample;
-      // The server takes 1-10 samples per batch; the rest go out with the next one.
-      if (sample - from < MAX_BATCH) to = sample;
-    });
+      // The server accepts up to MAX_BATCH samples per batch; the rest wait for the next batch.
+      if (sample - from >= MAX_BATCH) break;
+      to = sample;
+    }
     if (from < 0) return null;
     const directions: number[] = [];
     const builds: number[] = [];
     for (let sample = from; sample <= to; sample += 1) {
       // The runtime records every sample in order (idle while hidden), so there are no holes.
       const own = this.own[sample];
+      if (own) own.sentAt = now;
       directions.push(own?.direction ?? IDLE_DIRECTION);
       if (own?.build) builds.push(sample);
     }
@@ -114,9 +128,14 @@ export class InputBatcher {
     return { late };
   }
 
-  /** The request for `batch` failed: everything in it stays pending and goes out with the next batch. */
-  failed(_batch: LiveInputBatch): void {
+  /** The request for `batch` failed: reset send cooldown so pending samples retry right away. */
+  failed(batch: LiveInputBatch): void {
     this.inFlight = Math.max(0, this.inFlight - 1);
+    const end = batch.from + batch.directions.length;
+    for (let sample = batch.from; sample < end; sample += 1) {
+      const own = this.own[sample];
+      if (own?.state === 'pending') own.sentAt = Number.NEGATIVE_INFINITY;
+    }
   }
 
   /** Our recorded samples, for the debug transcript. */

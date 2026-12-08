@@ -235,7 +235,7 @@ export class LiveNet {
   private lagging(now: number): boolean {
     const table = this.table;
     if (!table) return false;
-    const due = Math.floor((now - this.startAtMs - 600 - MISSED_AFTER_MS) / 100);
+    const due = Math.floor((now - this.startAtMs - LIVE_RULES.inputGraceMs - MISSED_AFTER_MS) / 100);
     return due >= 0 && table.confirmedBelow() <= Math.min(599, due);
   }
 
@@ -296,7 +296,7 @@ export class LiveNet {
       this.failures += 1;
     }
     this.refreshStatus();
-    const settled = snapshot?.phase === 'FINISHED' && this.options.clock.now() > this.finishAtMs + 2_000 && this.ownUncertain.size === 0;
+    const settled = snapshot?.phase === 'FINISHED' && this.options.clock.now() > this.finishAtMs + LIVE_RULES.resultDelayMs && this.ownUncertain.size === 0;
     if (!this.stopped && !settled) {
       this.schedulePoll(this.nextPollDelay());
     }
@@ -307,7 +307,7 @@ export class LiveNet {
    * After the last deadline: polls (fresh) until every slot's every sample is
    * final and none of ours is uncertain, or `timeoutMs` passes.
    */
-  async settleInputs(timeoutMs = 4_000): Promise<boolean> {
+  async settleInputs(timeoutMs = 5_000): Promise<boolean> {
     const until = this.monotonic() + timeoutMs;
     for (;;) {
       await this.poll({ fresh: true });
@@ -348,7 +348,7 @@ export class LiveNet {
     }
     const batch = batcher.take(now, force);
     if (batch) void this.send(batch);
-    if (now < this.finishAtMs + 1_000) this.flushSoon();
+    if (now < this.finishAtMs + LIVE_RULES.inputGraceMs) this.flushSoon();
   }
 
   private async send(batch: LiveInputBatch): Promise<void> {

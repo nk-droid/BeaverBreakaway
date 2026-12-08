@@ -68,7 +68,7 @@ import { readStanding } from './standing.ts';
  */
 
 const SAMPLES = 600;
-const MAX_BATCH = 10;
+const MAX_BATCH = 20;
 
 // ------------------------------------------------------------ timing and views
 
@@ -311,7 +311,7 @@ export const leaveLive = async (deps: Deps, body: unknown): Promise<LiveLeaveRes
 
 // ------------------------------------------------------------ inputs
 
-/** Validates a LiveInputBatch exactly: 1-10 samples in 0..599, directions 0..256, builds within the batch. */
+/** Validates a LiveInputBatch exactly: 1-20 samples in 0..599, directions 0..256, builds within the batch. */
 export const parseLiveInputBatch = (body: unknown): LiveInputBatch => {
   const bad = (message: string): never => fail('INPUT_INVALID', message);
   if (!isObj(body) || Object.keys(body).sort().join(',') !== 'builds,directions,from,matchId') {

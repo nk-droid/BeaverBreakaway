@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import type { Hono } from 'hono';
 import type { InputSample } from '../../src/shared/contracts/engine.ts';
 import {
+  LIVE_RULES,
   LiveKeys,
   type LiveInputAck,
   type LiveJoinResponse,
@@ -130,7 +131,7 @@ describe('live results with the shared bb-live-1 engine', () => {
     const first = await playFixture(w, apps, 'm0-shared-bridge');
     assert.equal((await call(apps[0]!, 'POST', '/api/live/result', { matchId: first.matchId })).status, 200);
 
-    w.p.clock.set(first.start + 62_000);
+    w.p.clock.set(first.start + 60_000 + LIVE_RULES.resultDelayMs);
     const second = await playFixture(w, apps, 'm0-west-contest');
     // Nobody asks for the second result: the default watchdog scores it with the real engine.
     w.p.clock.advance(60_000);

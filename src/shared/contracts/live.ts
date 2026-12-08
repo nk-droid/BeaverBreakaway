@@ -31,7 +31,7 @@ export const LIVE_RULES = {
    * A sample still missing at sampleFinalAt (deadline + commitMarginMs) is
    * final: the beaver repeats its previous direction and does not build.
    */
-  inputGraceMs: 600,
+  inputGraceMs: 2_000,
   /**
    * A sample is final this long after its deadline (D-042): an accepted
    * write can still be landing just after the deadline, so nothing may treat
@@ -40,7 +40,7 @@ export const LIVE_RULES = {
    */
   commitMarginMs: 1_000,
   /** Results are computed this long after the finish, once every sample is final (D-042). */
-  resultDelayMs: 2_000,
+  resultDelayMs: 3_200,
   /** Logs knocked loose from each carrying beaver in a bump. */
   bumpScatter: 3,
   /** Ticks after a bump during which neither beaver can bump again. */
