@@ -23,7 +23,7 @@ export class FrameBudget {
 
   constructor(touch: boolean, performanceMode = false) {
     this.level = performanceMode || touch ? 'low' : 'high';
-    if (performanceMode || touch) this.limit = 30;
+    if (performanceMode) this.limit = 30;
   }
 
   get quality(): RenderQuality {
@@ -47,7 +47,9 @@ export class FrameBudget {
     if (dt <= 0 || now < this.warmUntil || this.limit === 30) return false;
     this.duration += dt;
     this.frames++;
-    if (dt > (1000 / 60) * 1.3) this.slow++;
+    // A 60 FPS cap on a 90 Hz display naturally alternates 11/22 ms.
+    // Count genuinely missed frames, rather than that healthy cadence.
+    if (dt > (1000 / 60) * 1.7) this.slow++;
     // Time-based windows also recover promptly at 5–10 FPS. A steady 50 FPS
     // misses the 60 FPS budget too, even without individual long frames.
     if (this.duration < 1000 || this.frames < 3) return false;

@@ -95,9 +95,9 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     scheme === 'joystick'
       ? h(
           'div',
-          { class: 'stick-zone', label: 'Steering area: put your thumb down anywhere here and drag to move' },
+          { class: 'stick-zone', role: 'button', label: 'Joystick: drag to steer, double-tap to build a bridge', attrs: { tabindex: '0' } },
           base,
-          h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag to steer' }))
+          h('span', { class: 'stick-hint' }, icon('hand'), h('span', { text: 'Drag · Double-tap build' }))
         )
       : null;
   const padCells = PAD_LABELS.map((label, cell) =>
@@ -116,7 +116,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     scheme === 'pad' ? h('div', { class: 'move-pad', role: 'group', label: 'Movement pad: hold a direction, release to stop' }, ...padCells) : null;
   const buildLabel = h('span', { class: 'build-label' });
   const buildDetail = h('span', { class: 'build-detail' });
-  const buildButton = scheme === 'keyboard' ? null : h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
+  const buildButton = scheme !== 'pad' ? null : h('button', { class: 'build-btn' }, icon('bridge'), buildLabel, buildDetail);
 
   const root = h(
     'div',
@@ -124,14 +124,22 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     hudEl,
     h('div', { class: 'play-field-cell' }, field),
     scheme === 'keyboard' ? null : h('div', { class: 'play-side play-left' }, stickZone, pad),
-    scheme === 'keyboard' ? null : h('div', { class: 'play-side play-right' }, buildButton),
+    scheme === 'pad' ? h('div', { class: 'play-side play-right' }, buildButton) : null,
     pause || end ? h('div', { class: 'play-tools' }, pause, end) : null,
     live
   );
 
+  const stickBuild = h('span', { class: 'stick-build-hint', attrs: { 'aria-hidden': 'true' } });
+  stickZone?.append(stickBuild);
   const renderHint = (hint: BuildHint): void => {
-    if (!buildButton) return;
     const { label, detail, said, icon: detailIcon } = buildHintLabel(hint);
+    if (stickZone) {
+      stickZone.dataset.build = hint.kind;
+      stickZone.setAttribute('aria-label', `Joystick: drag to steer, double-tap to build. ${label}: ${said}`);
+      stickBuild.replaceChildren(icon(detailIcon ?? 'bridge'), hint.kind === 'building' ? label : detail);
+      stickBuild.hidden = hint.kind === 'none';
+    }
+    if (!buildButton) return;
     setText(buildLabel, label);
     buildDetail.replaceChildren(...(detailIcon ? [icon(detailIcon)] : []), detail);
     buildDetail.hidden = detail === '' && detailIcon === null;
@@ -161,6 +169,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
   const togglePause = (want: boolean): void => {
     if (!options.onPause) return;
     paused = options.onPause(want);
+    root.dataset.paused = String(paused);
     pause?.setAttribute('aria-pressed', String(paused));
     pause?.setAttribute('aria-label', paused ? 'Resume' : 'Pause');
     pause?.replaceChildren(icon(paused ? 'play' : 'pause'), pauseText);
@@ -209,6 +218,7 @@ export const createPlayStage = (options: PlayStageOptions): PlayStage => {
     const next = Math.floor(box.width);
     const nextTall = Math.floor(box.height);
     if (next > 0 && (next !== size || nextTall !== tall)) {
+      if (size > 0) input.reset();
       size = next;
       tall = nextTall;
       root.style.setProperty('--field-px', `${size}px`);

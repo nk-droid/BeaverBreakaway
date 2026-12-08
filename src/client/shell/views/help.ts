@@ -17,7 +17,7 @@ export const helpSteps = (touch: boolean, pad = false): HelpStep[] => [
   {
     image: '/assets/help/move.svg',
     title: 'Move',
-    text: pad ? 'Hold a direction on the pad' : touch ? 'Drag anywhere on the left' : 'Arrow keys or WASD',
+    text: pad ? 'Hold a direction on the pad' : touch ? 'Drag the bottom joystick' : 'Arrow keys or WASD',
   },
   {
     image: '/assets/help/bank.svg',
@@ -28,7 +28,7 @@ export const helpSteps = (touch: boolean, pad = false): HelpStep[] => [
   {
     image: '/assets/help/build.svg',
     title: 'Spend to build',
-    text: touch ? 'Tap Build at a bridge marker' : 'Press Space at a bridge marker',
+    text: pad ? 'Tap Build at a bridge marker' : touch ? 'Double-tap joystick at a bridge marker' : 'Press Space at a bridge marker',
   },
 ];
 

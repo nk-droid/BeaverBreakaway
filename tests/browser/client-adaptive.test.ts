@@ -183,12 +183,12 @@ const checkLayout = (s: Snapshot, kind: Kind, label: string): void => {
     assert.equal(s.controls, 'joystick');
     assert.equal(s.pad, null);
     assert.ok(s.stick && inside(s.stick, s) && overlaps(s.stick, s.field));
-    assert.ok(s.build && inside(s.build, s) && overlaps(s.build, s.field));
-    assert.ok(!overlaps(s.stick, s.build), `${label}: thumbs have separate controls`);
+    assert.equal(s.build, null, `${label}: joystick integrates build`);
+    assert.ok(Math.abs((s.stick.left + s.stick.right) / 2 - s.innerW / 2) <= 1, `${label}: bottom-centred joystick`);
     assert.ok(s.controlOpacity > 0 && s.controlOpacity <= 0.2, `${label}: controls are faint`);
     assert.ok(s.stickBase && inside(s.stickBase, s), `${label}: idle stick on screen`);
     const min = kind === 'tablet' ? 64 : 44;
-    assert.ok(s.build.width >= min && s.build.height >= min);
+    assert.ok(s.stick.width >= min && s.stick.height >= min);
   }
 };
 
@@ -263,7 +263,7 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
     }
   });
 
-  it('tablets: lays out every size, steers by a touch drag, builds by a tap and survives rotation', async () => {
+  it('tablets: centred joystick steers, double-taps build, and survives rotation', async () => {
     const { context, page, errors } = await startRound('tablet', size(768, 1024));
     try {
       checkLayout(await snapshot(page), 'tablet', '768x1024');
@@ -296,11 +296,16 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
       await touch('touchEnd', start.x, start.y - 60);
       await expectDirection(page, IDLE, 'stick released');
 
-      // Build by tap.
-      const from = await frameCount(page);
-      const build = centre(landscape.build!);
+      // A single tap is safe; a deliberate pair produces one build sample.
+      const build = centre(landscape.stick!);
+      const single = await frameCount(page);
       await page.touchscreen.tap(build.x, build.y);
-      await expectBuild(page, from, 'tablet tap');
+      await page.waitForTimeout(400);
+      assert.equal((await framesSince(page, single)).filter((f) => f.build).length, 0);
+      const from = await frameCount(page);
+      await page.touchscreen.tap(build.x, build.y);
+      await page.touchscreen.tap(build.x, build.y);
+      await expectBuild(page, from, 'tablet double-tap');
       assert.equal((await snapshot(page)).screen, 'Playing');
 
       await walkSizes(page, 'tablet', [size(820, 1180), size(768, 1024)]);
@@ -308,6 +313,98 @@ describe('adaptive play screen (D-036)', { skip, concurrency: true }, () => {
     } finally {
       await context.close();
     }
+  });
+
+  it('a cancelled drag cannot build, and the integrated joystick supports keyboard activation', async () => {
+    const { context, page, errors } = await startRound('phone', size(390, 844));
+    try {
+      const zone = await page.locator('.stick-zone').boundingBox();
+      assert.ok(zone);
+      const x = zone.x + zone.width / 2, y = zone.y + zone.height / 2;
+      const cdp = await context.newCDPSession(page);
+      const from = await frameCount(page);
+      await page.touchscreen.tap(x, y);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + 45, y, id: 1 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(400);
+      assert.equal((await framesSince(page, from)).filter((f) => f.build).length, 0);
+      const moveCost = await page.evaluate(async () => {
+        const zone = document.querySelector<HTMLElement>('.stick-zone')!;
+        const rect = zone.getBoundingClientRect();
+        const getRect = zone.getBoundingClientRect.bind(zone);
+        let reads = 0;
+        zone.getBoundingClientRect = () => { reads++; return getRect(); };
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        const dispatch = (type: string, dx: number): void => { zone.dispatchEvent(new PointerEvent(type, { pointerId: 197, pointerType: 'touch', clientX: x + dx, clientY: y, bubbles: true, cancelable: true })); };
+        dispatch('pointerdown', 0);
+        for (let i = 1; i <= 40; i++) dispatch('pointermove', i * 1.5);
+        const direction = (globalThis as unknown as { __bbRuntime: { session: { input: { currentDirection(): number } } } }).__bbRuntime.session.input.currentDirection();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const knob = getComputedStyle(zone.querySelector('.stick-knob')!).transform;
+        dispatch('pointercancel', 60);
+        zone.getBoundingClientRect = getRect;
+        return { reads, direction, knob };
+      });
+      assert.equal(moveCost.reads, 1, 'layout measured on pointer-down, not on 40 movement events');
+      assert.equal(moveCost.direction, E, 'direction updates immediately before the visual frame');
+      assert.notEqual(moveCost.knob, 'none');
+      const keyboardFrom = await frameCount(page);
+      await page.locator('.stick-zone').focus();
+      await page.keyboard.down('Enter');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expectBuild(page, keyboardFrom, 'accessible joystick activation');
+      await page.setViewportSize(size(844, 390));
+      await settled(page);
+      await page.click('.pause-btn');
+      assert.equal(await page.getAttribute('.play', 'data-paused'), 'true');
+      await page.click('.pause-card button');
+      assert.equal(await page.getAttribute('.play', 'data-paused'), 'false');
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  it('a joystick double-tap actually spends logs and opens a bridge on a legal mobile route', async () => {
+    const { context, page, errors } = await startRound('phone', size(390, 844), { query: '?autopilot=1' });
+    try {
+      await page.evaluate(() => {
+        type Input = { sample(): { direction: number; build: boolean }; setEnabled(enabled: boolean): void; buildHint: { kind: string } };
+        const r = (globalThis as unknown as { __bbRuntime: { session: { input: Input }; driver: { input(): { direction: number; build: boolean } } } }).__bbRuntime;
+        const route = r.driver.input;
+        r.session.input.setEnabled(true);
+        // The normal legal route gathers logs; only the human gesture can build.
+        r.driver.input = () => {
+          const auto = route();
+          const manual = r.session.input.sample();
+          return { direction: r.session.input.buildHint.kind === 'ready' ? 256 : auto.direction, build: manual.build };
+        };
+      });
+      await page.waitForSelector('.stick-zone[data-build="ready"]', { timeout: 35_000 });
+      const before = await page.evaluate(() => {
+        const r = (globalThis as unknown as { __bbRuntime: { driver: { frames: unknown[]; game: { state: { spent: string[]; carried: string[] } } } } }).__bbRuntime;
+        return { spent: r.driver.game.state.spent.length, carried: r.driver.game.state.carried.length, samples: r.driver.frames.length };
+      });
+      assert.ok(before.carried >= 3);
+      const zone = await page.locator('.stick-zone').boundingBox();
+      assert.ok(zone);
+      const x = zone.x + zone.width / 2, y = zone.y + zone.height / 2;
+      await page.touchscreen.tap(x, y);
+      await page.waitForTimeout(400);
+      assert.equal((await framesSince(page, before.samples)).filter((f) => f.build).length, 0);
+      const from = await frameCount(page);
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+      await page.waitForFunction(() => {
+        const r = (globalThis as unknown as { __bbRuntime: { driver: { game: { state: { bridges: Record<string, string> } } } } }).__bbRuntime;
+        return Object.values(r.driver.game.state.bridges).includes('OPEN');
+      }, null, { timeout: 3000 });
+      await expectBuild(page, from, 'bridge gesture');
+      const spent = await page.evaluate(() => (globalThis as unknown as { __bbRuntime: { driver: { game: { state: { spent: string[] } } } } }).__bbRuntime.driver.game.state.spent.length);
+      assert.equal(spent - before.spent, 3);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
   });
 
   it('desktops: no visible movement/build controls, keyboard works through resize and full screen', async () => {

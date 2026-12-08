@@ -1,4 +1,5 @@
 import { IDLE, joystickDirection } from './quantize.ts';
+import { StickBuildGesture } from './stick-build.ts';
 
 /**
  * Touch controls: a floating virtual joystick on the left (its base appears
@@ -76,7 +77,7 @@ export class JoystickState {
   }
 }
 
-export type TouchBinding = { destroy(): void };
+export type TouchBinding = { destroy(): void; reset?(): void };
 
 /**
  * Binds the stick zone. The base and knob are children the binding
@@ -85,20 +86,23 @@ export type TouchBinding = { destroy(): void };
 export const bindJoystick = (
   zone: HTMLElement,
   state: JoystickState,
-  options: { isActive: () => boolean; onChange?: () => void }
+  options: { isActive: () => boolean; onChange?: () => void; onBuild?: () => void }
 ): TouchBinding => {
   const base = zone.querySelector<HTMLElement>('[data-stick-base]');
+  const gesture = new StickBuildGesture();
+  let pending = 0;
   const render = (): void => {
-    const rect = zone.getBoundingClientRect();
-    const origin = state.origin();
+    pending = 0;
     const knob = state.knob();
-    zone.dataset.active = String(state.active);
     if (base) {
-      base.style.setProperty('--x', `${origin.x - rect.left}px`);
-      base.style.setProperty('--y', `${origin.y - rect.top}px`);
       base.style.setProperty('--kx', `${knob.x}px`);
       base.style.setProperty('--ky', `${knob.y}px`);
     }
+  };
+  const changed = (): void => {
+    const active = String(state.active);
+    if (zone.dataset.active !== active) zone.dataset.active = active;
+    if (!pending) pending = requestAnimationFrame(render);
     options.onChange?.();
   };
   const down = (event: PointerEvent): void => {
@@ -106,36 +110,64 @@ export const bindJoystick = (
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     // The stick scales with the screen, so its throw follows the drawn base.
     if (base && base.offsetWidth > 0) state.radius = base.offsetWidth / 2;
-    if (!state.begin(event.pointerId, event.clientX, event.clientY)) return;
+    if (!state.begin(event.pointerId, event.clientX, event.clientY)) { gesture.reset(); return; }
+    const rect = zone.getBoundingClientRect();
+    base?.style.setProperty('--x', `${event.clientX - rect.left}px`);
+    base?.style.setProperty('--y', `${event.clientY - rect.top}px`);
+    gesture.down(event.pointerId, event.clientX, event.clientY, event.timeStamp);
     event.preventDefault();
     try {
       zone.setPointerCapture(event.pointerId);
     } catch {
       // Capture can fail for synthetic pointers; tracking still works inside the zone.
     }
-    render();
+    changed();
   };
   const move = (event: PointerEvent): void => {
     if (state.move(event.pointerId, event.clientX, event.clientY)) {
+      gesture.move(event.pointerId, event.clientX, event.clientY);
       event.preventDefault();
-      render();
+      changed();
     }
   };
   const up = (event: PointerEvent): void => {
-    if (state.end(event.pointerId)) render();
+    if (state.end(event.pointerId)) {
+      if (options.isActive() && gesture.up(event.pointerId, event.clientX, event.clientY, event.timeStamp)) options.onBuild?.();
+      changed();
+    }
+  };
+  const cancel = (event: PointerEvent): void => {
+    if (state.end(event.pointerId)) { gesture.reset(); changed(); }
+  };
+  const click = (event: MouseEvent): void => {
+    // Assistive technology/keyboard activation is already a deliberate action.
+    if (event.detail === 0 && options.isActive()) { gesture.reset(); options.onBuild?.(); }
+  };
+  const key = (event: KeyboardEvent): void => {
+    if (!options.isActive() || event.altKey || event.ctrlKey || event.metaKey || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) { gesture.reset(); options.onBuild?.(); }
   };
   zone.addEventListener('pointerdown', down);
   zone.addEventListener('pointermove', move);
   zone.addEventListener('pointerup', up);
-  zone.addEventListener('pointercancel', up);
-  zone.addEventListener('lostpointercapture', up);
+  zone.addEventListener('pointercancel', cancel);
+  zone.addEventListener('lostpointercapture', cancel);
+  zone.addEventListener('click', click);
+  zone.addEventListener('keydown', key);
   return {
+    reset: () => { state.reset(); gesture.reset(); changed(); },
     destroy: () => {
       zone.removeEventListener('pointerdown', down);
       zone.removeEventListener('pointermove', move);
       zone.removeEventListener('pointerup', up);
-      zone.removeEventListener('pointercancel', up);
-      zone.removeEventListener('lostpointercapture', up);
+      zone.removeEventListener('pointercancel', cancel);
+      zone.removeEventListener('lostpointercapture', cancel);
+      zone.removeEventListener('click', click);
+      zone.removeEventListener('keydown', key);
+      cancelAnimationFrame(pending);
+      gesture.reset();
       state.reset();
     },
   };

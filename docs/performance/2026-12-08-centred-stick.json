@@ -1,0 +1,353 @@
+{
+  "label": "stick",
+  "reports": [
+    {
+      "name": "phone-heavy",
+      "width": 390,
+      "height": 844,
+      "dpr": 3,
+      "cpu": 6,
+      "present": {
+        "n": 1077,
+        "mean": 16.711327762435516,
+        "p95": 18,
+        "max": 49.30000019073486
+      },
+      "rendererType": 1,
+      "fpsLimit": 60,
+      "logs": 96,
+      "renderedFPS": 59.888888888888886,
+      "draw": {
+        "n": 1078,
+        "mean": 0.7258812682305728,
+        "p95": 2.299999952316284,
+        "max": 32.90000009536743
+      },
+      "runtime": {
+        "n": 1078,
+        "mean": 0.2460111308849809,
+        "p95": 1.4000000953674316,
+        "max": 7.199999809265137
+      },
+      "render": {
+        "n": 1078,
+        "mean": 1.4653061241298526,
+        "p95": 2.3999998569488525,
+        "max": 8.600000143051147
+      },
+      "raw": {
+        "n": 1078,
+        "mean": 16.712337662337678,
+        "p95": 16.799999999999272,
+        "max": 33.399999999999636
+      },
+      "raf": {
+        "n": 1077,
+        "mean": 16.712349117920166,
+        "p95": 16.799999999999272,
+        "max": 33.399999999999636
+      },
+      "calls": {
+        "n": 1078,
+        "mean": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "long": {
+        "n": 0,
+        "mean": null,
+        "p95": 0,
+        "max": 0
+      },
+      "framesOver25": 3,
+      "canvas": [
+        390,
+        844
+      ],
+      "objects": 333,
+      "live": {
+        "tick": 487,
+        "mySlot": 7,
+        "players": 8,
+        "beavers": [
+          {
+            "slot": 0,
+            "x": 5595,
+            "y": 13809,
+            "carried": 0,
+            "score": 3,
+            "bumps": 2,
+            "logsLost": 0
+          },
+          {
+            "slot": 1,
+            "x": 15056,
+            "y": 9262,
+            "carried": 0,
+            "score": 18,
+            "bumps": 0,
+            "logsLost": 0
+          },
+          {
+            "slot": 2,
+            "x": 9357,
+            "y": 7273,
+            "carried": 8,
+            "score": 12,
+            "bumps": 1,
+            "logsLost": 0
+          },
+          {
+            "slot": 3,
+            "x": 6473,
+            "y": 10802,
+            "carried": 2,
+            "score": 0,
+            "bumps": 2,
+            "logsLost": 4
+          },
+          {
+            "slot": 4,
+            "x": 5160,
+            "y": 12032,
+            "carried": 0,
+            "score": 15,
+            "bumps": 0,
+            "logsLost": 0
+          },
+          {
+            "slot": 5,
+            "x": 6057,
+            "y": 11925,
+            "carried": 0,
+            "score": 15,
+            "bumps": 3,
+            "logsLost": 3
+          },
+          {
+            "slot": 6,
+            "x": 7076,
+            "y": 19254,
+            "carried": 4,
+            "score": 2,
+            "bumps": 0,
+            "logsLost": 0
+          },
+          {
+            "slot": 7,
+            "x": 18145,
+            "y": 6431,
+            "carried": 3,
+            "score": 6,
+            "bumps": 2,
+            "logsLost": 0
+          }
+        ],
+        "worldLogs": 8,
+        "confirmedBelow": 161,
+        "rollbacks": 80,
+        "resimulated": 390,
+        "net": {
+          "status": "live",
+          "realtime": true,
+          "polls": 14,
+          "messages": 638
+        },
+        "sent": 78,
+        "hash": "137d9f2075eafea50e1dad58bb11a59c75c4580976d2e32f7267a63bdce47a6d",
+        "uptimeMs": 19077,
+        "durationTicks": 1800
+      },
+      "quality": "low",
+      "errors": []
+    },
+    {
+      "name": "landscape-heavy",
+      "width": 844,
+      "height": 390,
+      "dpr": 3,
+      "cpu": 6,
+      "present": {
+        "n": 1076,
+        "mean": 16.712267657859616,
+        "p95": 18,
+        "max": 49.299999952316284
+      },
+      "rendererType": 1,
+      "fpsLimit": 60,
+      "logs": 96,
+      "renderedFPS": 59.833333333333336,
+      "draw": {
+        "n": 1077,
+        "mean": 0.8012999055998793,
+        "p95": 2.5,
+        "max": 33.60000014305115
+      },
+      "runtime": {
+        "n": 1077,
+        "mean": 0.24363974276359368,
+        "p95": 1.4000000953674316,
+        "max": 8.5
+      },
+      "render": {
+        "n": 1077,
+        "mean": 1.2586815186751144,
+        "p95": 2.200000047683716,
+        "max": 5.200000047683716
+      },
+      "raw": {
+        "n": 1077,
+        "mean": 16.71234911792016,
+        "p95": 16.799999999999272,
+        "max": 33.399999999999636
+      },
+      "raf": {
+        "n": 1076,
+        "mean": 16.712453531598523,
+        "p95": 16.799999999999272,
+        "max": 33.399999999999636
+      },
+      "calls": {
+        "n": 1077,
+        "mean": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "long": {
+        "n": 0,
+        "mean": null,
+        "p95": 0,
+        "max": 0
+      },
+      "framesOver25": 3,
+      "canvas": [
+        844,
+        390
+      ],
+      "objects": 333,
+      "live": {
+        "tick": 486,
+        "mySlot": 7,
+        "players": 8,
+        "beavers": [
+          {
+            "slot": 0,
+            "x": 13224,
+            "y": 10793,
+            "carried": 1,
+            "score": 2,
+            "bumps": 3,
+            "logsLost": 0
+          },
+          {
+            "slot": 1,
+            "x": 15916,
+            "y": 5650,
+            "carried": 9,
+            "score": 11,
+            "bumps": 1,
+            "logsLost": 3
+          },
+          {
+            "slot": 2,
+            "x": 15245,
+            "y": 18863,
+            "carried": 3,
+            "score": 10,
+            "bumps": 1,
+            "logsLost": 0
+          },
+          {
+            "slot": 3,
+            "x": 9791,
+            "y": 16468,
+            "carried": 2,
+            "score": 0,
+            "bumps": 3,
+            "logsLost": 7
+          },
+          {
+            "slot": 4,
+            "x": 11002,
+            "y": 13556,
+            "carried": 0,
+            "score": 14,
+            "bumps": 2,
+            "logsLost": 6
+          },
+          {
+            "slot": 5,
+            "x": 14535,
+            "y": 5771,
+            "carried": 0,
+            "score": 11,
+            "bumps": 2,
+            "logsLost": 0
+          },
+          {
+            "slot": 6,
+            "x": 10926,
+            "y": 3216,
+            "carried": 4,
+            "score": 3,
+            "bumps": 0,
+            "logsLost": 0
+          },
+          {
+            "slot": 7,
+            "x": 8314,
+            "y": 11572,
+            "carried": 6,
+            "score": 6,
+            "bumps": 2,
+            "logsLost": 2
+          }
+        ],
+        "worldLogs": 14,
+        "confirmedBelow": 161,
+        "rollbacks": 80,
+        "resimulated": 391,
+        "net": {
+          "status": "live",
+          "realtime": true,
+          "polls": 15,
+          "messages": 638
+        },
+        "sent": 78,
+        "hash": "0d23d0cb331102a129fb7c50ad5e0a8c76a5e21c85a889f8ee92186862c81300",
+        "uptimeMs": 19067,
+        "durationTicks": 1800
+      },
+      "quality": "low",
+      "errors": []
+    }
+  ],
+  "conditions": {
+    "host": "development Mac, system headless Chrome",
+    "map": "Hearth Meadow",
+    "logs": 96,
+    "localPlayers": 8,
+    "harnessBots": 7,
+    "cpuThrottle": 6,
+    "sampleSeconds": 18,
+    "cadence": "automatic (no forced FPS override)",
+    "physicalPhoneValidation": false
+  },
+  "trainMicrobenchmark": {
+    "logs": 12,
+    "independentQueryHypotCalls": 876,
+    "singlePassHypotCalls": 143,
+    "iterations": 5000,
+    "independentQueryMedianMs": 144.225292,
+    "singlePassMedianMs": 26.39566699999989
+  },
+  "validation": {
+    "unitIntegration": 923,
+    "property": 26,
+    "distinctBrowserChecks": 33,
+    "bridgeGesture": "single tap safe; double-tap spent 3 logs and opened the bridge",
+    "inputLayout": "one layout read across pointer-down plus 40 pointer moves; direction immediate",
+    "replay": "G12/G13 and two-player authoritative result agree",
+    "onDeviceRetest": "pending"
+  }
+}

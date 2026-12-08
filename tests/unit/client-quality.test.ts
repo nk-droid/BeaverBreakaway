@@ -39,12 +39,12 @@ describe('adaptive rendering', () => {
     assert.equal(manual.fps, 30);
   });
 
-  it('keeps mobile 60/90/120/144 Hz frame streams at the conservative 30 FPS budget without sacrificing quality', () => {
+  it('keeps mobile 60/90/120/144 Hz frame streams at 60 FPS with the lean graphics budget', () => {
     for (const hz of [60, 90, 120, 144]) {
       const budget = new FrameBudget(true);
       for (let t = 0; t < 20_000; t += 1000 / hz) budget.observe(t);
       assert.equal(budget.quality, 'low');
-      assert.equal(budget.fps, 30);
+      assert.equal(budget.fps, 60);
     }
   });
 
@@ -57,5 +57,16 @@ describe('adaptive rendering', () => {
     budget.observe(30_000);
     for (let t = 30_016; t < 35_000; t += 16) budget.observe(t);
     assert.equal(budget.quality, 'high');
+  });
+
+  it('does not mistake capped 60 FPS cadence on 90/144 Hz displays for overload', () => {
+    for (const intervals of [[1000 / 90, 2000 / 90], [2000 / 144, 2000 / 144, 3000 / 144, 2000 / 144, 3000 / 144]]) {
+      const budget = new FrameBudget(true);
+      let now = 0;
+      budget.observe(now);
+      for (let i = 0; i < 1200; i++) { now += intervals[i % intervals.length]!; budget.observe(now); }
+      assert.equal(budget.quality, 'low');
+      assert.equal(budget.fps, 60);
+    }
   });
 });

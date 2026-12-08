@@ -1,5 +1,21 @@
 # Performance and storage measurements
 
+## Centred joystick and automatic 60 FPS — D-051, 2026-12-08
+
+After v0.0.10, the operator reports improved but still slightly laggy play. The lean Canvas2D/native-resolution graphics remain. Automatic mode now attempts 60 FPS, retaining the 30 FPS fallback for sustained overload; explicit Performance mode still selects 30. This addresses the deliberately conservative 30 FPS cap as a possible source of perceived roughness without claiming the cause has been confirmed on the phones. The monitor tolerates normal capped-frame cadence on 90/144 Hz screens.
+
+Touch steering moves to a faint bottom-centre joystick. **Double-tap to build** uses the same one-shot input flag as the previous Build button. A single tap cannot build. Gesture thresholds reject drags, long presses, stale/distant pairs and extra fingers; pause/blur/visibility/resize reset the pair. Keyboard/assistive activation remains available; Pad keeps its separate Build button. The expanded minimap, home prompt and landscape pause dialog leave the joystick usable/clear.
+
+Pointer movement no longer reads layout or updates four style properties per event. It records direction immediately and coalesces visual knob writes per animation frame, with one layout measurement at pointer-down. A browser test dispatches 40 movement events, asserts one layout read and immediate eastward input, then checks the visual update and cancellation. The train now computes all carried-log poses in one pass along its recorded path; deterministic turned, trimmed and short-path comparisons against independent queries preserve each position/angle to 1e-7.
+
+A twelve-log path microbenchmark reduced distance checks from 876 to 143 per query batch; 5,000 batches took 144.2 ms / 26.4 ms (median of five rounds, development Mac Node). This measures the train calculation only, not total game speed.
+
+The final automatic-cadence run on Hearth Meadow (96 logs, eight local racers, 6× CPU throttle, 18 seconds per case) measured **59.89 FPS portrait / 59.83 FPS landscape**, with rendered-frame p95 **18.0 ms** in both. No JavaScript errors or ≥50 ms long tasks were observed in those samples; the maximum rendered-frame interval was about 49.3 ms. This is desktop Chrome evidence, not a physical Android/WebView result. Conditions and raw measurements: [2026-12-08-centred-stick.json](performance/2026-12-08-centred-stick.json).
+
+Validation: **923 unit/integration tests, 26 property tests and 33 distinct focused browser checks**, plus the complete release check. One initial bridge test read the spent-log array as a number; the corrected assertion checks its length and passed in isolation and the final full control suite. No assertion or timeout was relaxed. Portrait/landscape screenshots were inspected for centred controls and overlay clearance.
+
+A real local mobile route gathers logs normally, stops at a bridge marker, confirms a single tap does not build, then checks that a joystick double-tap spends exactly three logs and opens the bridge. No production inputs or Reddit writes are used by tests.
+
 ## Lean touch rendering and lobby recovery — D-050, 2026-12-08
 
 The operator retested Reddit v0.0.9: Redmi Note 13 5G and realme C85 still lagged, and the lobby/countdown sometimes stopped progressing in the **Reddit Android app**. Those are real operator reports; no Android phone is attached to this workspace.

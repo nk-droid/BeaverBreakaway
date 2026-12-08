@@ -20,6 +20,6 @@ export const hudInset = (container: HTMLElement): number => {
 
 export const touchControlInset = (container: HTMLElement): number => {
   const stage = container.closest<HTMLElement>('.play');
-  const controls = stage?.querySelector<HTMLElement>('.play-right');
+  const controls = stage?.querySelector<HTMLElement>('.play-right') ?? stage?.querySelector<HTMLElement>('.play-left');
   return stage?.dataset.arrange === 'overlay' && controls ? stage.getBoundingClientRect().bottom - controls.getBoundingClientRect().top : 0;
 };

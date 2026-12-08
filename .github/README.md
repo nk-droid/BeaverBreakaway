@@ -51,9 +51,9 @@ Different river bends, log clusters and bridge costs change the decision. An exp
 | Device | Move | Build |
 | --- | --- | --- |
 | **Desktop** | WASD or arrow keys | Space or E |
-| **Phone / tablet** | Left thumb joystick, or choose Pad in Settings | Tap Build near a bridge marker |
+| **Phone / tablet** | Bottom-centre joystick, or choose Pad in Settings | Double-tap the joystick near a bridge marker; Pad keeps a Build button |
 
-Desktop play keeps the map clear of movement buttons. On touch devices the map fills the screen, with faint controls over its bottom corners. The following camera and mini-map help you find logs, crossings and the way home.
+Desktop play keeps the map clear of movement buttons. On touch devices the map fills the screen, with a faint joystick at the bottom centre. Drag to steer and double-tap it to build; a single tap does not build. The following camera and mini-map help you find logs, crossings and the way home.
 
 Sound and motion preferences are in Settings. Names, hats and mini-map marker shapes help identify racers beyond colour alone. Privacy and stored-data deletion controls are available in the game.
 

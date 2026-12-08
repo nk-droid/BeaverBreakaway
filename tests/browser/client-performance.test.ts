@@ -150,7 +150,7 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
           };
         });
         assert.equal(initial.logs, 96);
-        assert.equal(initial.fps, desktop ? 60 : 30);
+        assert.equal(initial.fps, performanceMode ? 30 : 60);
         assert.deepEqual(initial.frame, desktop ? [160, 148] : [80, 74]);
         assert.ok(Math.abs(initial.bodyWidth - 136) < 5, `same world-size beaver: ${initial.bodyWidth}`);
         assert.equal(initial.actors, live ? 8 : 1);

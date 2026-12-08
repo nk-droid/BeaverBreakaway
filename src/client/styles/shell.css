@@ -2797,6 +2797,50 @@ dialog.settings h2 {
   right: max(10px, env(safe-area-inset-right, 0px));
 }
 
+/* One-handed mobile controls: centre the joystick, with build on double-tap. */
+.play[data-controls='joystick'][data-arrange='overlay'] .play-left {
+  left: 50%;
+  width: min(66vw, 230px);
+  transform: translateX(-50%);
+}
+
+.play[data-controls='joystick'][data-arrange='overlay'] .stick-zone {
+  height: clamp(148px, 24dvh, 192px);
+}
+
+.play[data-controls='joystick'][data-arrange='overlay'] .stick-zone:not([data-active='true']) .stick-base {
+  top: 50%;
+}
+
+.play[data-controls='joystick'][data-arrange='overlay'] .hud-home {
+  bottom: calc(clamp(148px, 24dvh, 192px) + 24px);
+}
+
+.stick-build-hint {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--cream);
+  font-weight: 800;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.stick-build-hint[hidden] { display: none; }
+.stick-build-hint .icon { width: 20px; height: 20px; }
+
+.play[data-paused='true'] .play-side { opacity: 0; }
+.play[data-paused='true'] .stick-zone,
+.play[data-paused='true'] .move-pad,
+.play[data-paused='true'] .build-btn { pointer-events: none; }
+
+.play[data-arrange='overlay'] .play-side:has(.stick-zone:focus-visible) { opacity: 0.65; }
+.stick-zone:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
 .play[data-arrange='overlay'] .play-side:has([data-active='true']),
 .play[data-arrange='overlay'] .play-side:has([data-pressed='true']) {
   opacity: 0.30;

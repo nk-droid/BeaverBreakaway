@@ -62,7 +62,7 @@ export class InputController {
   private readonly changeListeners = new Set<() => void>();
   private enabled = false;
   private hint: BuildHint = { kind: 'none' };
-  private bindings: { destroy(): void }[] = [];
+  private bindings: { destroy(): void; reset?(): void }[] = [];
   private readonly hintListeners = new Set<(hint: BuildHint) => void>();
 
   /** Wires DOM sources. Safe to call once per play layout; `destroy` undoes it. */
@@ -70,7 +70,7 @@ export class InputController {
     const isActive = (): boolean => this.enabled;
     const onChange = (): void => this.changed();
     this.bindings.push(bindKeyboard(this.keyboard, { ...(surface.window ? { target: surface.window } : {}), isActive, onChange }));
-    if (surface.stickZone) this.bindings.push(bindJoystick(surface.stickZone, this.joystick, { isActive, onChange }));
+    if (surface.stickZone) this.bindings.push(bindJoystick(surface.stickZone, this.joystick, { isActive, onChange, onBuild: () => this.pressBuild() }));
     if (surface.pad) this.bindings.push(bindPad(surface.pad, this.pad, { isActive, onChange }));
     if (surface.buildButton) {
       this.bindings.push(bindBuildButton(surface.buildButton, { isActive, press: () => this.pressBuild() }));
@@ -112,6 +112,7 @@ export class InputController {
     this.joystick.reset();
     this.pad.reset();
     this.buttonLatched = false;
+    for (const binding of this.bindings) binding.reset?.();
     this.changed();
   }
 

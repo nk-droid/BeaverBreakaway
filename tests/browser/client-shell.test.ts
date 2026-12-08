@@ -295,14 +295,14 @@ describe('client shell in the browser', { skip }, () => {
       await assertTapTargets(page, 'portrait play');
       const layout = await page.evaluate(() => {
         const rect = (sel: string): DOMRect => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
-        return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: rect('.build-btn').toJSON() };
+        return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: document.querySelector('.build-btn')?.getBoundingClientRect().toJSON() ?? null };
       }) as { field: DOMRect; stick: DOMRect; build: DOMRect };
       // D-039: a phone field zooms and follows the beaver, filling the free height.
       assert.equal(await page.getAttribute('.play', 'data-zoomed'), 'true');
       assert.equal(Math.round(layout.field.height), SIZES.portrait.height, 'portrait map fills screen');
       assert.ok(layout.stick.top < layout.field.bottom && layout.stick.top > layout.field.top, 'stick overlays map');
-      assert.ok(layout.build.top < layout.field.bottom, 'build overlays map');
-      assert.ok(layout.build.height >= 44 && layout.build.width >= 44);
+      assert.equal(layout.build, null);
+      assert.ok(Math.abs(layout.stick.x + layout.stick.width / 2 - SIZES.portrait.width / 2) <= 1);
 
       const cx = layout.stick.left + layout.stick.width / 2;
       const cy = layout.stick.top + layout.stick.height / 2;
@@ -323,13 +323,13 @@ describe('client shell in the browser', { skip }, () => {
       assert.ok(afterRotate > before, `samples continue (${before} -> ${afterRotate})`);
       const rotated = await page.evaluate(() => {
         const rect = (sel: string): DOMRect => (document.querySelector(sel) as HTMLElement).getBoundingClientRect();
-        return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: rect('.build-btn').toJSON() };
+        return { field: rect('.play-field').toJSON(), stick: rect('.stick-zone').toJSON(), build: document.querySelector('.build-btn')?.getBoundingClientRect().toJSON() ?? null };
       }) as { field: DOMRect; stick: DOMRect; build: DOMRect };
       assert.equal(Math.round(rotated.field.width), SIZES.landscape.width, 'landscape map fills screen');
       assert.ok(rotated.stick.right > rotated.field.left && rotated.stick.right < rotated.field.right, 'stick overlays map');
-      assert.ok(rotated.build.left < rotated.field.right, 'build overlays map');
+      assert.equal(rotated.build, null);
       await assertNoPageScroll(page, 'landscape play');
-      await page.mouse.click(rotated.build.left + rotated.build.width / 2, rotated.build.top + rotated.build.height / 2);
+      await page.mouse.dblclick(rotated.stick.left + rotated.stick.width / 2, rotated.stick.top + rotated.stick.height / 2, { delay: 80 });
       await waitForSample(page, { buildsAtLeast: 1 });
       assert.equal(await page.locator('.end-btn').count(), 0, 'ranked rounds cannot be ended early');
       assert.deepEqual(errors, []);

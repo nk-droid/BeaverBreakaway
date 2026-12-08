@@ -83,3 +83,26 @@ describe('log train path', () => {
     for (const slot of fresh.slots(12, { x: 500, y: 500 })) assert.ok(Number.isFinite(slot.x) && Number.isFinite(slot.y));
   });
 });
+
+it('the single-pass train matches independent path queries through turns, trimmed and short paths', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const path = new TrainPath();
+    let x = 1000, y = 1000;
+    let random = seed;
+    path.reset(x, y);
+    for (let i = 0; i < 500; i++) {
+      random = (Math.imul(random, 1664525) + 1013904223) | 0;
+      x += ((random >>> 8) % 3 - 1) * 73;
+      y += ((random >>> 16) % 3 - 1) * 91;
+      path.push(x, y);
+      if (i % 17 !== 0) continue;
+      const head = { x: x + 13, y: y - 7 };
+      for (const [index, actual] of path.slots(12, head).entries()) {
+        const expected = path.at(TRAIN_LEAD + index * TRAIN_SPACING, head);
+        assert.ok(Math.abs(actual.x - expected.x) < 1e-7);
+        assert.ok(Math.abs(actual.y - expected.y) < 1e-7);
+        assert.ok(Math.abs(actual.angle - expected.angle) < 1e-7);
+      }
+    }
+  }
+});

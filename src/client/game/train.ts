@@ -63,7 +63,36 @@ export class TrainPath {
 
   /** Poses for `count` logs behind `head`, nearest first. */
   slots(count: number, head: { x: number; y: number }): Pose[] {
-    return Array.from({ length: count }, (_, i) => this.at(TRAIN_LEAD + i * TRAIN_SPACING, head));
+    const out: Pose[] = [];
+    let cursor = this.points.length - 1;
+    let ax = head.x;
+    let ay = head.y;
+    let travelled = 0;
+    let angle = 0;
+    // All targets are ordered along the same path. Walk it once rather than
+    // starting from the head again for each of up to twelve logs per racer.
+    for (let i = 0; i < count; i++) {
+      const distance = TRAIN_LEAD + i * TRAIN_SPACING;
+      while (cursor >= 0) {
+        const p = this.points[cursor]!;
+        const segment = Math.hypot(ax - p.x, ay - p.y);
+        if (segment > 0) angle = Math.atan2(ay - p.y, ax - p.x);
+        if (segment > 0 && travelled + segment >= distance) {
+          const t = (distance - travelled) / segment;
+          out.push({ x: ax + (p.x - ax) * t, y: ay + (p.y - ay) * t, angle });
+          break;
+        }
+        travelled += segment;
+        ax = p.x;
+        ay = p.y;
+        cursor--;
+      }
+      if (cursor < 0) {
+        const remaining = distance - travelled;
+        out.push({ x: ax - Math.cos(angle) * remaining * 0.15, y: ay - Math.sin(angle) * remaining * 0.15, angle });
+      }
+    }
+    return out;
   }
 
   reset(x: number, y: number): void {
