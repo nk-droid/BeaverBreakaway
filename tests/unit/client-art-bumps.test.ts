@@ -20,10 +20,13 @@ describe('the bonk', () => {
     assert.ok(Math.abs(a.dx / a.dy - 3 / 4) < 1e-9 && a.dx < 0 && b.dx > 0, 'along the bump, one each way');
     const peak = Math.max(...Array.from({ length: 30 }, (_, i) => bonkFrame(i * 15, false).star.scale));
     assert.ok(peak > 1.1, 'the star overshoots before it settles');
+    assert.ok(early.ring.scale > 0.35 && early.ring.alpha > 0, 'shockwave ring expands and is visible early');
+    assert.ok(early.flash > 0 && bonkFrame(BONK.ms * 0.5, false).flash === 0, 'impact flash decays quickly');
     assert.equal(bonkFrame(BONK.ms * 0.8, false).recoil, 0, 'the recoil is over before the star fades');
     const end = bonkFrame(BONK.ms, false);
     assert.equal(end.done, true);
     assert.equal(end.star.alpha, 0);
+    assert.equal(end.ring.alpha, 0);
     assert.ok(end.puffs.every((p) => p.alpha === 0));
   });
 

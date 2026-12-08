@@ -51,6 +51,8 @@ export const LIVE_RULES = {
   scatterLockTicks: 9,
   /** Scattered logs land at least this far from the bump point (beyond pickup range). */
   scatterMinDistance: 1024,
+  /** Physical separation impulse applied along the collision axis to each non-building beaver. */
+  bumpKnockback: 256,
 } as const;
 
 // ---------------------------------------------------------------- engine
@@ -64,10 +66,11 @@ export const LIVE_RULES = {
  *     not block each other.
  *  3. Bumps: for every pair a<b whose collision boxes overlap, where both
  *     have bumpCooldown 0 and neither is within lodgeSafeRadius of the
- *     lodge: each beaver carrying logs drops up to bumpScatter logs from
- *     the back of its train. They scatter to legal positions around the
- *     contact point (deterministic offsets, >= scatterMinDistance away, on
- *     walkable tiles, outside the bank zone) and are locked for
+ *     lodge: non-building beavers receive an equal terrain-safe knockback
+ *     along the separation axis, and each carrying beaver drops up to
+ *     bumpScatter logs from the back of its train. They fan outward along
+ *     that beaver's recoil direction to legal positions (>= scatterMinDistance
+ *     away, on walkable tiles, outside the bank zone) and are locked for
  *     scatterLockTicks. Both get bumpCooldown = bumpCooldownTicks.
  *     Cooldowns of all beavers then decrease by one.
  *  4. Collect in P(t) order, ascending log ID, skipping locked logs.

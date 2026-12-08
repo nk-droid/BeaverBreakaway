@@ -1117,89 +1117,17 @@
     ]
   ],
   "expectedSummaries": [
-    {
-      "slot": 0,
-      "score": 0,
-      "bestHaul": 0,
-      "deposits": 0,
-      "bridgesBuilt": 0,
-      "bumps": 7,
-      "logsLost": 2,
-      "firstDepositTick": null
-    },
-    {
-      "slot": 1,
-      "score": 0,
-      "bestHaul": 0,
-      "deposits": 0,
-      "bridgesBuilt": 0,
-      "bumps": 11,
-      "logsLost": 5,
-      "firstDepositTick": null
-    },
-    {
-      "slot": 2,
-      "score": 1,
-      "bestHaul": 1,
-      "deposits": 1,
-      "bridgesBuilt": 0,
-      "bumps": 9,
-      "logsLost": 1,
-      "firstDepositTick": 303
-    },
-    {
-      "slot": 3,
-      "score": 0,
-      "bestHaul": 0,
-      "deposits": 0,
-      "bridgesBuilt": 0,
-      "bumps": 9,
-      "logsLost": 2,
-      "firstDepositTick": null
-    },
-    {
-      "slot": 4,
-      "score": 1,
-      "bestHaul": 1,
-      "deposits": 1,
-      "bridgesBuilt": 0,
-      "bumps": 11,
-      "logsLost": 2,
-      "firstDepositTick": 331
-    },
-    {
-      "slot": 5,
-      "score": 3,
-      "bestHaul": 3,
-      "deposits": 1,
-      "bridgesBuilt": 0,
-      "bumps": 5,
-      "logsLost": 0,
-      "firstDepositTick": 289
-    },
-    {
-      "slot": 6,
-      "score": 0,
-      "bestHaul": 0,
-      "deposits": 0,
-      "bridgesBuilt": 0,
-      "bumps": 10,
-      "logsLost": 3,
-      "firstDepositTick": null
-    },
-    {
-      "slot": 7,
-      "score": 0,
-      "bestHaul": 0,
-      "deposits": 0,
-      "bridgesBuilt": 0,
-      "bumps": 8,
-      "logsLost": 7,
-      "firstDepositTick": null
-    }
+    {"slot": 0, "score": 0, "bestHaul": 0, "deposits": 0, "bridgesBuilt": 0, "bumps": 6, "logsLost": 3, "firstDepositTick": null},
+    {"slot": 1, "score": 0, "bestHaul": 0, "deposits": 0, "bridgesBuilt": 0, "bumps": 8, "logsLost": 6, "firstDepositTick": null},
+    {"slot": 2, "score": 2, "bestHaul": 2, "deposits": 1, "bridgesBuilt": 0, "bumps": 7, "logsLost": 3, "firstDepositTick": 971},
+    {"slot": 3, "score": 1, "bestHaul": 1, "deposits": 1, "bridgesBuilt": 0, "bumps": 9, "logsLost": 3, "firstDepositTick": 540},
+    {"slot": 4, "score": 1, "bestHaul": 1, "deposits": 1, "bridgesBuilt": 0, "bumps": 11, "logsLost": 6, "firstDepositTick": 330},
+    {"slot": 5, "score": 1, "bestHaul": 1, "deposits": 1, "bridgesBuilt": 0, "bumps": 7, "logsLost": 3, "firstDepositTick": 1394},
+    {"slot": 6, "score": 0, "bestHaul": 0, "deposits": 0, "bridgesBuilt": 0, "bumps": 5, "logsLost": 3, "firstDepositTick": null},
+    {"slot": 7, "score": 0, "bestHaul": 0, "deposits": 0, "bridgesBuilt": 0, "bumps": 7, "logsLost": 8, "firstDepositTick": null}
   ],
-  "expectedFinalStateHash": "dc57de543124f941800d4c0170c471f2f316fb77d64ace4e7d5c5b15817c3dd3",
-  "expectedEventsHash": "108101347784528fb83ef5845d3e1774af080d967604f39630531bf810137443",
+  "expectedFinalStateHash": "c9f1534eed04a2d974fdd8fa24b1164b2efa0ec5668e60586321d7ffea565039",
+  "expectedEventsHash": "30246802b1d6869da0eb4b136ac081618381924852b701c8b2ac3b705f04f26a",
   "keyEvents": [
     {
       "type": "bump",
@@ -1219,219 +1147,217 @@
       "type": "bump",
       "tick": 35,
       "slots": [3, 6],
-      "x": 4539,
+      "x": 4795,
       "y": 13261
     },
     {
       "type": "bump",
-      "tick": 43,
+      "tick": 44,
       "slots": [2, 4],
-      "x": 6962,
-      "y": 12901
+      "x": 6860,
+      "y": 12912
     },
     {
       "type": "bump",
-      "tick": 67,
-      "slots": [3, 6],
-      "x": 7647,
-      "y": 13290
-    },
-    {
-      "type": "bump",
-      "tick": 85,
+      "tick": 83,
       "slots": [1, 2],
-      "x": 10739,
-      "y": 13845
+      "x": 10740,
+      "y": 13779
     },
     {
       "type": "scatter",
-      "tick": 85,
+      "tick": 83,
       "slot": 2,
+      "logs": [
+        {"id": "log-08", "x": 8704, "y": 13824}
+      ]
+    },
+    {
+      "type": "bump",
+      "tick": 240,
+      "slots": [3, 6],
+      "x": 9357,
+      "y": 3597
+    },
+    {
+      "type": "scatter",
+      "tick": 240,
+      "slot": 6,
+      "logs": [
+        {"id": "log-05", "x": 8704, "y": 2560}
+      ]
+    },
+    {
+      "type": "bump",
+      "tick": 270,
+      "slots": [4, 5],
+      "x": 5739,
+      "y": 6399
+    },
+    {
+      "type": "scatter",
+      "tick": 270,
+      "slot": 4,
+      "logs": [
+        {"id": "log-03", "x": 7680, "y": 6656}
+      ]
+    },
+    {
+      "type": "scatter",
+      "tick": 270,
+      "slot": 5,
+      "logs": [
+        {"id": "log-02", "x": 4608, "y": 6656},
+        {"id": "log-01", "x": 4608, "y": 5632},
+        {"id": "log-04", "x": 4608, "y": 7680}
+      ]
+    },
+    {
+      "type": "bump",
+      "tick": 299,
+      "slots": [0, 1],
+      "x": 10801,
+      "y": 18733
+    },
+    {
+      "type": "scatter",
+      "tick": 299,
+      "slot": 0,
+      "logs": [
+        {"id": "log-07", "x": 9728, "y": 19968}
+      ]
+    },
+    {
+      "type": "scatter",
+      "tick": 299,
+      "slot": 1,
+      "logs": [
+        {"id": "log-08", "x": 10752, "y": 16896}
+      ]
+    },
+    {
+      "type": "bump",
+      "tick": 324,
+      "slots": [2, 5],
+      "x": 7800,
+      "y": 10003
+    },
+    {
+      "type": "deposit",
+      "tick": 330,
+      "slot": 4,
+      "count": 1,
+      "score": 1
+    },
+    {
+      "type": "bump",
+      "tick": 363,
+      "slots": [2, 7],
+      "x": 10977,
+      "y": 11825
+    },
+    {
+      "type": "scatter",
+      "tick": 363,
+      "slot": 7,
       "logs": [
         {"id": "log-08", "x": 9728, "y": 12800}
       ]
     },
     {
       "type": "bump",
-      "tick": 97,
-      "slots": [3, 6],
-      "x": 8111,
-      "y": 11078
-    },
-    {
-      "type": "bump",
-      "tick": 236,
-      "slots": [3, 6],
-      "x": 9505,
-      "y": 3639
-    },
-    {
-      "type": "scatter",
-      "tick": 236,
-      "slot": 6,
-      "logs": [
-        {"id": "log-05", "x": 10752, "y": 4608}
-      ]
-    },
-    {
-      "type": "deposit",
-      "tick": 289,
-      "slot": 5,
-      "count": 3,
-      "score": 3
-    },
-    {
-      "type": "bump",
-      "tick": 298,
-      "slots": [0, 1],
-      "x": 10817,
-      "y": 18834
-    },
-    {
-      "type": "scatter",
-      "tick": 298,
-      "slot": 0,
-      "logs": [
-        {"id": "log-07", "x": 10752, "y": 19968}
-      ]
-    },
-    {
-      "type": "scatter",
-      "tick": 298,
-      "slot": 1,
-      "logs": [
-        {"id": "log-09", "x": 10752, "y": 16896}
-      ]
-    },
-    {
-      "type": "deposit",
-      "tick": 303,
-      "slot": 2,
-      "count": 1,
-      "score": 1
-    },
-    {
-      "type": "bump",
-      "tick": 324,
-      "slots": [2, 5],
-      "x": 7989,
-      "y": 10003
-    },
-    {
-      "type": "deposit",
-      "tick": 331,
-      "slot": 4,
-      "count": 1,
-      "score": 1
-    },
-    {
-      "type": "bump",
-      "tick": 365,
-      "slots": [2, 7],
-      "x": 10977,
-      "y": 11774
-    },
-    {
-      "type": "scatter",
-      "tick": 365,
-      "slot": 7,
-      "logs": [
-        {"id": "log-09", "x": 9728, "y": 10752}
-      ]
-    },
-    {
-      "type": "bump",
-      "tick": 384,
-      "slots": [4, 6],
-      "x": 10222,
-      "y": 8640
-    },
-    {
-      "type": "scatter",
-      "tick": 384,
-      "slot": 6,
-      "logs": [
-        {"id": "log-05", "x": 10752, "y": 7680}
-      ]
-    },
-    {
-      "type": "bump",
-      "tick": 422,
+      "tick": 434,
       "slots": [6, 7],
-      "x": 10965,
-      "y": 12016
-    },
-    {
-      "type": "bump",
-      "tick": 454,
-      "slots": [2, 6],
-      "x": 10099,
-      "y": 13432
-    },
-    {
-      "type": "bump",
-      "tick": 484,
-      "slots": [2, 7],
       "x": 10977,
-      "y": 9900
-    },
-    {
-      "type": "bump",
-      "tick": 601,
-      "slots": [1, 6],
-      "x": 11653,
-      "y": 20412
+      "y": 12357
     },
     {
       "type": "scatter",
-      "tick": 601,
-      "slot": 1,
+      "tick": 434,
+      "slot": 6,
       "logs": [
-        {"id": "log-07", "x": 9728, "y": 19968}
+        {"id": "log-05", "x": 10752, "y": 10752}
       ]
+    },
+    {
+      "type": "bump",
+      "tick": 466,
+      "slots": [2, 7],
+      "x": 10706,
+      "y": 11766
+    },
+    {
+      "type": "scatter",
+      "tick": 466,
+      "slot": 2,
+      "logs": [
+        {"id": "log-08", "x": 9728, "y": 12800}
+      ]
+    },
+    {
+      "type": "deposit",
+      "tick": 540,
+      "slot": 3,
+      "count": 1,
+      "score": 1
+    },
+    {
+      "type": "bump",
+      "tick": 581,
+      "slots": [3, 5],
+      "x": 6274,
+      "y": 7129
     },
     {
       "type": "bump",
       "tick": 620,
       "slots": [2, 4],
       "x": 8227,
-      "y": 6282
+      "y": 6335
+    },
+    {
+      "type": "scatter",
+      "tick": 620,
+      "slot": 2,
+      "logs": [
+        {"id": "log-03", "x": 6656, "y": 6656}
+      ]
     },
     {
       "type": "scatter",
       "tick": 620,
       "slot": 4,
       "logs": [
-        {"id": "log-05", "x": 9728, "y": 7680}
+        {"id": "log-01", "x": 9728, "y": 6656}
       ]
     },
     {
       "type": "bump",
-      "tick": 650,
+      "tick": 668,
       "slots": [2, 4],
-      "x": 8167,
-      "y": 6465
+      "x": 7986,
+      "y": 6453
     },
     {
       "type": "bump",
-      "tick": 690,
+      "tick": 698,
       "slots": [3, 4],
-      "x": 5169,
-      "y": 5777
+      "x": 4631,
+      "y": 5172
     },
     {
       "type": "bump",
-      "tick": 724,
+      "tick": 723,
       "slots": [5, 7],
-      "x": 6035,
-      "y": 11741
+      "x": 6055,
+      "y": 11936
     },
     {
       "type": "scatter",
-      "tick": 724,
+      "tick": 723,
       "slot": 7,
       "logs": [
-        {"id": "log-09", "x": 6656, "y": 12800}
+        {"id": "log-05", "x": 6656, "y": 12800}
       ]
     },
     {
@@ -1442,40 +1368,72 @@
       "y": 23265
     },
     {
-      "type": "bump",
-      "tick": 953,
-      "slots": [1, 4],
-      "x": 5350,
-      "y": 23265
-    },
-    {
-      "type": "bump",
-      "tick": 983,
-      "slots": [4, 7],
-      "x": 5364,
-      "y": 23265
+      "type": "scatter",
+      "tick": 916,
+      "slot": 1,
+      "logs": [
+        {"id": "log-07", "x": 5632, "y": 23040}
+      ]
     },
     {
       "type": "scatter",
-      "tick": 983,
-      "slot": 7,
+      "tick": 916,
+      "slot": 4,
       "logs": [
-        {"id": "log-09", "x": 3584, "y": 23040}
+        {"id": "log-08", "x": 8704, "y": 23040}
       ]
     },
     {
       "type": "bump",
-      "tick": 1088,
-      "slots": [1, 7],
-      "x": 3088,
-      "y": 21039
+      "tick": 949,
+      "slots": [1, 4],
+      "x": 5598,
+      "y": 23265
     },
     {
       "type": "scatter",
-      "tick": 1088,
-      "slot": 1,
+      "tick": 949,
+      "slot": 4,
       "logs": [
-        {"id": "log-09", "x": 4608, "y": 20992}
+        {"id": "log-07", "x": 4608, "y": 22016}
+      ]
+    },
+    {
+      "type": "deposit",
+      "tick": 971,
+      "slot": 2,
+      "count": 2,
+      "score": 2
+    },
+    {
+      "type": "bump",
+      "tick": 982,
+      "slots": [4, 7],
+      "x": 5541,
+      "y": 23265
+    },
+    {
+      "type": "scatter",
+      "tick": 982,
+      "slot": 7,
+      "logs": [
+        {"id": "log-08", "x": 6656, "y": 23040},
+        {"id": "log-05", "x": 7680, "y": 23040}
+      ]
+    },
+    {
+      "type": "bump",
+      "tick": 1063,
+      "slots": [3, 5],
+      "x": 4991,
+      "y": 15582
+    },
+    {
+      "type": "scatter",
+      "tick": 1063,
+      "slot": 3,
+      "logs": [
+        {"id": "log-06", "x": 3584, "y": 15872}
       ]
     },
     {
@@ -1490,7 +1448,8 @@
       "tick": 1181,
       "slot": 0,
       "logs": [
-        {"id": "log-23", "x": 5632, "y": 22016}
+        {"id": "log-05", "x": 8704, "y": 23040},
+        {"id": "log-23", "x": 7680, "y": 22016}
       ]
     },
     {
@@ -1498,21 +1457,21 @@
       "tick": 1181,
       "slot": 7,
       "logs": [
-        {"id": "log-09", "x": 8704, "y": 22016}
+        {"id": "log-07", "x": 5632, "y": 23040}
       ]
     },
     {
       "type": "bump",
-      "tick": 1223,
+      "tick": 1221,
       "slots": [0, 1],
-      "x": 10545,
-      "y": 23265
+      "x": 10335,
+      "y": 22863
     },
     {
       "type": "bump",
       "tick": 1292,
       "slots": [1, 3],
-      "x": 8535,
+      "x": 8418,
       "y": 18124
     },
     {
@@ -1520,7 +1479,7 @@
       "tick": 1292,
       "slot": 3,
       "logs": [
-        {"id": "log-06", "x": 9728, "y": 18944}
+        {"id": "log-06", "x": 7680, "y": 18944}
       ]
     },
     {
@@ -1535,21 +1494,28 @@
       "tick": 1309,
       "slot": 6,
       "logs": [
-        {"id": "log-07", "x": 9728, "y": 9728}
+        {"id": "log-09", "x": 10752, "y": 9728}
       ]
     },
     {
       "type": "bump",
-      "tick": 1373,
+      "tick": 1372,
       "slots": [0, 3],
-      "x": 11107,
-      "y": 18940
+      "x": 11019,
+      "y": 19032
+    },
+    {
+      "type": "deposit",
+      "tick": 1394,
+      "slot": 5,
+      "count": 1,
+      "score": 1
     },
     {
       "type": "bump",
       "tick": 1521,
       "slots": [0, 7],
-      "x": 19568,
+      "x": 19477,
       "y": 17286
     },
     {
@@ -1557,9 +1523,9 @@
       "tick": 1521,
       "slot": 7,
       "logs": [
-        {"id": "log-24", "x": 17920, "y": 16896},
-        {"id": "log-26", "x": 19968, "y": 18944},
-        {"id": "log-09", "x": 19968, "y": 15872}
+        {"id": "log-24", "x": 20992, "y": 15872},
+        {"id": "log-26", "x": 17920, "y": 15872},
+        {"id": "log-23", "x": 20992, "y": 16896}
       ]
     },
     {
@@ -1574,65 +1540,61 @@
       "tick": 1619,
       "slot": 1,
       "logs": [
-        {"id": "log-23", "x": 7680, "y": 20992}
-      ]
-    },
-    {
-      "type": "bump",
-      "tick": 1666,
-      "slots": [3, 4],
-      "x": 7199,
-      "y": 21170
-    },
-    {
-      "type": "scatter",
-      "tick": 1666,
-      "slot": 3,
-      "logs": [
-        {"id": "log-06", "x": 7680, "y": 23040}
+        {"id": "log-07", "x": 7680, "y": 20992},
+        {"id": "log-06", "x": 5632, "y": 23040}
       ]
     },
     {
       "type": "scatter",
-      "tick": 1666,
+      "tick": 1619,
       "slot": 4,
       "logs": [
-        {"id": "log-23", "x": 7680, "y": 19968}
+        {"id": "log-08", "x": 8704, "y": 23040}
       ]
     },
     {
       "type": "bump",
-      "tick": 1702,
-      "slots": [0, 1],
-      "x": 9928,
-      "y": 23224
+      "tick": 1669,
+      "slots": [3, 4],
+      "x": 7325,
+      "y": 20981
     },
     {
       "type": "scatter",
-      "tick": 1702,
-      "slot": 1,
+      "tick": 1669,
+      "slot": 3,
       "logs": [
-        {"id": "log-06", "x": 10752, "y": 22016}
+        {"id": "log-05", "x": 5632, "y": 20992}
+      ]
+    },
+    {
+      "type": "scatter",
+      "tick": 1669,
+      "slot": 4,
+      "logs": [
+        {"id": "log-08", "x": 8704, "y": 20992}
       ]
     },
     {
       "type": "bump",
-      "tick": 1709,
-      "slots": [2, 5],
-      "x": 3345,
-      "y": 3103
+      "tick": 1751,
+      "slots": [0, 1],
+      "x": 10024,
+      "y": 23265
     },
     {
-      "type": "bump",
-      "tick": 1744,
-      "slots": [0, 1],
-      "x": 9370,
-      "y": 23265
+      "type": "scatter",
+      "tick": 1751,
+      "slot": 1,
+      "logs": [
+        {"id": "log-08", "x": 11776, "y": 23040},
+        {"id": "log-07", "x": 10752, "y": 22016}
+      ]
     },
     {
       "type": "finished",
       "tick": 1799,
-      "scores": [0, 0, 1, 0, 1, 3, 0, 0]
+      "scores": [0, 0, 2, 1, 1, 1, 0, 0]
     }
   ]
 }

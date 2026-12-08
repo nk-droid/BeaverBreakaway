@@ -151,4 +151,26 @@ describe('G01 collision with blocked water', () => {
     hold(rock, Compass.E, 10);
     assert.deepEqual(position(rock), [3 * 1024 - R, 6656]);
   });
+
+  it('glides around a slight corner clip via cardinal corner-assist while stopping dead on broad walls', () => {
+    // 1-tile corridor opening at (6, 5) between trees at (6, 4) and (6, 6).
+    const rows = ['', '', '', '', '......T', '', '......T'];
+    // Flush against column 6 on x = 6*1024 - R, clipping (6, 4) slightly by 200 units.
+    const topClip = createGame(makeManifest({ rows, start: at(6 * 1024 - R, 5 * 1024 + R - 200) }));
+    hold(topClip, Compass.E, 6);
+    assert.ok(topClip.state.playerX > 6 * 1024, 'guided cleanly into the 1-tile opening');
+    assert.ok(topClip.state.playerY >= 5 * 1024 + R);
+
+    // Symmetrically moving north into a south-east corner clip (water at (4, 5), open at (5, 5)).
+    const yRows = ['', '', '', '', '', '....~'];
+    const northClip = createGame(makeManifest({ rows: yRows, start: at(5 * 1024 + R - 180, 6 * 1024 + R) }));
+    hold(northClip, Compass.N, 6);
+    assert.ok(northClip.state.playerY < 6 * 1024, 'guided north past the corner clip');
+    assert.ok(northClip.state.playerX >= 5 * 1024 + R);
+
+    // Center hit > half-width on flat wall never triggers corner assist.
+    const flat = createGame(makeManifest({ rows: pondRows, start: center(7, 8) }));
+    hold(flat, Compass.E, 6);
+    assert.deepEqual(position(flat), [8 * 1024 - R, 8 * 1024 + 512]);
+  });
 });

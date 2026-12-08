@@ -1,11 +1,10 @@
 /**
  * Bumps (C7 step 3): overlapping boxes outside the lodge's safe radius
- * knock up to 3 logs off the back of each carrying beaver's train. The
- * logs land on legal tile centres at least a tile from the contact point
- * and outside the safe radius, locked for 9 ticks; both beavers wait 30
- * ticks before bumping again. Landings below are derived by hand from the
- * fixed offset table: log k of a bump on tick t aims at
- * contact + SCATTER_OFFSETS[(t + k) % 8] and takes the nearest legal centre.
+ * separate non-building beavers by bumpKnockback along their collision axis
+ * and knock up to 3 logs off the back of each carrying beaver's train. The
+ * logs fan outward along each beaver's bounce direction onto legal tile
+ * centres at least a tile from the contact point and outside the safe
+ * radius, locked for 9 ticks; both beavers wait 30 ticks before bumping again.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -73,9 +72,9 @@ describe('a bump scatters logs from each carrying beaver', () => {
           tick: 3,
           slot: 0,
           logs: [
-            { id: 'a-5', x: 11776, y: 8704 }, // aims (11520, 9216): a tie, the lower tile index wins
-            { id: 'a-4', x: 12800, y: 11776 },
-            { id: 'a-3', x: 10752, y: 9728 },
+            { id: 'a-5', x: 10752, y: 9728 },
+            { id: 'a-4', x: 10752, y: 11776 },
+            { id: 'a-3', x: 11776, y: 8704 },
           ],
         },
         {
@@ -83,8 +82,8 @@ describe('a bump scatters logs from each carrying beaver', () => {
           tick: 3,
           slot: 1,
           logs: [
-            { id: 'b-2', x: 12800, y: 9728 },
-            { id: 'b-1', x: 10752, y: 11776 },
+            { id: 'b-2', x: 12800, y: 11776 },
+            { id: 'b-1', x: 12800, y: 9728 },
           ],
         },
       ]
@@ -92,16 +91,34 @@ describe('a bump scatters logs from each carrying beaver', () => {
     const [a, b] = game.state.beavers;
     assert.deepEqual(a!.carried, ['a-1', 'a-2']);
     assert.deepEqual(b!.carried, []);
+    // Equal and opposite 256-unit knockback separates both non-building beavers.
+    assert.equal(a!.playerX, 11264 - LIVE_RULES.bumpKnockback);
+    assert.equal(b!.playerX, 11776 + LIVE_RULES.bumpKnockback);
     assert.deepEqual([a!.metrics.bumps, a!.metrics.logsLost, b!.metrics.bumps, b!.metrics.logsLost], [1, 3, 1, 2]);
     assert.ok(game.state.worldLogs.every((l) => l.lockedUntil === 3 + LIVE_RULES.scatterLockTicks));
     assertLegalLandings(game, events);
   });
 
-  it('waits out the 30-tick cooldown while the boxes keep overlapping', () => {
-    const game = createLiveGame(arena(), 2);
-    const events = playChecked(game, headOn(), 130);
-    assert.deepEqual(liveOfType(events, 'bump').map((bump) => bump.tick), [3, 33, 63, 93, 123]);
-    // The second bump takes the last two logs; later bumps have nothing to scatter.
+  it('waits out the 30-tick cooldown when beavers keep pushing together', () => {
+    // Pin slot 1 against water to the east (col 12) while slot 0 holds east into it:
+    // both separate slightly on bump, re-close while overlapping, and re-bump every 30 ticks.
+    const pocket = Array.from({ length: 12 }, (_, y) => (y === 10 ? '............~' : ''));
+    const game = createLiveGame(
+      makeManifest({
+        rows: pocket,
+        start: center(10, 10),
+        lodge: center(2, 2),
+        logs: [
+          ...['a-1', 'a-2', 'a-3', 'a-4', 'a-5'].map((id) => log(id, center(10, 10))),
+          ...['b-1', 'b-2'].map((id) => log(id, center(11, 10))),
+        ],
+      }),
+      2
+    );
+    const sustained: SlotFrames[] = [new Script().move(Compass.E, 45).done(), new Script().done()];
+    const events = playChecked(game, sustained, 130);
+    const ticks = liveOfType(events, 'bump').map((bump) => bump.tick);
+    assert.deepEqual(ticks, [3, 33, 63, 93, 123]);
     assert.deepEqual(
       liveOfType(events, 'scatter').map((scatter) => [scatter.tick, scatter.slot, scatter.logs.map((l) => l.id)]),
       [
@@ -110,9 +127,37 @@ describe('a bump scatters logs from each carrying beaver', () => {
         [33, 0, ['a-2', 'a-1']],
       ]
     );
-    // Set to 30 on tick 123, then one less at the end of ticks 123..129.
     assert.deepEqual(game.state.beavers.map((beaver) => beaver.bumpCooldown), [23, 23]);
     assertLegalLandings(game, events);
+  });
+
+  it('keeps knockback terrain-safe against water and leaves constructing builders anchored', () => {
+    // Water immediately east of slot 1 (col 12), and west of slot 0 (col 9).
+    const wallRows = Array.from({ length: 12 }, (_, y) => (y === 10 ? '.........~..~' : ''));
+    const walled = createLiveGame(makeManifest({ rows: wallRows, start: center(10, 10), lodge: center(2, 2) }), 2);
+    playChecked(walled, headOn(), 5);
+    const [wa, wb] = walled.state.beavers;
+    assert.ok(wa!.playerX >= 10 * 1024 + 287 && wb!.playerX <= 12 * 1024 - 287, 'knockback stops flush at water');
+
+    // A beaver actively constructing a bridge is not pushed off its anchor while the moving beaver recoils.
+    const bridgeGame = createLiveGame(
+      makeManifest({
+        rows: Array.from({ length: 12 }, (_, y) => (y === 10 ? '............~' : '')),
+        start: center(10, 10),
+        lodge: center(2, 2),
+        logs: ['b-1', 'b-2'].map((id) => log(id, center(11, 10))),
+        bridges: [{ id: 'br-1', cost: 2, cells: [10 * 24 + 12], anchors: [center(11, 10), center(13, 10)] }],
+      }),
+      2
+    );
+    const frames: SlotFrames[] = [
+      new Script().idle(1).move(Compass.E, 3).done(),
+      new Script().build().idle(3).done(),
+    ];
+    const events = playChecked(bridgeGame, frames, 7);
+    assert.equal(liveOfType(events, 'bump').length, 1);
+    assert.equal(bridgeGame.state.beavers[1]!.playerX, 11776, 'builder remains anchored');
+    assert.ok(bridgeGame.state.beavers[0]!.playerX < 11264, 'attacker recoils back');
   });
 
   it('bumps beavers with empty trains without scattering anything', () => {
@@ -158,17 +203,17 @@ describe('a bump scatters logs from each carrying beaver', () => {
 
 describe('the bump victim cannot re-grab instantly', () => {
   it('reaches its scattered log on tick 11 but can only take it on tick 12', () => {
-    // Slot 1 waits two samples, then heads north-east straight at b-2 (12800, 9728).
+    // Slot 1 bounces east to 12032, waits one more sample, then heads north at b-1 (12800, 9728).
     const victim = new Script().idle(2).move(Compass.NE, 4).done();
     const game = createLiveGame(arena(), 2);
     const frames = headOn(victim);
     const early = liveAdvanceTo(game, frames, 12);
-    assert.deepEqual(liveOfType(early, 'pickup').filter((p) => p.logId === 'b-2' && p.tick > 3), []);
+    assert.deepEqual(liveOfType(early, 'pickup').filter((p) => p.logId === 'b-1' && p.tick > 3), []);
     const b = game.state.beavers[1]!;
     assert.ok((b.playerX - 12800) ** 2 + (b.playerY - 9728) ** 2 <= 717 ** 2, 'in reach on tick 11');
-    assert.equal(game.state.worldLogs.find((l) => l.id === 'b-2')?.lockedUntil, 12);
+    assert.equal(game.state.worldLogs.find((l) => l.id === 'b-1')?.lockedUntil, 12);
     assert.deepEqual(stepLiveGame(game, [null, frames[1]![4]!]), [
-      { type: 'pickup', tick: 12, slot: 1, logId: 'b-2', carried: 1 },
+      { type: 'pickup', tick: 12, slot: 1, logId: 'b-1', carried: 1 },
     ]);
   });
 

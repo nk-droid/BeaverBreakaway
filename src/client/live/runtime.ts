@@ -513,7 +513,7 @@ export class LiveRuntime implements SceneRuntime {
         const toast = { icon: 'bump' as const, text: lostN > 0 ? `−${lostN}` : theirN > 0 ? `${theirN} loose` : 'Bump!' };
         if (!quiet) {
           this.hooks.hud.announce(text, toast);
-          sfx.buildFail();
+          sfx.bump(lostN + theirN);
         }
       }
     }

@@ -97,11 +97,56 @@ export const moveBox = (
     const top = Math.floor((ny - r) / size);
     const bottom = Math.floor((ny + r - 1) / size);
     nx = resolveAxis(nx, dx, r, size, (col) => columnBlocked(blocked, side, col, top, bottom));
+    // Corner assist on pure cardinal X movement: when grazing one blocked corner by <= half-width,
+    // glide smoothly toward the adjacent open lane without ever overlapping blocked terrain.
+    if (dy === 0 && nx !== x + dx && top < bottom) {
+      const hitCol = dx > 0 ? Math.floor((nx + r) / size) : Math.floor((nx - r - 1) / size);
+      const topBlocked = isBlocked(blocked, side, hitCol, top);
+      const botBlocked = isBlocked(blocked, side, hitCol, bottom);
+      if (topBlocked !== botBlocked) {
+        const left = Math.floor((nx - r) / size);
+        const right = Math.floor((nx + r - 1) / size);
+        const speed = Math.abs(dx);
+        if (topBlocked) {
+          const overlap = (top + 1) * size - (ny - r);
+          if (overlap > 0 && overlap <= r) {
+            ny = resolveAxis(ny, Math.min(speed, overlap), r, size, (row) => rowBlocked(blocked, side, row, left, right));
+          }
+        } else {
+          const overlap = ny + r - bottom * size;
+          if (overlap > 0 && overlap <= r) {
+            ny = resolveAxis(ny, -Math.min(speed, overlap), r, size, (row) => rowBlocked(blocked, side, row, left, right));
+          }
+        }
+      }
+    }
   }
   if (dy !== 0) {
     const left = Math.floor((nx - r) / size);
     const right = Math.floor((nx + r - 1) / size);
     ny = resolveAxis(ny, dy, r, size, (row) => rowBlocked(blocked, side, row, left, right));
+    // Corner assist on pure cardinal Y movement.
+    if (dx === 0 && ny !== y + dy && left < right) {
+      const hitRow = dy > 0 ? Math.floor((ny + r) / size) : Math.floor((ny - r - 1) / size);
+      const leftBlocked = isBlocked(blocked, side, left, hitRow);
+      const rightBlocked = isBlocked(blocked, side, right, hitRow);
+      if (leftBlocked !== rightBlocked) {
+        const top = Math.floor((ny - r) / size);
+        const bottom = Math.floor((ny + r - 1) / size);
+        const speed = Math.abs(dy);
+        if (leftBlocked) {
+          const overlap = (left + 1) * size - (nx - r);
+          if (overlap > 0 && overlap <= r) {
+            nx = resolveAxis(nx, Math.min(speed, overlap), r, size, (col) => columnBlocked(blocked, side, col, top, bottom));
+          }
+        } else {
+          const overlap = nx + r - right * size;
+          if (overlap > 0 && overlap <= r) {
+            nx = resolveAxis(nx, -Math.min(speed, overlap), r, size, (col) => columnBlocked(blocked, side, col, top, bottom));
+          }
+        }
+      }
+    }
   }
   const span = side * size;
   return { x: clamp(nx, r, span - r), y: clamp(ny, r, span - r) };

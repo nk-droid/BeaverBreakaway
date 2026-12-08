@@ -20,7 +20,7 @@ const clamp01 = (t: number): number => Math.max(0, Math.min(1, t));
 // ------------------------------------------------------------------ bonk
 
 /** The bonk lasts this long; textures are BONK.res px per design unit, centred. */
-export const BONK = { ms: 450, res: 2, star: 56, puff: 30 } as const;
+export const BONK = { ms: 450, res: 2, star: 56, puff: 30, ring: 96 } as const;
 
 /** An eight-point impact star: cream rays over a gold core, a dark outline and a white flash. */
 export const paintBonkStar = (): HTMLCanvasElement => {
@@ -41,20 +41,58 @@ export const paintBonkStar = (): HTMLCanvasElement => {
     ctx.closePath();
   };
   ctx.lineJoin = 'round';
-  star(25, 12, 8, -Math.PI / 2);
-  ctx.lineWidth = 4;
+  star(26, 11.5, 8, -Math.PI / 2);
+  ctx.lineWidth = 4.2;
   ctx.strokeStyle = P.ink;
   ctx.stroke();
   ctx.fillStyle = '#fff6e3';
   ctx.fill();
-  star(17, 8.5, 8, -Math.PI / 2 + Math.PI / 8);
+  star(18.5, 8.5, 8, -Math.PI / 2 + Math.PI / 8);
   ctx.fillStyle = linear(ctx, x - 14, y - 14, x + 14, y + 14, [
-    [0, '#ffe08a'],
-    [1, '#e8902e'],
+    [0, '#ffe48f'],
+    [1, '#e87f24'],
   ]);
   ctx.fill();
-  ellipse(ctx, x - 2, y - 2, 5.5, 5, '#ffffff');
+  ellipse(ctx, x - 1.5, y - 1.5, 6.5, 5.8, '#ffffff');
   performance.measure?.('bb-bonk-star', { start });
+  return c;
+};
+
+/** An expanding warm shockwave ring centred on a bump contact point. */
+export const paintBonkRing = (): HTMLCanvasElement => {
+  const size = BONK.ring;
+  const [c, ctx] = canvas(size * BONK.res, size * BONK.res);
+  ctx.scale(BONK.res, BONK.res);
+  const half = size / 2;
+  ctx.beginPath();
+  ctx.arc(half, half, half - 6, 0, Math.PI * 2);
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = P.ink;
+  ctx.stroke();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffe599';
+  ctx.stroke();
+  return c;
+};
+
+/** A subtle dashed ring showing the lodge no-bump sanctuary radius in live matches. */
+export const paintSafeZoneRing = (radiusPx: number): HTMLCanvasElement => {
+  const pad = 8;
+  const size = Math.ceil((radiusPx + pad) * 2);
+  const [c, ctx] = canvas(size, size);
+  const half = size / 2;
+  ctx.save();
+  ctx.setLineDash([10, 8]);
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(43, 26, 14, 0.35)';
+  ctx.beginPath();
+  ctx.arc(half, half, radiusPx, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 246, 227, 0.85)';
+  ctx.stroke();
+  ctx.restore();
   return c;
 };
 
@@ -75,10 +113,13 @@ export const paintBonkPuff = (): HTMLCanvasElement => {
 
 export type BonkFrame = {
   star: { scale: number; alpha: number; rotation: number };
+  ring: { scale: number; alpha: number };
   /** Puffs relative to the contact point, in world px, pushed out along the bump. */
   puffs: { dx: number; dy: number; scale: number; alpha: number }[];
   /** How far (world px) to nudge each beaver's sprite away from the contact: a along -axis, b along +axis. */
   recoil: number;
+  /** Initial impact flash weight (1 -> 0 over the first ~140 ms). */
+  flash: number;
   done: boolean;
 };
 
@@ -91,21 +132,35 @@ export const bonkFrame = (elapsedMs: number, reduced: boolean, axis: Point = { x
   const t = clamp01(elapsedMs / BONK.ms);
   const done = elapsedMs >= BONK.ms;
   const fade = t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3;
-  if (reduced) return { star: { scale: 1, alpha: done ? 0 : fade, rotation: 0 }, puffs: [], recoil: 0, done };
+  if (reduced) {
+    return {
+      star: { scale: 1, alpha: done ? 0 : fade, rotation: 0 },
+      ring: { scale: 1, alpha: done ? 0 : fade * 0.5 },
+      puffs: [],
+      recoil: 0,
+      flash: 0,
+      done,
+    };
+  }
   const len = Math.hypot(axis.x, axis.y) || 1;
   const ax = axis.x / len;
   const ay = axis.y / len;
-  // Pop: 0.4 -> 1.18 over the first quarter, settle to 1.
-  const pop = t < 0.25 ? 0.4 + (1.18 - 0.4) * (t / 0.25) : 1.18 - 0.18 * Math.min(1, (t - 0.25) / 0.2);
-  const out = 6 + 20 * Math.sqrt(t);
+  // Pop: 0.4 -> 1.24 over the first quarter, settle to 1.
+  const pop = t < 0.25 ? 0.4 + (1.24 - 0.4) * (t / 0.25) : 1.24 - 0.24 * Math.min(1, (t - 0.25) / 0.2);
+  const out = 6 + 24 * Math.sqrt(t);
   const puffs = [-1, 1].map((side) => ({
     dx: side * ax * out,
     dy: side * ay * out,
-    scale: 0.6 + 0.7 * t,
-    alpha: done ? 0 : 0.85 * (1 - t),
+    scale: 0.65 + 0.75 * t,
+    alpha: done ? 0 : 0.88 * (1 - t),
   }));
-  const recoil = t < 0.5 ? Math.sin((t / 0.5) * Math.PI) * 5 : 0;
-  return { star: { scale: pop, alpha: done ? 0 : fade, rotation: t * 0.35 }, puffs, recoil, done };
+  const recoil = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) * 9 : 0;
+  const ring = {
+    scale: 0.35 + 0.95 * Math.sqrt(t),
+    alpha: done ? 0 : 0.9 * (1 - t),
+  };
+  const flash = t < 0.32 ? 1 - t / 0.32 : 0;
+  return { star: { scale: pop, alpha: done ? 0 : fade, rotation: t * 0.4 }, ring, puffs, recoil, flash, done };
 };
 
 // ------------------------------------------------------------------ scatter

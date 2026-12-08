@@ -1,8 +1,8 @@
 import type * as Phaser from 'phaser';
-import type { LiveEvent, LiveGameState } from '../../shared/contracts/live.ts';
+import { LIVE_RULES, type LiveEvent, type LiveGameState } from '../../shared/contracts/live.ts';
 import type { BridgeSpec, DailyManifest } from '../../shared/contracts/manifest.ts';
 import { BEAVER, BEAVER_POSE, beaverFrame, bridgeBox, facingAngle, LOG, TILE_PX, unitsToPx, viewOf, WORLD_PX } from '../game/art.ts';
-import { BONK, bonkFrame, paintBonkPuff, paintBonkStar, paintTakenBadge, scatterArc, scatterFrame, takenBadgeFrame, type ScatterArc } from '../game/art/bumps.ts';
+import { BONK, bonkFrame, paintBonkPuff, paintBonkRing, paintBonkStar, paintSafeZoneRing, paintTakenBadge, scatterArc, scatterFrame, takenBadgeFrame, type ScatterArc } from '../game/art/bumps.ts';
 import { paintNameTag, releaseNameTags, stackTags, TAG_LIFT, type TagSize } from '../game/art/nametags.ts';
 import { sceneArt } from '../game/art/prepaint.ts';
 import { ME_RING, meRingPulse, paintMeRing, paintRivalAtlas, releaseRivalAtlases } from '../game/art/rivals.ts';
@@ -67,7 +67,15 @@ type Rival = {
 };
 
 type Tag = { slot: number; img: Phaser.GameObjects.Image };
-type Bonk = { at: { x: number; y: number }; axis: { x: number; y: number }; slots: [number, number]; startMs: number; star: Phaser.GameObjects.Image; puffs: Phaser.GameObjects.Image[] };
+type Bonk = {
+  at: { x: number; y: number };
+  axis: { x: number; y: number };
+  slots: [number, number];
+  startMs: number;
+  star: Phaser.GameObjects.Image;
+  ring: Phaser.GameObjects.Image;
+  puffs: Phaser.GameObjects.Image[];
+};
 type Flight = { arc: ScatterArc; startMs: number; img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
 type Taken = { spec: BridgeSpec; x: number; y: number; img: Phaser.GameObjects.Image | null; builder: number };
 
@@ -85,6 +93,7 @@ export class LiveBeaversView implements SceneExtension {
   private ring!: Phaser.GameObjects.Image;
   private readonly tags: Tag[] = [];
   private readonly bonks: Bonk[] = [];
+  private readonly rivalFlash = new Map<number, number>();
   private readonly flying = new Map<string, Flight>();
   private readonly taken: Taken[] = [];
   private pending: LiveEvent[] = [];
@@ -165,6 +174,17 @@ export class LiveBeaversView implements SceneExtension {
     }
     this.texture('bb-bonk-star', paintBonkStar);
     this.texture('bb-bonk-puff', paintBonkPuff);
+    this.texture('bb-bonk-ring', paintBonkRing);
+    const safeRadiusPx = unitsToPx(LIVE_RULES.lodgeSafeRadius);
+    const safeKey = `bb-safe-ring-${Math.round(safeRadiusPx)}`;
+    scene.add
+      .image(
+        unitsToPx(this.source.manifest.lodge.positionX),
+        unitsToPx(this.source.manifest.lodge.positionY),
+        this.texture(safeKey, () => paintSafeZoneRing(safeRadiusPx))
+      )
+      .setDepth(kit.depth.ring - 0.1)
+      .setAlpha(0.32);
     this.off = this.source.onLiveEvents((events) => this.pending.push(...events));
   }
 
@@ -174,8 +194,13 @@ export class LiveBeaversView implements SceneExtension {
     const now = performance.now();
     const a = Math.min(1, Math.max(0, alpha));
 
-    for (const event of this.pending.splice(0)) this.begin(event, state, now);
+    const pendingEvents = this.pending.splice(0);
+    for (const event of pendingEvents) this.begin(event, pendingEvents, state, now);
     const recoil = this.stepBonks(now, reduced);
+    const myRecoil = recoil.get(this.source.mySlot) ?? { x: 0, y: 0 };
+    this.kit.setPlayerRecoil?.(myRecoil.x, myRecoil.y);
+    const meState = state.beavers[this.source.mySlot];
+    this.kit.setPlayerCooldown?.((meState?.bumpCooldown ?? 0) / LIVE_RULES.bumpCooldownTicks);
 
     // Mine: the ground ring under the scene's own beaver (where the scene drew it).
     const drawn = this.kit.player?.() ?? null;
@@ -234,10 +259,20 @@ export class LiveBeaversView implements SceneExtension {
             : BEAVER_POSE.idle;
       const push = recoil.get(rival.slot) ?? { x: 0, y: 0 };
       const k = this.kit.scale.beaver / BEAVER.res;
+      const flash = Math.max(0, (this.rivalFlash.get(rival.slot) ?? 0) - delta);
+      if (flash > 0) {
+        this.rivalFlash.set(rival.slot, flash);
+        rival.body.setTint(0xffdf85);
+      } else {
+        this.rivalFlash.delete(rival.slot);
+        rival.body.clearTint();
+      }
+      const rivalAlpha = beaver.bumpCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
       rival.body
         .setFrame(beaverFrame(viewOf(rival.angle), pose))
         .setPosition(nx + push.x, ny + push.y)
         .setScale(k * (1 - sq * 0.55), k * (1 + sq))
+        .setAlpha(rivalAlpha)
         .setDepth(this.kit.sortedDepth(ny) + 0.0005);
       const side = Math.abs(Math.cos(rival.angle));
       const rise = 1 - sq * 1.1;
@@ -266,16 +301,35 @@ export class LiveBeaversView implements SceneExtension {
     this.drawTaken(state, time, reduced);
   }
 
-  private begin(event: LiveEvent, state: LiveGameState, now: number): void {
+  private begin(event: LiveEvent, batch: readonly LiveEvent[], state: LiveGameState, now: number): void {
     if (event.type !== 'bump') return;
     this.drawnBumps += 1;
+    const reduced = this.kit.reducedMotion();
     const a = state.beavers[event.slots[0]];
     const b = state.beavers[event.slots[1]];
     const axis = a && b ? { x: b.playerX - a.playerX, y: b.playerY - a.playerY } : { x: 1, y: 0 };
     const at = { x: unitsToPx(event.x), y: unitsToPx(event.y) };
+    const ring = this.scene.add.image(at.x, at.y, 'bb-bonk-ring').setDepth(this.kit.depth.fx - 0.2);
     const star = this.scene.add.image(at.x, at.y - 30, 'bb-bonk-star').setDepth(this.kit.depth.fx);
     const puffs = [0, 1].map(() => this.scene.add.image(at.x, at.y, 'bb-bonk-puff').setDepth(this.kit.depth.fx - 0.5));
-    this.bonks.push({ at, axis, slots: event.slots, startMs: now, star, puffs });
+    this.bonks.push({ at, axis, slots: event.slots, startMs: now, star, ring, puffs });
+
+    for (const s of event.slots) {
+      this.rivalFlash.set(s, 140);
+      if (!reduced) {
+        const rival = this.rivals.find((r) => r.slot === s);
+        rival?.squash.kick(-2.2);
+      }
+    }
+    this.kit.burstAt?.('bb-spark', at.x, at.y - 12, reduced ? 2 : 7, 175, 420, 0.9);
+    this.kit.burstAt?.('bb-chip', at.x, at.y, reduced ? 1 : 4, 130, 380, 0.85);
+    if (event.slots.includes(this.source.mySlot)) {
+      this.kit.kickPlayer?.(-2.2, 140, 0.004, 150);
+      const lost = batch.find((e) => e.type === 'scatter' && e.tick === event.tick && e.slot === this.source.mySlot);
+      const lostN = lost?.type === 'scatter' ? lost.logs.length : 0;
+      if (lostN > 0) this.kit.floatingLabel?.(`-${lostN}`, at.x, at.y - 42, 950, 38);
+      else this.kit.floatingLabel?.('BONK!', at.x, at.y - 42, 750, 28);
+    }
   }
 
   /** Advances every bonk; returns each rival's recoil offset (world px). */
@@ -286,11 +340,13 @@ export class LiveBeaversView implements SceneExtension {
       const frame = bonkFrame(now - bonk.startMs, reduced, bonk.axis);
       if (frame.done) {
         bonk.star.destroy();
+        bonk.ring.destroy();
         for (const p of bonk.puffs) p.destroy();
         this.bonks.splice(i, 1);
         continue;
       }
       bonk.star.setScale(frame.star.scale / BONK.res).setAlpha(frame.star.alpha).setRotation(frame.star.rotation);
+      bonk.ring.setScale(frame.ring.scale / BONK.res).setAlpha(frame.ring.alpha);
       bonk.puffs.forEach((img, j) => {
         const puff = frame.puffs[j];
         if (!puff) {
@@ -361,6 +417,8 @@ export class LiveBeaversView implements SceneExtension {
     const current = new Map(this.source.flights().map((f) => [f.id, f]));
     for (const [id, flight] of this.flying) {
       if (current.has(id)) continue;
+      this.kit.burstAt?.('bb-puff', flight.arc.to.x, flight.arc.to.y, reduced ? 1 : 3, 55, 320, 0.7);
+      this.kit.burstAt?.('bb-ring', flight.arc.to.x, flight.arc.to.y, 1, 0, 360, 0.7);
       flight.img.destroy();
       flight.shadow.destroy();
       this.flying.delete(id);

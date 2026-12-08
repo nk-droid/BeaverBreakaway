@@ -1,7 +1,9 @@
 import * as Phaser from 'phaser';
 import type { GameEvent } from '../../shared/contracts/engine.ts';
 import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
+import { Tile } from '../../shared/contracts/rules.ts';
 import { buildTarget } from '../../shared/game/index.ts';
+import { sfx } from './audio.ts';
 import {
   BEAVER,
   BEAVER_POSE,
@@ -241,6 +243,13 @@ export class RiverScene extends Phaser.Scene {
   /** 0..1 since the home arrow or the edge pin appeared (they ease in). */
   private arrowFade = 0;
   private pinFade = 0;
+  private playerRecoil = { x: 0, y: 0 };
+  private playerFlashMs = 0;
+  private playerCooldown = 0;
+  private prevEnginePos: { x: number; y: number; tick: number } | null = null;
+  private wallBumpAt = 0;
+  private wallSlideAt = 0;
+  private wasWallBlocked = false;
 
   constructor(runtime: SceneRuntime, options: SceneOptions) {
     super({ key: 'river' });
@@ -427,6 +436,29 @@ export class RiverScene extends Phaser.Scene {
       reducedMotion: () => this.reduced,
       pixelRatio: () => this.options.pixelRatio?.() ?? 1,
       player: () => this.lastPose,
+      setPlayerRecoil: (x, y) => {
+        this.playerRecoil = { x, y };
+      },
+      kickPlayer: (squash, shakeMs = 0, shakeIntensity = 0.003, flashMs = 0) => {
+        if (!this.reduced) {
+          this.squash.kick(squash);
+          if (shakeMs > 0) this.cameras.main.shake(shakeMs, shakeIntensity);
+        }
+        if (flashMs > 0) this.playerFlashMs = Math.max(this.playerFlashMs, flashMs);
+      },
+      setPlayerCooldown: (fraction) => {
+        this.playerCooldown = Math.max(0, Math.min(1, fraction));
+      },
+      burstAt: (key, x, y, count, speed, life, scale = 1) => {
+        if (key === 'bb-ring') {
+          for (let i = 0; i < count; i += 1) this.spawn('bb-ring', x, y, 0, 0, life, scale * 0.5, scale * 1.9, 0, 0.85);
+          return;
+        }
+        this.burst(key, x, y, this.reduced ? Math.min(1, count) : count, speed, life, scale);
+      },
+      floatingLabel: (text, x, y, life = 1100, size = 34) => {
+        this.label(text, x, y, life, size);
+      },
     });
     this.draw(1, 0, 0);
   }
@@ -727,18 +759,30 @@ export class RiverScene extends Phaser.Scene {
       if (!reduced && !constructing && Math.abs(this.squash.value) < 0.03) this.squash.kick(walking ? 1.2 : -1.4);
     }
     const sq = reduced ? 0 : this.squash.step(delta);
+    const drawX = px.x + this.playerRecoil.x;
+    const drawY = px.y + this.playerRecoil.y;
     const k = S.beaver / BEAVER.res;
+    if (this.playerFlashMs > 0) {
+      this.playerFlashMs = Math.max(0, this.playerFlashMs - delta);
+      this.beaver.setTint(0xffdf85);
+    } else {
+      this.beaver.clearTint();
+    }
+    const cooldownAlpha =
+      this.playerCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
     this.beaver
       .setFrame(beaverFrame(view, pose8))
-      .setPosition(px.x, px.y)
+      .setPosition(drawX, drawY)
       .setScale(k * (1 - breathe * 0.5 - sq * 0.55), k * (1 + breathe + sq))
-      .setDepth(sortedDepth(px.y) + 0.001);
+      .setAlpha(cooldownAlpha)
+      .setDepth(sortedDepth(drawY) + 0.001);
     // Its shadow: long when side-on, short and deep when facing up or down the screen;
     // smaller as the body rises (a stretch or a passing stride), wider as it squashes.
     const side = Math.abs(Math.cos(this.angle));
     const rise = 1 - sq * 1.1 - up * 0.04;
-    this.beaverShadow.setPosition(px.x + 4, px.y + 3).setScale((0.8 + 0.6 * side) * rise, (1.25 - 0.25 * side) * rise);
-    this.beaverAO.setPosition(px.x + 2, px.y + 4).setScale((0.5 + 0.3 * side) * rise, 0.42 * rise);
+    this.beaverShadow.setPosition(drawX + 4, drawY + 3).setScale((0.8 + 0.6 * side) * rise, (1.25 - 0.25 * side) * rise);
+    this.beaverAO.setPosition(drawX + 2, drawY + 4).setScale((0.5 + 0.3 * side) * rise, 0.42 * rise);
+    this.stepTerrainCollisionFeedback(time, px);
     this.lastPose = px;
 
     // Camera: the full view on big fields; on small ones it follows the beaver (D-039).
@@ -1058,6 +1102,94 @@ export class RiverScene extends Phaser.Scene {
       } else if (view.fromEnd) img.setCrop(0, s1 - shown, w, h - (s1 - shown));
       else img.setCrop(0, 0, w, s0 + shown);
     }
+  }
+
+  /** Emits subtle ripples or foliage chips/dust when colliding with or sliding against blocked terrain. */
+  private stepTerrainCollisionFeedback(time: number, px: { x: number; y: number }): void {
+    const game = this.runtime.driver.game;
+    const { state, context } = game;
+    const { rules, blocked, manifest } = context;
+    if (this.prevEnginePos === null || state.tick === this.prevEnginePos.tick) {
+      if (this.prevEnginePos === null) this.prevEnginePos = { x: state.playerX, y: state.playerY, tick: state.tick };
+      return;
+    }
+    const dxActual = state.playerX - this.prevEnginePos.x;
+    const dyActual = state.playerY - this.prevEnginePos.y;
+    const ticks = Math.max(1, state.tick - this.prevEnginePos.tick);
+    this.prevEnginePos = { x: state.playerX, y: state.playerY, tick: state.tick };
+
+    if (state.finished || state.construction !== null || state.direction === rules.idleDirection) {
+      this.wasWallBlocked = false;
+      return;
+    }
+    const vec = rules.directions[state.direction];
+    if (!vec) {
+      this.wasWallBlocked = false;
+      return;
+    }
+
+    const r = rules.playerRadius;
+    const size = rules.tileSize;
+    const side = rules.worldTiles;
+    const blockedX = vec[0] !== 0 && Math.abs(dxActual) < Math.abs(vec[0]) * ticks * 0.45;
+    const blockedY = vec[1] !== 0 && Math.abs(dyActual) < Math.abs(vec[1]) * ticks * 0.45;
+    if (!blockedX && !blockedY) {
+      this.wasWallBlocked = false;
+      return;
+    }
+
+    // Identify the blocked tile ahead on the halted axis so water splatters and wood/stone puffs.
+    let hitCol = Math.floor(state.playerX / size);
+    let hitRow = Math.floor(state.playerY / size);
+    if (blockedX) {
+      hitCol = Math.floor((state.playerX + Math.sign(vec[0]) * (r + 2)) / size);
+      const top = Math.floor((state.playerY - r) / size);
+      const bottom = Math.floor((state.playerY + r - 1) / size);
+      for (let row = top; row <= bottom; row += 1) {
+        if (hitCol >= 0 && hitCol < side && row >= 0 && row < side && blocked[row * side + hitCol] === 1) {
+          hitRow = row;
+          break;
+        }
+      }
+    } else {
+      hitRow = Math.floor((state.playerY + Math.sign(vec[1]) * (r + 2)) / size);
+      const left = Math.floor((state.playerX - r) / size);
+      const right = Math.floor((state.playerX + r - 1) / size);
+      for (let col = left; col <= right; col += 1) {
+        if (col >= 0 && col < side && hitRow >= 0 && hitRow < side && blocked[hitRow * side + col] === 1) {
+          hitCol = col;
+          break;
+        }
+      }
+    }
+    const inWorld = hitCol >= 0 && hitCol < side && hitRow >= 0 && hitRow < side;
+    const tile = inWorld ? manifest.world.tiles[hitRow * side + hitCol] : Tile.ROCK;
+    const isWater = tile === Tile.WATER;
+    const cx = px.x + (blockedX ? Math.sign(vec[0]) * 16 : 0);
+    const cy = px.y + (blockedY ? Math.sign(vec[1]) * 16 : 0);
+    const sliding = (blockedX && Math.abs(dyActual) > 0) || (blockedY && Math.abs(dxActual) > 0);
+    const reduced = this.reduced;
+
+    if (!this.wasWallBlocked && time - this.wallBumpAt > 360) {
+      this.wallBumpAt = time;
+      if (!reduced) this.squash.kick(-0.9);
+      if (isWater) {
+        this.spawn('bb-ring', cx, cy, 0, 0, 520, 0.45, 1.5, 0, 0.85);
+        this.burst('bb-drop', cx, cy, reduced ? 1 : 4, 110, 420, 0.9);
+      } else {
+        this.burst('bb-puff', cx, cy, reduced ? 1 : 2, 55, 360, 0.95);
+        this.burst('bb-chip', cx, cy, reduced ? 1 : 3, 95, 380, 0.85);
+      }
+      sfx.wallBump(isWater);
+    } else if (sliding && !reduced && time - this.wallSlideAt > 180) {
+      this.wallSlideAt = time;
+      if (isWater) {
+        this.spawn('bb-ring', cx, cy, 0, 0, 420, 0.3, 1.1, 0, 0.65);
+      } else {
+        this.burst('bb-puff', cx, cy, 1, 35, 300, 0.7);
+      }
+    }
+    this.wasWallBlocked = true;
   }
 
   // ---------------------------------------------------------------- effects

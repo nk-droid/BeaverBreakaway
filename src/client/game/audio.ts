@@ -116,6 +116,25 @@ export const sfx = {
     });
   },
   buildFail: () => tone(240, 170, 0.14, 'sine', 0.07),
+  /** Tactile bump thud with descending wood clatter for any scattered logs. */
+  bump: (logsDropped: number) => {
+    tone(185, 68, 0.14, 'triangle', 0.11);
+    noise(1500, 0.06, 0.065);
+    const clatter = Math.min(3, logsDropped);
+    for (let i = 0; i < clatter; i += 1) {
+      tone(520 - i * 75, 290 - i * 40, 0.07, 'triangle', 0.055, 0.045 + i * 0.055);
+    }
+  },
+  /** Soft terrain collision feedback (water splash vs wood/stone thud). */
+  wallBump: (water: boolean) => {
+    if (water) {
+      tone(300, 460, 0.09, 'sine', 0.04);
+      noise(1800, 0.055, 0.03);
+    } else {
+      tone(135, 76, 0.08, 'triangle', 0.045);
+      noise(750, 0.04, 0.03);
+    }
+  },
   bridgeOpen: () => {
     tone(392, 784, 0.32, 'sine', 0.07);
     tone(588, 1176, 0.32, 'triangle', 0.035, 0.05);

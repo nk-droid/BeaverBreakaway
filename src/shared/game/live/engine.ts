@@ -58,6 +58,47 @@ export const SCATTER_OFFSETS: readonly (readonly [number, number])[] = [
 
 const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const squared = (dx: number, dy: number): number => dx * dx + dy * dy;
+const sign = (v: number): number => (v > 0 ? 1 : v < 0 ? -1 : 0);
+
+/** Eight-way unit knockback vector along the pair separation axis (a -> b). */
+const knockbackVector = (a: LiveBeaverState, b: LiveBeaverState): Point => {
+  let dx = b.playerX - a.playerX;
+  const dy = b.playerY - a.playerY;
+  if (dx === 0 && dy === 0) dx = 1;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  const mag = LIVE_RULES.bumpKnockback;
+  const diag = Math.round((mag * 181) / 256);
+  if (ax >= ay * 2) return { x: sign(dx) * mag, y: 0 };
+  if (ay >= ax * 2) return { x: 0, y: sign(dy) * mag };
+  return { x: sign(dx) * diag, y: sign(dy) * diag };
+};
+
+/** Clockwise 8-way unit sector around the compass: 0=E, 1=SE, 2=S, ..., 7=NE. */
+const CLOCKWISE_SCATTER: readonly (readonly [number, number])[] = [
+  [1536, 0],
+  [1086, 1086],
+  [0, 1536],
+  [-1086, 1086],
+  [-1536, 0],
+  [-1086, -1086],
+  [0, -1536],
+  [1086, -1086],
+];
+
+const sectorOf = (vx: number, vy: number): number => {
+  if (vx > 0 && vy === 0) return 0;
+  if (vx > 0 && vy > 0) return 1;
+  if (vx === 0 && vy > 0) return 2;
+  if (vx < 0 && vy > 0) return 3;
+  if (vx < 0 && vy === 0) return 4;
+  if (vx < 0 && vy < 0) return 5;
+  if (vx === 0 && vy < 0) return 6;
+  return 7;
+};
+
+const FAN_ORDER = [0, 1, 7, 2, 6, 3, 5, 4] as const;
+
 const isDirection = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= LIVE_BASE_RULES.idleDirection;
 
@@ -298,14 +339,27 @@ const insertLog = (world: LiveLog[], log: LiveLog): void => {
 
 const bump = (game: LiveGame, a: LiveBeaverState, b: LiveBeaverState, tick: number, events: LiveEvent[]): void => {
   const contact = { x: Math.floor((a.playerX + b.playerX) / 2), y: Math.floor((a.playerY + b.playerY) / 2) };
+  const push = knockbackVector(a, b);
   events.push({ type: 'bump', tick, slots: [a.slot, b.slot], x: contact.x, y: contact.y });
   a.bumpCooldown = LIVE_RULES.bumpCooldownTicks;
   b.bumpCooldown = LIVE_RULES.bumpCooldownTicks;
   a.metrics.bumps += 1;
   b.metrics.bumps += 1;
-  if (a.carried.length === 0 && b.carried.length === 0) return;
 
   const rules = LIVE_BASE_RULES;
+  if (a.construction === null) {
+    const nextA = moveBox(rules, game.blocked, a.playerX, a.playerY, -push.x, -push.y);
+    a.playerX = nextA.x;
+    a.playerY = nextA.y;
+  }
+  if (b.construction === null) {
+    const nextB = moveBox(rules, game.blocked, b.playerX, b.playerY, push.x, push.y);
+    b.playerX = nextB.x;
+    b.playerY = nextB.y;
+  }
+
+  if (a.carried.length === 0 && b.carried.length === 0) return;
+
   const reach = reachableTiles(rules, game.blocked, tileAt(rules, contact.x, contact.y));
   const occupied = new Uint8Array(reach.length);
   for (const log of game.state.worldLogs) {
@@ -316,18 +370,23 @@ const bump = (game: LiveGame, a: LiveBeaverState, b: LiveBeaverState, tick: numb
       occupied[tile] = 1;
     }
   }
-  let k = 0;
-  for (const beaver of [a, b]) {
+  const pairs: readonly [LiveBeaverState, number][] = [
+    [a, sectorOf(-push.x, -push.y)],
+    [b, sectorOf(push.x, push.y)],
+  ];
+  for (const [beaver, baseSector] of pairs) {
     const dropped: { id: string; x: number; y: number }[] = [];
-    while (dropped.length < LIVE_RULES.bumpScatter && beaver.carried.length > 0) {
-      const [ox, oy] = SCATTER_OFFSETS[(tick + k) % SCATTER_OFFSETS.length]!;
+    let attempt = 0;
+    while (dropped.length < LIVE_RULES.bumpScatter && beaver.carried.length > 0 && attempt < 8) {
+      const fan = FAN_ORDER[(attempt + (tick & 1)) % FAN_ORDER.length]!;
+      const [ox, oy] = CLOCKWISE_SCATTER[(baseSector + fan) % CLOCKWISE_SCATTER.length]!;
+      attempt += 1;
       const spot = landing(game, reach, occupied, contact, { x: contact.x + ox, y: contact.y + oy });
       if (spot === null) break; // nowhere legal: the rest stay on the train
       const id = beaver.carried.pop()!;
       occupied[spot.tile] = 1;
       insertLog(game.state.worldLogs, { id, x: spot.x, y: spot.y, lockedUntil: tick + LIVE_RULES.scatterLockTicks });
       dropped.push({ id, x: spot.x, y: spot.y });
-      k += 1;
     }
     if (dropped.length > 0) {
       beaver.metrics.logsLost += dropped.length;

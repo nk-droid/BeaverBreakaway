@@ -25,13 +25,38 @@ export type SceneDriver = {
 /** Scene internals an extension may use to fit in (depths, sprite scales, motion setting). */
 export type SceneKit = {
   sortedDepth(yPx: number): number;
-  depth: { readonly shadows: number; readonly rope: number; readonly badge: number; readonly fx: number; readonly label: number };
+  depth: {
+    readonly ring: number;
+    readonly shadows: number;
+    readonly rope: number;
+    readonly badge: number;
+    readonly fx: number;
+    readonly label: number;
+  };
   scale: { readonly beaver: number; readonly trainLog: number; readonly log: number; readonly badge: number };
   reducedMotion(): boolean;
   /** Device px per CSS px of the canvas (for things drawn at CSS size, like name tags). */
   pixelRatio(): number;
   /** Where the scene drew the player's beaver this frame (world px, interpolated and smoothed). */
   player?(): { x: number; y: number };
+  /** Visual recoil offset on the local player's sprite (presentation only). */
+  setPlayerRecoil?(x: number, y: number): void;
+  /** Kicks the local player squash/stretch spring, optional screen shake and impact flash tint. */
+  kickPlayer?(squash: number, shakeMs?: number, shakeIntensity?: number, flashMs?: number): void;
+  /** Remaining bump-cooldown fraction (0..1) for subtle immunity shimmer on the local beaver. */
+  setPlayerCooldown?(fraction: number): void;
+  /** Spawns scene-managed impact particles at a world pixel coordinate. */
+  burstAt?(
+    key: 'bb-chip' | 'bb-puff' | 'bb-spark' | 'bb-ring' | 'bb-drop',
+    x: number,
+    y: number,
+    count: number,
+    speed: number,
+    life: number,
+    scale?: number
+  ): void;
+  /** Pops a clamped floating combat/status label in world pixels. */
+  floatingLabel?(text: string, x: number, y: number, life?: number, size?: number): void;
 };
 
 /** Extra layers drawn by the runtime's owner (the live match draws the other beavers). */
