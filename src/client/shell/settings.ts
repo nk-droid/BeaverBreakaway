@@ -13,9 +13,13 @@ export type Settings = {
   helpSeen: boolean;
   /** Touch controls: automatic joystick, or the selected joystick / pad. Desktop stays keyboard-only (D-047). */
   controls: ControlsSetting;
+/** Lighter effects and a steady 30 FPS, applied when the next race mounts. */
+  performance: boolean;
 };
 
-export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto' };
+export const DEFAULT_SETTINGS: Settings = { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto',
+  performance: false,
+};
 
 export const parseSettings = (value: unknown): Settings => {
   if (typeof value !== 'object' || value === null) return { ...DEFAULT_SETTINGS };
@@ -25,6 +29,7 @@ export const parseSettings = (value: unknown): Settings => {
     reducedMotion: typeof v.reducedMotion === 'boolean' ? v.reducedMotion : null,
     helpSeen: v.helpSeen === true,
     controls: v.controls === 'joystick' || v.controls === 'pad' ? v.controls : 'auto',
+  performance: v.performance === true,
   };
 };
 
@@ -76,6 +81,7 @@ export const applySettingsToDocument = (store: SettingsStore, root: HTMLElement 
   const apply = (): void => {
     root.dataset.motion = store.reducedMotion() ? 'reduce' : 'full';
     root.dataset.sound = store.get().sound ? 'on' : 'off';
+  root.dataset.performance = store.get().performance ? 'on' : 'off';
   };
   apply();
   return store.subscribe(apply);

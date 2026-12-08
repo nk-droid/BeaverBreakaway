@@ -16,10 +16,36 @@ describe('adaptive rendering', () => {
   it('sustained dropped frames lower quality without bouncing back during the round', () => {
     const budget = new FrameBudget(false);
     const changes: string[] = [];
-    for (let t = 0; t < 8000; t += 34) if (budget.observe(t)) changes.push(budget.quality);
-    assert.deepEqual(changes, ['balanced', 'low']);
+    for (let t = 0; t < 8000; t += 34) if (budget.observe(t)) changes.push(`${budget.quality}:${budget.fps}`);
+    assert.deepEqual(changes, ['balanced:60', 'low:60', 'low:30']);
     for (let t = 8000; t < 60_000; t += 16) assert.equal(budget.observe(t), false);
     assert.equal(budget.quality, 'low');
+  });
+
+  it('reduces sustained 50 FPS load and selects a stable 30 FPS after effects/resolution reductions', () => {
+    const budget = new FrameBudget(true);
+    for (let t = 0; t < 7000; t += 20) budget.observe(t);
+    assert.equal(budget.quality, 'low');
+    assert.equal(budget.fps, 30);
+    for (let t = 7000; t < 60_000; t += 1000 / 30) assert.equal(budget.observe(t), false);
+  });
+
+  it('reacts promptly even at 5 FPS and supports a persisted performance preset', () => {
+    const budget = new FrameBudget(true);
+    for (let t = 0; t < 6500; t += 200) budget.observe(t);
+    assert.equal(budget.fps, 30);
+    const manual = new FrameBudget(false, true);
+    assert.equal(manual.quality, 'low');
+    assert.equal(manual.fps, 30);
+  });
+
+  it('keeps 60/90/120/144 Hz frame streams at 60 FPS without sacrificing quality', () => {
+    for (const hz of [60, 90, 120, 144]) {
+      const budget = new FrameBudget(true);
+      for (let t = 0; t < 20_000; t += 1000 / hz) budget.observe(t);
+      assert.equal(budget.quality, 'balanced');
+      assert.equal(budget.fps, 60);
+    }
   });
 
   it('ignores startup, isolated hitches and background gaps instead of sacrificing quality', () => {

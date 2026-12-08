@@ -5,17 +5,20 @@ import { renderSize } from './viewport.ts';
 
 /** Shared solo/live backing canvas. CSS viewport size never changes with quality. */
 export class RenderSurface {
-  private readonly budget = new FrameBudget(currentEnv().coarse);
+  private readonly budget = new FrameBudget(currentEnv().coarse, document.documentElement.dataset.performance === 'on');
   private readonly container: HTMLElement;
   private readonly observer: ResizeObserver;
+  private readonly fixedFps: number;
   private game: Phaser.Game | null = null;
   private destroyed = false;
   private pending = false;
   size: { width: number; height: number };
   pixels: { width: number; height: number; ratio: number };
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, fixedFps = 0) {
     this.container = container;
+    this.fixedFps = fixedFps;
+    this.container.dataset.quality = this.quality;
     this.size = this.measure();
     this.pixels = renderSize(this.size.width, this.size.height, globalThis.devicePixelRatio, this.quality);
     this.observer = new ResizeObserver(() => this.resize());
@@ -30,6 +33,10 @@ export class RenderSurface {
     return this.pixels.ratio;
   }
 
+  get fps(): number {
+    return this.fixedFps > 0 ? this.fixedFps : this.budget.fps;
+  }
+
   attach(game: Phaser.Game): void {
     this.game = game;
     const debug = globalThis as unknown as { __bbDebug?: boolean; __bbRender?: RenderSurface };
@@ -42,7 +49,11 @@ export class RenderSurface {
     // Finish this frame before reallocating the WebGL backing canvas.
     queueMicrotask(() => {
       this.pending = false;
-      if (!this.destroyed) this.resize();
+      if (!this.destroyed) {
+        this.container.dataset.quality = this.quality;
+        this.game?.loop.setFPSLimit(this.fps);
+        this.resize();
+      }
     });
   }
 
@@ -65,6 +76,7 @@ export class RenderSurface {
   destroy(): void {
     this.destroyed = true;
     this.observer.disconnect();
+    delete this.container.dataset.quality;
     this.game = null;
   }
 }

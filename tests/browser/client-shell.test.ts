@@ -384,7 +384,7 @@ describe('client shell in the browser', { skip }, () => {
     }
   });
 
-  it('stores sound and reduced-motion settings', async () => {
+  it('stores sound, reduced-motion and performance settings', async () => {
     const { context, page, errors } = await open('/game.html', SIZES.portrait);
     try {
       await toLaunch(page);
@@ -394,12 +394,14 @@ describe('client shell in the browser', { skip }, () => {
       assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
       await page.click('.topbar [aria-haspopup="dialog"]');
       await page.check('input[name="bb-motion"][value="reduce"]');
+      await page.getByRole('checkbox', { name: 'Performance mode: lighter effects and 30 FPS from the next race' }).check();
       assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduce');
       await page.click('dialog.settings .btn-primary');
       await page.reload({ waitUntil: 'networkidle' });
       await waitForScreen(page, 'Launch');
       assert.equal(await page.getAttribute('.topbar-tools .sound-toggle', 'aria-pressed'), 'false');
       assert.equal(await page.evaluate(() => document.documentElement.dataset.motion), 'reduce');
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.performance), 'on');
       assert.deepEqual(errors, []);
     } finally {
       await context.close();

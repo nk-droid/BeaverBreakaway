@@ -216,7 +216,14 @@ const headOf = (pose: number): Vec3 => {
 };
 
 type HatPart =
-  | { kind: 'blob'; c: Vec3; r: Vec3; tones: Tones; outline?: boolean; detail?: (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rotation: number) => void }
+  | {
+      kind: 'blob';
+      c: Vec3;
+      r: Vec3;
+      tones: Tones;
+      outline?: boolean;
+      detail?: (ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rotation: number) => void;
+    }
   /** A vertical cylinder (radius in the ground plane) or cone (`top` 0) from z0 to z1. */
   | { kind: 'column'; c: Vec3; radius: number; top: number; height: number; tones: Tones; bands?: { at: number; height: number; color: string }[] };
 
@@ -383,7 +390,7 @@ const paintHat = (ctx: CanvasRenderingContext2D, look: SlotLook, heading: number
 };
 
 let baseAtlas: Atlas | null = null;
-const atlases = new Map<number, Atlas>();
+const atlases = new Map<string, Atlas>();
 
 /**
  * Slot `slot`'s beaver atlas: the solo atlas with the slot's hat painted on
@@ -395,12 +402,14 @@ const atlases = new Map<number, Atlas>();
  */
 export const paintRivalAtlas = (slot: number, base?: Atlas): Atlas => {
   const look = slotLook(slot);
-  const cached = atlases.get(look.slot);
+  const from = base ?? (baseAtlas ??= paintBeaverAtlas());
+  const resolution = from.resolution;
+  const cacheKey = `${look.slot}:${resolution}`;
+  const cached = atlases.get(cacheKey);
   if (cached) return cached;
   const start = performance.now();
-  const from = base ?? (baseAtlas ??= paintBeaverAtlas());
-  const fw = BEAVER.w * BEAVER.res;
-  const fh = BEAVER.h * BEAVER.res;
+  const fw = BEAVER.w * resolution;
+  const fh = BEAVER.h * resolution;
   const [c, ctx] = canvas(from.canvas.width, from.canvas.height);
   ctx.drawImage(from.canvas, 0, 0);
   const frames: Atlas['frames'] = [];
@@ -411,15 +420,15 @@ export const paintRivalAtlas = (slot: number, base?: Atlas): Atlas => {
       ctx.beginPath();
       ctx.rect(0, 0, fw, fh);
       ctx.clip();
-      ctx.scale(BEAVER.res, BEAVER.res);
+      ctx.scale(resolution, resolution);
       ctx.translate(BEAVER.ox, BEAVER.oy);
       paintHat(ctx, look, viewAngle(view), pose);
       ctx.restore();
       frames.push({ name: beaverFrame(view, pose), x: view * fw, y: pose * fh, w: fw, h: fh });
     }
   }
-  const atlas = { canvas: c, frames };
-  atlases.set(look.slot, atlas);
+  const atlas = { canvas: c, resolution, frames };
+  atlases.set(cacheKey, atlas);
   performance.measure?.('bb-rival-atlas', { start, detail: { slot: look.slot } });
   return atlas;
 };

@@ -17,7 +17,8 @@ import { LiveRuntime, type LiveHooks, type LiveSession } from './runtime.ts';
  * or rotation only changes the view.
  */
 
-export type LiveMount = { runtime: LiveRuntime; resize(): void; destroy(): void; view: LiveBeaversView };
+export type LiveMount = { runtime: LiveRuntime; resize(): void; destroy(): void; view: LiveBeaversView;
+};
 
 /** Builds the match runtime (lazily, with the engine) and its canvas. */
 export const mountLiveMatch = (
@@ -27,9 +28,11 @@ export const mountLiveMatch = (
   net: LiveNet,
   options: { reducedMotion: () => boolean; pilot: string | null }
 ): LiveMount => {
-  const runtime = new LiveRuntime(session, hooks, net, { pilot: options.pilot ? createPilot(options.pilot, session.manifest) : null });
+  const runtime = new LiveRuntime(session, hooks, net, { pilot: options.pilot ? createPilot(options.pilot, session.manifest) : null,
+  });
   try {
-    return { runtime, ...mountLiveGame(container, runtime, options.reducedMotion) };
+    return { runtime, ...mountLiveGame(container, runtime, options.reducedMotion),
+    };
   } catch (error) {
     runtime.destroy();
     throw error;
@@ -48,28 +51,36 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
     onLiveEvents: (listener) => runtime.onLiveEvents(listener),
   });
   runtime.extension = view;
-  const surface = new RenderSurface(container);
-  // The camera follows our beaver on small fields, with every beaver on the mini-map (D-039).
-  const minimap = new MiniMap(runtime.session.manifest, { pixelRatio: () => surface.ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
-  container.append(minimap.el);
-  const scene = new RiverScene(runtime, { reducedMotion, pixelRatio: () => surface.ratio, viewport: () => surface.size, quality: () => surface.quality, onFrame: (now) => surface.frame(now), minimap });
-  const pixels = surface.pixels;
   const fps = Number(debugParam('fps') ?? 0);
+  const surface = new RenderSurface(container, fps);
+  // The camera follows our beaver on small fields, with every beaver on the mini-map (D-039).
+  const minimap = new MiniMap(runtime.session.manifest, { pixelRatio: () => surface.ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container),
+  });
+  container.append(minimap.el);
+  const scene = new RiverScene(runtime, { reducedMotion, pixelRatio: () => surface.ratio, viewport: () => surface.size, quality: () => surface.quality, onFrame: (now) => surface.frame(now), minimap,
+  });
+  const pixels = surface.pixels;
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
-    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio },
-    render: { antialias: true, antialiasGL: surface.quality === 'high', powerPreference: 'high-performance' },
+    scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio,
+    },
+    render: { antialias: true, antialiasGL: surface.quality === 'high', powerPreference: 'high-performance',
+    },
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
-    fps: { smoothStep: false, ...(fps > 0 ? { target: fps, forceSetTimeOut: true } : {}) },
+    fps: { smoothStep: false, target: surface.fps,
+      limit: surface.fps,
+      ...(fps > 0 ? { target: fps, limit: fps, forceSetTimeOut: true } : {}),
+    },
     scene,
   });
   surface.attach(game);
   const resize = (): void => surface.resize();
-  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbLiveView?: LiveBeaversView; __bbMiniMap?: MiniMap };
+  const debug = globalThis as unknown as { __bbDebug?: boolean; __bbScene?: RiverScene; __bbCanvasSize?: () => number; __bbLiveView?: LiveBeaversView; __bbMiniMap?: MiniMap;
+  };
   if (debug.__bbDebug) {
     debug.__bbScene = scene;
     debug.__bbCanvasSize = () => game.scale.width;

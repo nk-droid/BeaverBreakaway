@@ -13,6 +13,7 @@ export const QUALITY_LIMITS: Readonly<Record<RenderQuality, { ratio: number; pix
  */
 export class FrameBudget {
   private level: RenderQuality;
+  private limit = 60;
   private last: number | null = null;
   private warmUntil = 0;
   private duration = 0;
@@ -20,12 +21,17 @@ export class FrameBudget {
   private slow = 0;
   private badWindows = 0;
 
-  constructor(touch: boolean) {
-    this.level = touch ? 'balanced' : 'high';
+  constructor(touch: boolean, performanceMode = false) {
+    this.level = performanceMode ? 'low' : touch ? 'balanced' : 'high';
+    if (performanceMode) this.limit = 30;
   }
 
   get quality(): RenderQuality {
     return this.level;
+  }
+
+  get fps(): number {
+    return this.limit;
   }
 
   observe(now: number, hidden = false): boolean {
@@ -38,16 +44,19 @@ export class FrameBudget {
       return false;
     }
     const dt = now - last;
-    if (dt <= 0 || now < this.warmUntil || this.level === 'low') return false;
+    if (dt <= 0 || now < this.warmUntil || this.limit === 30) return false;
     this.duration += dt;
     this.frames++;
-    if (dt > 23) this.slow++;
-    if (this.duration < 1000 || this.frames < 20) return false;
-    const overloaded = this.duration / this.frames > 22 || this.slow / this.frames > 0.2;
+    if (dt > (1000 / 60) * 1.3) this.slow++;
+    // Time-based windows also recover promptly at 5–10 FPS. A steady 50 FPS
+    // misses the 60 FPS budget too, even without individual long frames.
+    if (this.duration < 1000 || this.frames < 3) return false;
+    const overloaded = this.duration / this.frames > (1000 / 60) * 1.12 || this.slow / this.frames > 0.2;
     this.badWindows = overloaded ? this.badWindows + 1 : 0;
     this.duration = this.frames = this.slow = 0;
     if (this.badWindows < 2) return false;
-    this.level = this.level === 'high' ? 'balanced' : 'low';
+    if (this.level === 'low') this.limit = 30;
+    else this.level = this.level === 'high' ? 'balanced' : 'low';
     this.badWindows = 0;
     return true;
   }

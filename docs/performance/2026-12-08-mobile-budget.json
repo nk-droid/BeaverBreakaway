@@ -1,0 +1,330 @@
+{
+  "date": "2026-12-08",
+  "decision": "D-049",
+  "environment": {
+    "browser": "system Chrome, headless on development Mac",
+    "map": "Hearth Meadow",
+    "logs": 96,
+    "livePlayers": 8,
+    "localBots": 7,
+    "fullMotion": true,
+    "platform": "local fake server only",
+    "physicalPhoneValidation": false
+  },
+  "baseline": [
+    {
+      "mode": "practice",
+      "renderer": 2,
+      "fpsLimit": 0,
+      "targetFps": 60,
+      "simulated120HzCallbacks": 120,
+      "quality": "balanced",
+      "backing": [
+        585,
+        1266
+      ],
+      "originalLogs": 96,
+      "beaverRgbaMiB": 5.05859375,
+      "beaverTextures": [
+        [
+          "bb-beaver",
+          1280,
+          1036
+        ]
+      ],
+      "compositorLighting": true,
+      "objects": 555,
+      "visible": 469,
+      "treesSwaying": 53,
+      "waterObjects": 100,
+      "ripples": 26,
+      "textureCount": 35,
+      "textureRgbaMiB": 15.54254150390625,
+      "depthSorting": {
+        "frames": 72,
+        "sortRequests": 72,
+        "listSize": 555
+      },
+      "low": {
+        "quality": "low",
+        "backing": [
+          390,
+          844
+        ],
+        "objects": 555,
+        "textureRgbaMiB": 15.54254150390625,
+        "compositorLighting": true,
+        "treeSwayCount": 53,
+        "ripples": 26
+      },
+      "errors": []
+    },
+    {
+      "mode": "live",
+      "renderer": 2,
+      "fpsLimit": 0,
+      "targetFps": 60,
+      "simulated120HzCallbacks": 120,
+      "quality": "balanced",
+      "backing": [
+        585,
+        1266
+      ],
+      "originalLogs": 96,
+      "beaverRgbaMiB": 40.46875,
+      "beaverTextures": [
+        [
+          "bb-beaver",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s0",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s1",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s2",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s3",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s4",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s5",
+          1280,
+          1036
+        ],
+        [
+          "bb-beaver-s6",
+          1280,
+          1036
+        ]
+      ],
+      "compositorLighting": true,
+      "objects": 668,
+      "visible": 488,
+      "treesSwaying": 53,
+      "waterObjects": 100,
+      "ripples": 26,
+      "textureCount": 61,
+      "textureRgbaMiB": 51.755985260009766,
+      "depthSorting": {
+        "frames": 73,
+        "sortRequests": 73,
+        "listSize": 669
+      },
+      "low": {
+        "quality": "low",
+        "backing": [
+          390,
+          844
+        ],
+        "objects": 670,
+        "textureRgbaMiB": 51.83330154418945,
+        "compositorLighting": true,
+        "treeSwayCount": 53,
+        "ripples": 26
+      },
+      "errors": []
+    }
+  ],
+  "candidate": [
+    {
+      "kind": "phone",
+      "logs": 96,
+      "fps": 60,
+      "quality": "balanced",
+      "actors": 1,
+      "actorBytes": 1326080,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 136.67827545135253,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "top": 0,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        }
+      }
+    },
+    {
+      "kind": "landscape-performance",
+      "logs": 96,
+      "fps": 30,
+      "quality": "low",
+      "actors": 1,
+      "actorBytes": 1326080,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 136.55373559138997,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 844,
+          "height": 390,
+          "top": 0,
+          "right": 844,
+          "bottom": 390,
+          "left": 0
+        }
+      }
+    },
+    {
+      "kind": "desktop",
+      "logs": 96,
+      "fps": 60,
+      "quality": "high",
+      "actors": 1,
+      "actorBytes": 5304320,
+      "frame": [
+        160,
+        148
+      ],
+      "bodyWidth": 136.83624505972824,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "\"\"",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 225,
+          "y": 67,
+          "width": 830,
+          "height": 830,
+          "top": 67,
+          "right": 1055,
+          "bottom": 897,
+          "left": 225
+        }
+      }
+    },
+    {
+      "kind": "live-eight",
+      "logs": 96,
+      "fps": 60,
+      "quality": "balanced",
+      "actors": 8,
+      "actorBytes": 10608640,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 134.78774131989323,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "top": 0,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        }
+      }
+    }
+  ],
+  "checks": {
+    "typecheck": "passed",
+    "lint": "passed",
+    "build": "passed",
+    "unitIntegration": 916,
+    "property": 26,
+    "uniqueFocusedBrowserChecks": 31,
+    "replayCadences": [
+      30,
+      60,
+      120
+    ],
+    "syntheticDisplayCadences": [
+      60,
+      90,
+      120,
+      144
+    ],
+    "sameTickFacadeReuseAndRollbackInvalidation": "passed",
+    "performanceSettingPersistence": "passed"
+  },
+  "testNote": "The initial 26-check combined browser run passed 25 checks and timed out waiting for a polling race to enter LivePlaying. That unchanged test passed alone and again immediately after the guest-race test. Assertions and timeouts were not weakened.",
+  "limits": [
+    "RGBA pixel counts estimate texture source sizes, not actual GPU/process memory.",
+    "Desktop results do not establish smoothness on the reported physical phones.",
+    "Changes are local; no app upload or GitHub push was performed for this task."
+  ]
+}

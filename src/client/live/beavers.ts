@@ -2,7 +2,19 @@ import type * as Phaser from 'phaser';
 import { LIVE_RULES, type LiveEvent, type LiveGameState } from '../../shared/contracts/live.ts';
 import type { BridgeSpec, DailyManifest } from '../../shared/contracts/manifest.ts';
 import { BEAVER, BEAVER_POSE, beaverFrame, bridgeBox, facingAngle, LOG, TILE_PX, unitsToPx, viewOf, WORLD_PX } from '../game/art.ts';
-import { BONK, bonkFrame, paintBonkPuff, paintBonkRing, paintBonkStar, paintSafeZoneRing, paintTakenBadge, scatterArc, scatterFrame, takenBadgeFrame, type ScatterArc } from '../game/art/bumps.ts';
+import {
+  BONK,
+  bonkFrame,
+  paintBonkPuff,
+  paintBonkRing,
+  paintBonkStar,
+  paintSafeZoneRing,
+  paintTakenBadge,
+  scatterArc,
+  scatterFrame,
+  takenBadgeFrame,
+  type ScatterArc,
+} from '../game/art/bumps.ts';
 import { paintNameTag, releaseNameTags, stackTags, TAG_LIFT, type TagSize } from '../game/art/nametags.ts';
 import { sceneArt } from '../game/art/prepaint.ts';
 import { ME_RING, meRingPulse, paintMeRing, paintRivalAtlas, releaseRivalAtlases } from '../game/art/rivals.ts';
@@ -10,6 +22,7 @@ import { PoseSmoother, Spring } from '../game/motion.ts';
 import type { SceneExtension, SceneKit } from '../game/scene-runtime.ts';
 import { TICK_MS } from '../game/driver.ts';
 import { logBounce, TrainPath } from '../game/train.ts';
+import { setDepthIfChanged } from '../game/depth.ts';
 import type { ScatterFlight } from './runtime.ts';
 
 /**
@@ -63,6 +76,13 @@ type Rival = {
   gaitFor: number;
 };
 
+type TagMeta = {
+  key: string;
+  width: number;
+  height: number;
+  ox: number;
+  oy: number;
+};
 type Tag = { slot: number; img: Phaser.GameObjects.Image };
 type Bonk = {
   at: { x: number; y: number };
@@ -85,10 +105,18 @@ const MAX_TAG_LIFT = 40;
 export class LiveBeaversView implements SceneExtension {
   private readonly source: BeaverSource;
   private scene!: Phaser.Scene;
+  private beaverResolution = 2;
   private kit!: SceneKit;
   private readonly rivals: Rival[] = [];
   private ring!: Phaser.GameObjects.Image;
   private readonly tags: Tag[] = [];
+  private tagLayout: {
+    key: string;
+    until: number;
+    sizes: TagSize[];
+    metas: TagMeta[];
+    stacked: ReturnType<typeof stackTags>;
+  } | null = null;
   private readonly bonks: Bonk[] = [];
   private readonly rivalFlash = new Map<number, number>();
   private readonly flying = new Map<string, Flight>();
@@ -114,10 +142,15 @@ export class LiveBeaversView implements SceneExtension {
     this.kit = kit;
     const state = this.source.state();
     const base = sceneArt(this.source.manifest).beaver;
-    const k = kit.scale.beaver / BEAVER.res;
+    this.beaverResolution = base.resolution;
+    const k = kit.scale.beaver / this.beaverResolution;
 
     this.ring = scene.add
-      .image(0, 0, this.texture('bb-me-ring', () => paintMeRing(this.source.mySlot)))
+      .image(
+        0,
+        0,
+        this.texture('bb-me-ring', () => paintMeRing(this.source.mySlot))
+      )
       .setOrigin(ME_RING.ox / ME_RING.w, ME_RING.oy / ME_RING.h)
       .setScale(kit.scale.beaver / ME_RING.res)
       .setDepth(kit.depth.shadows - 0.2);
@@ -138,12 +171,20 @@ export class LiveBeaversView implements SceneExtension {
         slot: beaver.slot,
         key,
         shadow: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows).setAlpha(0.9),
-        ao: scene.add.image(x, y, 'bb-shadow').setDepth(kit.depth.shadows + 0.1).setAlpha(0.5),
+        ao: scene.add
+          .image(x, y, 'bb-shadow')
+          .setDepth(kit.depth.shadows + 0.1)
+          .setAlpha(0.5),
         body: scene.add
           .image(x, y, key, beaverFrame(viewOf(facingAngle(beaver.facing)), BEAVER_POSE.idle))
           .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
           .setScale(k),
-        logs: Array.from({ length: 12 }, () => scene.add.image(x, y, 'bb-log').setScale(kit.scale.trainLog / LOG.res).setVisible(false)),
+        logs: Array.from({ length: 12 }, () =>
+          scene.add
+            .image(x, y, 'bb-log')
+            .setScale(kit.scale.trainLog / LOG.res)
+            .setVisible(false)
+        ),
         path: new TrainPath(),
         x,
         y,
@@ -240,7 +281,7 @@ export class LiveBeaversView implements SceneExtension {
               : BEAVER_POSE.walk[Math.floor(rival.walk / STRIDE_PX) % 4]!
             : BEAVER_POSE.idle;
       const push = recoil.get(rival.slot) ?? { x: 0, y: 0 };
-      const k = this.kit.scale.beaver / BEAVER.res;
+      const k = this.kit.scale.beaver / this.beaverResolution;
       const flash = Math.max(0, (this.rivalFlash.get(rival.slot) ?? 0) - delta);
       if (flash > 0) {
         this.rivalFlash.set(rival.slot, flash);
@@ -254,8 +295,8 @@ export class LiveBeaversView implements SceneExtension {
         .setFrame(beaverFrame(viewOf(rival.angle), pose))
         .setPosition(nx + push.x, ny + push.y)
         .setScale(k * (1 - sq * 0.55), k * (1 + sq))
-        .setAlpha(rivalAlpha)
-        .setDepth(this.kit.sortedDepth(ny) + 0.0005);
+        .setAlpha(rivalAlpha);
+      setDepthIfChanged(rival.body, this.kit.sortedDepth(ny) + 0.0005);
       const side = Math.abs(Math.cos(rival.angle));
       const rise = 1 - sq * 1.1;
       rival.shadow.setPosition(nx + push.x + 4, ny + push.y + 3).setScale((0.8 + 0.6 * side) * rise, (1.25 - 0.25 * side) * rise);
@@ -274,7 +315,7 @@ export class LiveBeaversView implements SceneExtension {
         }
         const lx = unitsToPx(slot.x);
         const ly = unitsToPx(slot.y) - (reduced ? 0 : logBounce(rival.walk, i));
-        log.setVisible(true).setPosition(lx, ly).setRotation(slot.angle).setDepth(this.kit.sortedDepth(ly));
+        setDepthIfChanged(log.setVisible(true).setPosition(lx, ly).setRotation(slot.angle), this.kit.sortedDepth(ly));
       });
     }
 
@@ -327,7 +368,10 @@ export class LiveBeaversView implements SceneExtension {
         this.bonks.splice(i, 1);
         continue;
       }
-      bonk.star.setScale(frame.star.scale / BONK.res).setAlpha(frame.star.alpha).setRotation(frame.star.rotation);
+      bonk.star
+        .setScale(frame.star.scale / BONK.res)
+        .setAlpha(frame.star.alpha)
+        .setRotation(frame.star.rotation);
       bonk.ring.setScale(frame.ring.scale / BONK.res).setAlpha(frame.ring.alpha);
       bonk.puffs.forEach((img, j) => {
         const puff = frame.puffs[j];
@@ -335,7 +379,11 @@ export class LiveBeaversView implements SceneExtension {
           img.setVisible(false);
           return;
         }
-        img.setVisible(true).setPosition(bonk.at.x + puff.dx, bonk.at.y + puff.dy).setScale(puff.scale / BONK.res).setAlpha(puff.alpha);
+        img
+          .setVisible(true)
+          .setPosition(bonk.at.x + puff.dx, bonk.at.y + puff.dy)
+          .setScale(puff.scale / BONK.res)
+          .setAlpha(puff.alpha);
       });
       const length = Math.hypot(bonk.axis.x, bonk.axis.y) || 1;
       const ux = bonk.axis.x / length;
@@ -346,7 +394,7 @@ export class LiveBeaversView implements SceneExtension {
     return recoil;
   }
 
-  private tagKey(slot: number, size: TagSize, dpr: number): { key: string; width: number; height: number; ox: number; oy: number } {
+  private tagKey(slot: number, size: TagSize, dpr: number): TagMeta {
     const me = slot === this.source.mySlot;
     const tag = paintNameTag(this.source.nameOf(slot), slot, { me, dpr, size });
     const key = `bb-tag-${slot}-${size}-${dpr}-${tag.text}`;
@@ -371,13 +419,20 @@ export class LiveBeaversView implements SceneExtension {
       });
       return { metas, stacked: stackTags(boxes, { maxLift: MAX_TAG_LIFT }) };
     };
-    // Regular first; a crowded tag goes compact, and one still crowded hides (mine never does).
-    let sizes: TagSize[] = live.map(() => 'regular');
-    let { metas, stacked } = layout(sizes);
-    if (stacked.some((s) => s.crowded)) {
-      sizes = stacked.map((s) => (s.crowded ? 'compact' : 'regular'));
-      ({ metas, stacked } = layout(sizes));
+    // Reconsider crowding at 20 Hz; tags themselves still follow their beavers
+    // every rendered frame. Names/roster/scale changes invalidate immediately.
+    const key = `${dpr}:${zoom}:${live.map((t) => `${t.slot}:${this.source.nameOf(t.slot)}`).join('|')}`;
+    const now = performance.now();
+    if (!this.tagLayout || this.tagLayout.key !== key || now >= this.tagLayout.until) {
+      let sizes: TagSize[] = live.map(() => 'regular');
+      let { metas, stacked } = layout(sizes);
+      if (stacked.some((s) => s.crowded)) {
+        sizes = stacked.map((s) => (s.crowded ? 'compact' : 'regular'));
+        ({ metas, stacked } = layout(sizes));
+      }
+      this.tagLayout = { key, until: now + 50, sizes, metas, stacked };
     }
+    const { sizes, metas, stacked } = this.tagLayout;
     this.hiddenTags = 0;
     live.forEach((t, i) => {
       const g = grounds.get(t.slot)!;
@@ -422,8 +477,8 @@ export class LiveBeaversView implements SceneExtension {
       flight.img
         .setPosition(frame.x, frame.y - frame.lift)
         .setRotation(frame.angle)
-        .setAlpha(frame.alpha)
-        .setDepth(this.kit.sortedDepth(frame.y) + 0.002);
+        .setAlpha(frame.alpha);
+      setDepthIfChanged(flight.img, this.kit.sortedDepth(frame.y) + 0.002);
       flight.shadow
         .setPosition(frame.x + 3, frame.y + 5)
         .setScale(0.62 * this.kit.scale.log * frame.shadow, 0.42 * this.kit.scale.log * frame.shadow)
@@ -442,7 +497,10 @@ export class LiveBeaversView implements SceneExtension {
       }
       const key = this.texture(`bb-taken-${builder}-${beat.frame}`, () => paintTakenBadge(builder, beat.frame));
       if (!t.img) t.img = this.scene.add.image(t.x, t.y, key).setDepth(this.kit.depth.badge).setScale(this.kit.scale.badge);
-      t.img.setTexture(key).setVisible(true).setY(t.y + beat.bob);
+      t.img
+        .setTexture(key)
+        .setVisible(true)
+        .setY(t.y + beat.bob);
       t.builder = builder;
     }
   }

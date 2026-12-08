@@ -17,12 +17,19 @@ import { hudInset, touchControlInset } from './viewport.ts';
 
 export const mountGame: MountGame = (container, session, hooks) => {
   const runtime = new GameRuntime(session, hooks);
-  const surface = new RenderSurface(container);
+  const fps = Number(debugParam('fps') ?? 0);
+  const surface = new RenderSurface(container, fps);
   const minimap = new MiniMap(session.manifest, { pixelRatio: () => surface.ratio, topInset: () => hudInset(container), bottomInset: () => touchControlInset(container) });
   container.append(minimap.el);
-  const scene = new RiverScene(runtime, { reducedMotion: () => session.settings.reducedMotion(), pixelRatio: () => surface.ratio, viewport: () => surface.size, quality: () => surface.quality, onFrame: (now) => surface.frame(now), minimap });
+  const scene = new RiverScene(runtime, {
+    reducedMotion: () => session.settings.reducedMotion(),
+    pixelRatio: () => surface.ratio,
+    viewport: () => surface.size,
+    quality: () => surface.quality,
+    onFrame: (now) => surface.frame(now),
+    minimap,
+  });
   const pixels = surface.pixels;
-  const fps = Number(debugParam('fps') ?? 0);
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: container,
@@ -32,7 +39,7 @@ export const mountGame: MountGame = (container, session, hooks) => {
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     banner: false,
-    fps: { smoothStep: false, ...(fps > 0 ? { target: fps, forceSetTimeOut: true } : {}) },
+    fps: { smoothStep: false, target: surface.fps, limit: surface.fps, ...(fps > 0 ? { target: fps, limit: fps, forceSetTimeOut: true } : {}) },
     scene,
   });
 

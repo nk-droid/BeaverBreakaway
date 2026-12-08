@@ -10,14 +10,16 @@ import type { SettingsStore } from './settings.ts';
  */
 export type TopBar = { el: HTMLElement; destroy(): void };
 
-export type TopBarOptions = { onHelp: () => void; canHelp: () => boolean; onPrivacy: () => void };
+export type TopBarOptions = { onHelp: () => void; canHelp: () => boolean; onPrivacy: () => void;
+};
 
 export const createTopBar = (settings: SettingsStore, options: TopBarOptions): TopBar => {
   const sound = soundToggle(settings);
   const dialog = settingsDialog(settings, options);
   const open = h(
     'button',
-    { class: 'btn btn-chip', onClick: () => dialog.open(), attrs: { 'aria-haspopup': 'dialog' } },
+    { class: 'btn btn-chip', onClick: () => dialog.open(), attrs: { 'aria-haspopup': 'dialog' },
+    },
     icon('sliders'),
     h('span', { class: 'btn-text', text: 'Settings' })
   );
@@ -55,19 +57,28 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
     return h('label', { class: 'choice', attrs: { title: said } }, input, icon(name), h('span', { text: word, attrs: { 'aria-hidden': 'true' } }));
   };
   const controlRadios = controlChoices.map(([value, setting, name, word, said]) => {
-    const input = h('input', { attrs: { type: 'radio', name: 'bb-controls', value } });
+    const input = h('input', { attrs: { type: 'radio', name: 'bb-controls', value },
+    });
     input.addEventListener('change', () => {
       if (input.checked) settings.set({ controls: setting });
     });
     return { input, setting, label: segment(input, name, word, said) };
   });
   const radios = motionChoices.map(([value, setting, name, word, said]) => {
-    const input = h('input', { attrs: { type: 'radio', name: 'bb-motion', value } });
+    const input = h('input', { attrs: { type: 'radio', name: 'bb-motion', value },
+    });
     input.addEventListener('change', () => {
       if (input.checked) settings.set({ reducedMotion: setting });
     });
     return { input, setting, label: segment(input, name, word, said) };
   });
+  const performance = h('input', {
+    attrs: {
+      type: 'checkbox',
+      'aria-label': 'Performance mode: lighter effects and 30 FPS from the next race',
+    },
+  });
+  performance.addEventListener('change', () => settings.set({ performance: performance.checked }));
   const help = h(
     'button',
     {
@@ -97,6 +108,15 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
     'dialog',
     { class: 'settings', attrs: { 'aria-labelledby': 'settings-title' } },
     h('h2', { id: 'settings-title', text: 'Settings' }),
+    h(
+      'label',
+      { class: 'setting' },
+      h('span', {
+        class: 'setting-name',
+        text: 'Performance mode (next race)',
+      }),
+      performance
+    ),
     h('div', { class: 'setting' }, h('span', { class: 'setting-name' }, icon('soundOn'), h('span', { text: 'Sound' })), sound.el),
     h(
       'fieldset',
@@ -110,10 +130,12 @@ const settingsDialog = (settings: SettingsStore, options: TopBarOptions): { el: 
       h('legend', { class: 'setting-name' }, icon('hand'), h('span', { text: 'Touch controls' })),
       h('div', { class: 'segments' }, ...controlRadios.map((r) => r.label))
     ),
-    h('p', { class: 'setting-note sr-only', text: 'Sound starts only after you press a button, and the game never needs it. Arrow keys and WASD always work.' }),
+    h('p', { class: 'setting-note sr-only', text: 'Sound starts only after you press a button, and the game never needs it. Arrow keys and WASD always work.',
+    }),
     h('div', { class: 'settings-actions' }, privacy, help, done)
   );
   const sync = (): void => {
+    performance.checked = settings.get().performance;
     const current = settings.get().reducedMotion;
     for (const r of radios) r.input.checked = r.setting === current;
     const controls = settings.get().controls;

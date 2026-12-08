@@ -1,5 +1,36 @@
 # Performance and storage measurements
 
+## Heavy daily mobile budgets — D-049, 2026-12-08
+
+The operator observed lag in both Practice and Live on Redmi Note 13 5G and realme C85, while Samsung S23 FE was smooth. Those are operator observations of the previous build, not measurements of this change. No physical phone is connected to this workspace for validation.
+
+The new regression uses the real **Hearth Meadow daily (96 logs)**, rather than the smaller training fixture (27 logs). Headless Chrome on the development Mac exercises portrait 390×844 @3x, landscape 844×390 @3x, desktop 1280×900 @2x, and eight-player Live (seven explicitly local harness bots). Full motion is enabled. Local fakes handle every API call; no Reddit writes occur.
+
+| Check | Before | After observed locally |
+| --- | --- | --- |
+| Production Phaser FPS limit | 0 (unlimited) | 60; low/overloaded or manual Performance mode selects 30 |
+| Character pixels, one mobile racer | 1280×1036, 5.06 MiB RGBA | 640×518, 1.26 MiB RGBA (**75% fewer**) |
+| Character pixels, eight mobile racers | 40.47 MiB RGBA | 10.12 MiB RGBA (**75% fewer**) |
+| Idle Practice depth-sort requests | 72 in 72 frames | 0 during the 1.2-second sample |
+| Low-tier decorative animation | 53 swaying trees and 26 ripples remained active | 0 swaying trees, 0 visible ripples |
+| Touch fullscreen CSS lighting layer | Active at every tier | Absent in balanced/low |
+| Stable 50 FPS / severe 5 FPS input to quality monitor | 50 FPS stayed balanced; severe stalls waited for 20 frames | Both reduce quality and select 30 FPS within bounded time windows |
+
+RGBA values count source texture pixels, **not measured GPU/process memory**. Desktop retains the detailed 2x characters. The mobile atlas keeps all 56 facings/poses, each slot's hat, origins and world-space size. This reduces memory/upload demand without changing collision footprints.
+
+Regression coverage checks the real cap under synthetic 60/90/120/144 Hz timestamps, persisted Performance mode, full-viewport touch layout, low-tier effects, zero redundant idle sorting, same-tick facade reuse and rollback invalidation. Existing camera tests compare full autopilot transcripts/results across adaptive resolution and orientation changes. G13 compares the same scripted round at 30/60/120 FPS; Live tests compare both clients with the authoritative local server result, including bumps, guests, polling and reconnects.
+
+Reproduce after `npm run build`:
+
+```sh
+node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/browser/client-performance.test.ts
+node --experimental-strip-types --no-warnings=ExperimentalWarning --test tests/browser/client-game-round.test.ts tests/browser/client-camera.test.ts tests/browser/client-live.test.ts tests/browser/client-shell.test.ts
+```
+
+Validation completed: **916 unit/integration tests, 26 property tests and 31 distinct focused browser checks**, plus typecheck, lint and build. The first combined browser run had one timeout waiting for a polling race to enter LivePlaying; the unchanged test then passed alone and again in the guest-race → polling sequence. No timeout or assertion was relaxed. Raw budget observations, conditions and this test note are in [2026-12-08-mobile-budget.json](performance/2026-12-08-mobile-budget.json). These changes are local; this task did not upload a new Reddit version or push GitHub.
+
+The remaining acceptance check is an on-device Reddit playtest after deployment: repeat the same daily in Practice and Live on the Redmi, realme and Samsung; use the same Reddit app/browser and normal display setting, compare Automatic and Performance mode, and play several rounds to expose thermal effects. A trace/FPS sample from an affected phone is needed before claiming a device-specific smoothness result. Desktop CPU throttling does not emulate mobile GPU/driver/compositor limits.
+
 ## Mobile frame pacing and live corrections — D-048
 
 A second investigation found a presentation issue independent of raw frame rate: the live renderer retained a position from before a correction, or estimated the previous tick from an entire catch-up frame. It now interpolates the actual final two simulation ticks for every beaver after both rollback and catch-up. Tests compare that pair to a fresh engine replay.

@@ -339,12 +339,12 @@ const paintFrame = (ctx: CanvasRenderingContext2D, heading: number, pose: Pose):
   }
 };
 
-export type Atlas = { canvas: HTMLCanvasElement; frames: { name: string; x: number; y: number; w: number; h: number }[] };
+export type Atlas = { canvas: HTMLCanvasElement; resolution: number; frames: { name: string; x: number; y: number; w: number; h: number }[] };
 
 /** All eight facings x seven poses in one canvas (columns are facings, rows poses). */
-export const paintBeaverAtlas = (): Atlas => {
-  const fw = BEAVER.w * BEAVER.res;
-  const fh = BEAVER.h * BEAVER.res;
+export const paintBeaverAtlas = (resolution: number = BEAVER.res): Atlas => {
+  const fw = BEAVER.w * resolution;
+  const fh = BEAVER.h * resolution;
   const [c, ctx] = canvas(fw * VIEWS, fh * BEAVER_POSES);
   const frames: Atlas['frames'] = [];
   for (let view = 0; view < VIEWS; view += 1) {
@@ -354,14 +354,14 @@ export const paintBeaverAtlas = (): Atlas => {
       ctx.beginPath();
       ctx.rect(0, 0, fw, fh);
       ctx.clip();
-      ctx.scale(BEAVER.res, BEAVER.res);
+      ctx.scale(resolution, resolution);
       ctx.translate(BEAVER.ox, BEAVER.oy);
       paintFrame(ctx, viewAngle(view), poseOf(pose));
       ctx.restore();
       frames.push({ name: beaverFrame(view, pose), x: view * fw, y: pose * fh, w: fw, h: fh });
     }
   }
-  return { canvas: c, frames };
+  return { canvas: c, resolution, frames };
 };
 
 /** One frame on its own canvas (map snapshots draw the beaver at its start). */

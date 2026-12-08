@@ -1,4 +1,5 @@
 import type { DailyManifest } from '../../../shared/contracts/manifest.ts';
+import { currentEnv } from '../../shell/device.ts';
 import { paintBeaverAtlas } from './beaver.ts';
 import { TILE_PX } from './core.ts';
 import { paintArrow, paintCaustics, paintChip, paintDrop, paintPuff, paintRing, paintRipple, paintSpark } from './effects.ts';
@@ -96,7 +97,9 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
     pieces ??= Object.fromEntries(Object.entries(PIECES).map(([name, paint]) => [name, paint()])) as Record<PieceName, HTMLCanvasElement>;
   },
   () => {
-    beaver ??= paintBeaverAtlas();
+    // 1x on phones: a quarter of the source/GPU pixels, with identical world
+    // size, facings and poses. Desktop retains the detailed 2x atlas.
+    beaver ??= paintBeaverAtlas(currentEnv().coarse ? 1 : 2);
   },
   () => {
     const key = terrainKey(manifest);

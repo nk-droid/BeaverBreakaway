@@ -4,6 +4,7 @@ import type { BridgeSpec } from '../../shared/contracts/manifest.ts';
 import { Tile } from '../../shared/contracts/rules.ts';
 import { buildTarget } from '../../shared/game/index.ts';
 import { sfx } from './audio.ts';
+import { setDepthIfChanged } from './depth.ts';
 import {
   BEAVER,
   BEAVER_POSE,
@@ -254,6 +255,7 @@ export class RiverScene extends Phaser.Scene {
   private prevEnginePos: { x: number; y: number; tick: number } | null = null;
   private wallBumpAt = 0;
   private wallSlideAt = 0;
+  private lastFrameAt: number | null = null;
   private wasWallBlocked = false;
 
   constructor(runtime: SceneRuntime, options: SceneOptions) {
@@ -314,8 +316,7 @@ export class RiverScene extends Phaser.Scene {
 
     // Caustic light on every water tile: two patterns cross-fading in a wave.
     this.caustics = waterTiles(manifest).map((t) => {
-      const make = (key: string): Phaser.GameObjects.Image =>
-        this.add.image(t.x, t.y, key).setOrigin(0, 0).setDepth(D.caustics).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+      const make = (key: string): Phaser.GameObjects.Image => this.add.image(t.x, t.y, key).setOrigin(0, 0).setDepth(D.caustics).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
       return { a: make('bb-caustic-0'), b: make('bb-caustic-1'), phase: t.x / 90 - t.y / 140 };
     });
     this.ripples = ripplePoints(manifest).map((p) => ({
@@ -389,8 +390,15 @@ export class RiverScene extends Phaser.Scene {
     this.rope = this.add.graphics().setDepth(D.rope);
     for (let i = 0; i < this.runtime.driver.game.context.rules.carryLimit; i += 1) {
       this.train.push({
-        img: this.add.image(0, 0, 'bb-log').setVisible(false).setScale(S.trainLog / LOG.res),
-        shadow: this.add.image(0, 0, 'bb-shadow').setVisible(false).setScale(0.55 * S.trainLog, 0.4 * S.trainLog).setDepth(D.shadows),
+        img: this.add
+          .image(0, 0, 'bb-log')
+          .setVisible(false)
+          .setScale(S.trainLog / LOG.res),
+        shadow: this.add
+          .image(0, 0, 'bb-shadow')
+          .setVisible(false)
+          .setScale(0.55 * S.trainLog, 0.4 * S.trainLog)
+          .setDepth(D.shadows),
       });
     }
     const start = this.runtime.driver.pose(1);
@@ -399,11 +407,14 @@ export class RiverScene extends Phaser.Scene {
     this.angle = facingAngle(this.runtime.driver.game.state.facing);
     this.smooth = new PoseSmoother({ maxSpeed: this.runtime.driver.game.context.rules.speedPerTick * 30, snap: 3 * 1024 });
     this.beaverShadow = this.add.image(this.lastPose.x, this.lastPose.y, 'bb-shadow').setDepth(D.shadows).setAlpha(0.95);
-    this.beaverAO = this.add.image(this.lastPose.x, this.lastPose.y, 'bb-shadow').setDepth(D.shadows + 0.1).setAlpha(0.75);
+    this.beaverAO = this.add
+      .image(this.lastPose.x, this.lastPose.y, 'bb-shadow')
+      .setDepth(D.shadows + 0.1)
+      .setAlpha(0.75);
     this.beaver = this.add
       .image(this.lastPose.x, this.lastPose.y, 'bb-beaver', beaverFrame(viewOf(this.angle), BEAVER_POSE.idle))
       .setOrigin(BEAVER.ox / BEAVER.w, BEAVER.oy / BEAVER.h)
-      .setScale(S.beaver / BEAVER.res);
+      .setScale(S.beaver / this.art.beaver.resolution);
     this.arrow = this.add.image(0, 0, 'bb-arrow').setDepth(D.arrow).setVisible(false);
     if (!this.textures.exists('bb-home-pin')) add('bb-home-pin', paintHomePin());
     this.homePin = this.add.image(0, 0, 'bb-home-pin').setDepth(D.arrow).setVisible(false);
@@ -418,7 +429,11 @@ export class RiverScene extends Phaser.Scene {
     this.clouds = Array.from({ length: CLOUDS }, (_, i) => {
       const scale = 4.6 + rand(i + 1) * 2;
       return {
-        img: this.add.image(0, 0, 'bb-cloud').setDepth(D.sorted + 1.5).setScale(scale, scale * 0.9).setAlpha(0.3),
+        img: this.add
+          .image(0, 0, 'bb-cloud')
+          .setDepth(D.sorted + 1.5)
+          .setScale(scale, scale * 0.9)
+          .setAlpha(0.3),
         x: rand(i + 11) * WORLD_PX,
         y: rand(i + 21) * WORLD_PX,
         vx: 7 + rand(i + 31) * 4,
@@ -427,7 +442,11 @@ export class RiverScene extends Phaser.Scene {
       };
     });
     this.motes = Array.from({ length: MOTES }, (_, i) => ({
-      img: this.add.image(0, 0, 'bb-mote').setDepth(D.fx - 1).setAlpha(0).setVisible(false),
+      img: this.add
+        .image(0, 0, 'bb-mote')
+        .setDepth(D.fx - 1)
+        .setAlpha(0)
+        .setVisible(false),
       x: rand(i + 51) * WORLD_PX,
       y: rand(i + 71) * WORLD_PX,
       vx: (rand(i + 91) - 0.3) * 9,
@@ -443,6 +462,7 @@ export class RiverScene extends Phaser.Scene {
       depth: D,
       scale: S,
       reducedMotion: () => this.reduced,
+      quality: () => this.renderQuality(),
       pixelRatio: () => this.options.pixelRatio?.() ?? 1,
       player: () => this.lastPose,
       setPlayerRecoil: (x, y) => {
@@ -565,16 +585,22 @@ export class RiverScene extends Phaser.Scene {
     const badgeY = !box.horizontal ? box.y + box.h / 2 : box.y < TILE_PX * 1.5 ? box.y + box.h + 40 : box.y - 40;
     const badge = this.add.image(badgeX, badgeY, badgeKey).setDepth(D.badge).setScale(S.badge);
     // The badge floats: its shadow lies on the ground below it.
-    const badgeShadow = this.add.image(badgeX + 3, badgeY + 30, 'bb-shadow').setDepth(D.shadows).setScale(0.6, 0.32).setAlpha(0.42);
+    const badgeShadow = this.add
+      .image(badgeX + 3, badgeY + 30, 'bb-shadow')
+      .setDepth(D.shadows)
+      .setScale(0.6, 0.32)
+      .setAlpha(0.42);
     const stakes = spec.anchors.map((anchor) => {
       const x = unitsToPx(anchor.positionX);
       const y = unitsToPx(anchor.positionY);
-      return this.add
-        .image(x, y, 'bb-stake')
-        .setOrigin(STAKE.ox / STAKE.w, STAKE.oy / STAKE.h)
-        .setScale(S.stake / STAKE.res)
-        // A beaver standing at its anchor to build stays in front of the stake.
-        .setDepth(sortedDepth(y - TILE_PX * 0.4));
+      return (
+        this.add
+          .image(x, y, 'bb-stake')
+          .setOrigin(STAKE.ox / STAKE.w, STAKE.oy / STAKE.h)
+          .setScale(S.stake / STAKE.res)
+          // A beaver standing at its anchor to build stays in front of the stake.
+          .setDepth(sortedDepth(y - TILE_PX * 0.4))
+      );
     });
     return {
       spec,
@@ -599,11 +625,16 @@ export class RiverScene extends Phaser.Scene {
   // ---------------------------------------------------------------- frame
 
   override update(time: number, delta: number): void {
-    this.options.onFrame?.(performance.now());
+    const now = performance.now();
+    // Phaser's capped loop delta includes a fractional accumulator remainder.
+    // Visual easing uses elapsed time since the actual last rendered frame.
+    const elapsed = this.lastFrameAt === null ? delta : Math.min(100, now - this.lastFrameAt);
+    this.lastFrameAt = now;
+    this.options.onFrame?.(now);
     const result = this.runtime.frame(this.runtime.session.clock.now());
     for (const event of result.events) this.onEvent(event, time);
-    this.draw(result.alpha, time, delta);
-    this.runtime.extension?.draw(result.alpha, time, delta);
+    this.draw(result.alpha, time, elapsed);
+    this.runtime.extension?.draw(result.alpha, time, elapsed);
   }
 
   private trainPositions(): { x: number; y: number }[] {
@@ -721,7 +752,7 @@ export class RiverScene extends Phaser.Scene {
         if (at) {
           const x = unitsToPx(at.x);
           const y = unitsToPx(at.y);
-          log.img.setPosition(x, y).setDepth(sortedDepth(y));
+          setDepthIfChanged(log.img.setPosition(x, y), sortedDepth(y));
           log.shadow.setPosition(x + 3, y + 5);
           log.ao?.setPosition(x + 2, y + 7);
         }
@@ -771,21 +802,20 @@ export class RiverScene extends Phaser.Scene {
     const sq = reduced ? 0 : this.squash.step(delta);
     const drawX = px.x + this.playerRecoil.x;
     const drawY = px.y + this.playerRecoil.y;
-    const k = S.beaver / BEAVER.res;
+    const k = S.beaver / this.art.beaver.resolution;
     if (this.playerFlashMs > 0) {
       this.playerFlashMs = Math.max(0, this.playerFlashMs - delta);
       this.beaver.setTint(0xffdf85);
     } else {
       this.beaver.clearTint();
     }
-    const cooldownAlpha =
-      this.playerCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
+    const cooldownAlpha = this.playerCooldown > 0 ? (reduced ? 0.78 : 0.68 + 0.32 * Math.sin(time / 45)) : 1;
     this.beaver
       .setFrame(beaverFrame(view, pose8))
       .setPosition(drawX, drawY)
       .setScale(k * (1 - breathe * 0.5 - sq * 0.55), k * (1 + breathe + sq))
-      .setAlpha(cooldownAlpha)
-      .setDepth(sortedDepth(drawY) + 0.001);
+      .setAlpha(cooldownAlpha);
+    setDepthIfChanged(this.beaver, sortedDepth(drawY) + 0.001);
     // Its shadow: long when side-on, short and deep when facing up or down the screen;
     // smaller as the body rises (a stretch or a passing stride), wider as it squashes.
     const side = Math.abs(Math.cos(this.angle));
@@ -831,7 +861,13 @@ export class RiverScene extends Phaser.Scene {
         if (t >= 1) this.trainJoin.delete(id);
       }
       const rotation = uprightAngle(slot.angle);
-      log.img.setVisible(true).setPosition(x, y - lift).setRotation(rotation).setDepth(sortedDepth(y));
+      setDepthIfChanged(
+        log.img
+          .setVisible(true)
+          .setPosition(x, y - lift)
+          .setRotation(rotation),
+        sortedDepth(y)
+      );
       // The shadow stays on the ground: smaller and fainter the higher the log rides.
       const high = Math.min(1, lift / 24);
       log.shadow
@@ -843,11 +879,11 @@ export class RiverScene extends Phaser.Scene {
       ropePoints.push({ x, y: y - lift - 1 });
       positions.push({ x, y });
     });
-    this.rope.clear();
+    if (positions.length > 0 || this.rope.visible) this.rope.clear();
     if (positions.length > 0) {
       const sag = reduced ? 3 : 3 + Math.sin(time / 300) * 0.8;
       const curve: { x: number; y: number }[] = [ropePoints[0]!];
-      for (let i = 1; i < ropePoints.length; i += 1) curve.push(...ropeSag(ropePoints[i - 1]!, ropePoints[i]!, sag, 5).slice(1));
+      for (let i = 1; i < ropePoints.length; i += 1) curve.push(...ropeSag(ropePoints[i - 1]!, ropePoints[i]!, sag, this.renderQuality() === 'low' ? 1 : 5).slice(1));
       for (const [width, color, a] of [
         [5, 0x3a2313, 0.9],
         [2.4, 0xecd8a8, 1],
@@ -926,7 +962,10 @@ export class RiverScene extends Phaser.Scene {
         this.ring.strokePath();
       }
     }
-    this.ring.setPosition(this.lodgePx.x, this.lodgePx.y).setRotation(reduced ? 0 : time / 4000).setAlpha(ringAlpha);
+    this.ring
+      .setPosition(this.lodgePx.x, this.lodgePx.y)
+      .setRotation(reduced ? 0 : time / 4000)
+      .setAlpha(ringAlpha);
 
     // Lodge bounce after a deposit, and a little chimney smoke.
     this.lodgeBounce = Math.max(0, this.lodgeBounce - delta / 260);
@@ -937,7 +976,7 @@ export class RiverScene extends Phaser.Scene {
     const flicker = reduced ? 0 : Math.sin(time / 140) * 0.05 + Math.sin(time / 53 + 1.3) * 0.03;
     this.doorGlow.setAlpha(0.5 + flicker + this.lodgeBounce * 0.4);
     this.doorPool.setAlpha(0.2 + flicker * 0.6 + this.lodgeBounce * 0.2);
-    if (!reduced && time - this.smokeAt > 900) {
+    if (!reduced && this.renderQuality() === 'high' && time - this.smokeAt > 900) {
       this.smokeAt = time;
       const mouth = { x: this.lodge.x + LODGE.chimney.x * S.lodge, y: this.lodge.y + LODGE.chimney.y * S.lodge };
       this.spawn('bb-puff', mouth.x, mouth.y - 4, 6 - Math.random() * 12, -30, 2200, 0.7, 1.9, 0, 0.55);
@@ -947,7 +986,8 @@ export class RiverScene extends Phaser.Scene {
     const body = { x: px.x, y: px.y - 14 };
     for (const tall of this.talls) {
       // Trees sway a touch about their trunks (the lodge stands still).
-      if (tall.sway) tall.img.setRotation(reduced ? 0 : Math.sin(time / 2100 + tall.phase) * 0.014 + Math.sin(time / 830 + tall.phase * 2.3) * 0.005);
+      if (tall.sway)
+        tall.img.setRotation(reduced || this.renderQuality() !== 'high' ? 0 : Math.sin(time / 2100 + tall.phase) * 0.014 + Math.sin(time / 830 + tall.phase * 2.3) * 0.005);
       const hidden = tall.y > px.y && inRect(body, tall.box);
       const want = hidden ? (tall === this.lodgeTall ? FADED_LODGE : FADED) : 1;
       if (tall.alpha === want) continue;
@@ -965,7 +1005,10 @@ export class RiverScene extends Phaser.Scene {
       const r = 96 + (reduced ? 0 : Math.sin(time / 140) * 6);
       this.arrowFade = !show ? 0 : reduced ? 1 : Math.min(1, this.arrowFade + delta / 220);
       this.arrow.setScale(2.4 * (0.6 + 0.4 * easeOutBack(this.arrowFade))).setAlpha(Math.min(1, this.arrowFade * 1.6));
-      this.arrow.setVisible(show).setPosition(px.x + Math.cos(a) * r, px.y + Math.sin(a) * r).setRotation(a);
+      this.arrow
+        .setVisible(show)
+        .setPosition(px.x + Math.cos(a) * r, px.y + Math.sin(a) * r)
+        .setRotation(a);
     } else {
       this.arrowFade = 0;
       this.arrow.setVisible(false);
@@ -994,7 +1037,10 @@ export class RiverScene extends Phaser.Scene {
 
     // Water: ripples drift and caustics shimmer (both hold still under reduced motion).
     for (const ripple of this.ripples) {
-      if (reduced) {
+      const visible = this.renderQuality() !== 'low';
+      ripple.img.setVisible(visible);
+      if (!visible) continue;
+      if (reduced || this.renderQuality() !== 'high') {
         ripple.img.setPosition(ripple.x, ripple.y).setAlpha(0.45);
       } else {
         ripple.img
@@ -1221,21 +1267,11 @@ export class RiverScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- effects
 
-  private spawn(
-    key: string,
-    x: number,
-    y: number,
-    vx: number,
-    vy: number,
-    life: number,
-    scale0 = 1,
-    scale1 = 0.4,
-    gravity = 0,
-    alpha = 1
-  ): void {
+  private spawn(key: string, x: number, y: number, vx: number, vy: number, life: number, scale0 = 1, scale1 = 0.4, gravity = 0, alpha = 1): void {
+    const cap = this.renderQuality() === 'low' ? 16 : this.renderQuality() === 'balanced' ? 36 : 80;
+    if (this.particles.reduce((n, p) => n + Number(p.img.visible), 0) >= cap) return;
     let particle = this.particles.find((p) => !p.img.visible);
     if (!particle) {
-      if (this.particles.length >= 80) return;
       particle = { img: this.add.image(0, 0, key).setDepth(D.fx), vx: 0, vy: 0, life: 1, age: 0, spin: 0, scale0: 1, scale1: 1, gravity: 0 };
       this.particles.push(particle);
     }
@@ -1245,6 +1281,7 @@ export class RiverScene extends Phaser.Scene {
   }
 
   private burst(key: string, x: number, y: number, count: number, speed: number, life: number, scale = 1): void {
+    count = Math.min(count, this.renderQuality() === 'low' ? 2 : this.renderQuality() === 'balanced' ? 4 : count);
     for (let i = 0; i < count; i += 1) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.5 + Math.random() * 0.6);

@@ -35,6 +35,7 @@ export type SceneKit = {
   };
   scale: { readonly beaver: number; readonly trainLog: number; readonly log: number; readonly badge: number };
   reducedMotion(): boolean;
+  quality?(): import('./quality.ts').RenderQuality;
   /** Device px per CSS px of the canvas (for things drawn at CSS size, like name tags). */
   pixelRatio(): number;
   /** Where the scene drew the player's beaver this frame (world px, interpolated and smoothed). */
@@ -46,15 +47,7 @@ export type SceneKit = {
   /** Remaining bump-cooldown fraction (0..1) for subtle immunity shimmer on the local beaver. */
   setPlayerCooldown?(fraction: number): void;
   /** Spawns scene-managed impact particles at a world pixel coordinate. */
-  burstAt?(
-    key: 'bb-chip' | 'bb-puff' | 'bb-spark' | 'bb-ring' | 'bb-drop',
-    x: number,
-    y: number,
-    count: number,
-    speed: number,
-    life: number,
-    scale?: number
-  ): void;
+  burstAt?(key: 'bb-chip' | 'bb-puff' | 'bb-spark' | 'bb-ring' | 'bb-drop', x: number, y: number, count: number, speed: number, life: number, scale?: number): void;
   /** Pops a clamped floating combat/status label in world pixels. */
   floatingLabel?(text: string, x: number, y: number, life?: number, size?: number): void;
 };

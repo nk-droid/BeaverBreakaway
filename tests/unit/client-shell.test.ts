@@ -8,8 +8,7 @@ import {
   describeBootError,
   describeStartError,
   describeUnavailable,
-  submissionOutcome,
-} from '../../src/client/shell/errors.ts';
+  submissionOutcome } from '../../src/client/shell/errors.ts';
 import { formatDay, formatDuration, guestRace, playLabel, rankedAvailability, shortName, statusChips, statusLine } from '../../src/client/shell/format.ts';
 import { parseSettings } from '../../src/client/shell/settings.ts';
 import { takeRoute, writeRoute } from '../../src/client/shell/storage.ts';
@@ -17,9 +16,7 @@ import { ERROR_STATUS, type BootstrapResponse, type ErrorCode } from '../../src/
 import type { DailyManifest } from '../../src/shared/contracts/manifest.ts';
 import type { CompetitionState } from '../../src/shared/contracts/time.ts';
 
-const manifest = JSON.parse(
-  readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')
-) as DailyManifest;
+const manifest = JSON.parse(readFileSync(new URL('../../content/fixtures/m0-fixture.json', import.meta.url), 'utf8')) as DailyManifest;
 
 const boot = (overrides: {
   state?: CompetitionState;
@@ -32,7 +29,8 @@ const boot = (overrides: {
 }): BootstrapResponse => ({
   serverNow: '2026-12-04T10:00:00.000Z',
   nextDayAt: '2026-12-05T00:00:00.000Z',
-  post: { postId: 't3_x', kind: 'daily', canonical: overrides.canonical ?? true },
+  post: { postId: 't3_x', kind: 'daily', canonical: overrides.canonical ?? true,
+  },
   challenge:
     overrides.challenge === false
       ? null
@@ -61,7 +59,8 @@ const boot = (overrides: {
     streak: null,
     activeRun: null,
   },
-  features: { ranked: overrides.ranked ?? true, archive: false, share: true, moderator: false },
+  features: { ranked: overrides.ranked ?? true, archive: false, share: true, moderator: false,
+  },
 });
 
 const NOW = Date.parse('2026-12-04T10:00:00.000Z');
@@ -84,11 +83,16 @@ describe('shell formatting', () => {
 
   it('labels ranked only when it is really available', () => {
     assert.deepEqual(rankedAvailability(boot({})), { ranked: true });
-    assert.deepEqual(rankedAvailability(boot({ signedIn: false })), { ranked: false, reason: 'signed-out' });
-    assert.deepEqual(rankedAvailability(boot({ state: 'GRACE' })), { ranked: false, reason: 'not-open' });
-    assert.deepEqual(rankedAvailability(boot({ canonical: false })), { ranked: false, reason: 'not-canonical' });
-    assert.deepEqual(rankedAvailability(boot({ ranked: false })), { ranked: false, reason: 'feature-off' });
-    assert.deepEqual(rankedAvailability(boot({ challenge: false })), { ranked: false, reason: 'unavailable' });
+    assert.deepEqual(rankedAvailability(boot({ signedIn: false })), { ranked: false, reason: 'signed-out',
+    });
+    assert.deepEqual(rankedAvailability(boot({ state: 'GRACE' })), { ranked: false, reason: 'not-open',
+    });
+    assert.deepEqual(rankedAvailability(boot({ canonical: false })), { ranked: false, reason: 'not-canonical',
+    });
+    assert.deepEqual(rankedAvailability(boot({ ranked: false })), { ranked: false, reason: 'feature-off',
+    });
+    assert.deepEqual(rankedAvailability(boot({ challenge: false })), { ranked: false, reason: 'unavailable',
+    });
   });
 
   it('offers a logged-out visitor a guest race only where a signed-in player could race ranked (D-046)', () => {
@@ -121,7 +125,9 @@ describe('shell formatting', () => {
 
   it('shows the same status as glance-sized chips, each with its sentence', () => {
     const open = statusChips(boot({ participants: 12 }), NOW);
-    assert.deepEqual(open.map((c) => [c.icon, c.value, c.said]), [['users', '12', '12 players today']]);
+    assert.deepEqual(
+      open.map((c) => [c.icon, c.value, c.said]), [['users', '12', '12 players today']]
+    );
     const withBest = boot({ best: 18, participants: 9 });
     withBest.player.rank = 2;
     withBest.player.streak = { current: 3, longest: 3 };
@@ -134,12 +140,16 @@ describe('shell formatting', () => {
       ],
       'rank with its participant count, never a percentile'
     );
-    assert.deepEqual(statusChips(withBest, NOW).map((c) => c.icon), ['star', 'medal'], 'the streak only where asked');
+    assert.deepEqual(
+      statusChips(withBest, NOW).map((c) => c.icon), ['star', 'medal'], 'the streak only where asked'
+    );
     assert.equal(statusChips(boot({ participants: 0 }), NOW)[0]!.said, 'No one has banked yet today');
     assert.equal(statusChips(boot({ canonical: false }), NOW).at(-1)!.value, 'Not today’s post');
     assert.match(statusChips(boot({ state: 'SCHEDULED' }), NOW)[0]!.value, /^Opens /);
     assert.equal(statusChips(boot({ state: 'GRACE' }), NOW)[0]!.value, 'Closing');
-    assert.deepEqual(statusChips(boot({ state: 'FINAL', participants: 4 }), NOW).map((c) => c.value), ['Final', '4']);
+    assert.deepEqual(
+      statusChips(boot({ state: 'FINAL', participants: 4 }), NOW).map((c) => c.value), ['Final', '4']
+    );
     assert.match(statusChips(boot({ state: 'VOID' }), NOW)[0]!.said, /bad map/);
     assert.deepEqual(statusChips(boot({ challenge: false }), NOW), []);
     for (const state of ['OPEN', 'GRACE', 'FINAL', 'VOID', 'SCHEDULED'] as CompetitionState[]) {
@@ -173,7 +183,9 @@ describe('server clock', () => {
   it('reads server time from a monotonic anchor and ignores wall-clock jumps', () => {
     let mono = 1_000;
     let wall = 5;
-    const clock = new ServerClock(() => mono, () => wall);
+    const clock = new ServerClock(
+      () => mono, () => wall
+    );
     assert.equal(clock.synced, false);
     assert.equal(clock.now(), 5, 'falls back to the device clock');
     assert.equal(clock.sync('2026-12-04T10:00:00.000Z', 1_000, 1_200), true);
@@ -187,7 +199,9 @@ describe('server clock', () => {
 
   it('keeps the tighter of two recent syncs and rejects junk', () => {
     let mono = 0;
-    const clock = new ServerClock(() => mono, () => 0);
+    const clock = new ServerClock(
+      () => mono, () => 0
+    );
     clock.sync('2026-12-04T10:00:00.000Z', 0, 100);
     mono = 1_000;
     clock.sync('2026-12-04T10:00:05.000Z', 1_000, 3_000);
@@ -199,19 +213,33 @@ describe('server clock', () => {
 
 describe('device settings and routes', () => {
   it('parses stored settings defensively', () => {
-    assert.deepEqual(parseSettings(null), { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto' });
-    assert.deepEqual(parseSettings({ sound: false, reducedMotion: true, helpSeen: true, controls: 'pad' }), {
+    assert.equal(parseSettings({ performance: true }).performance, true);
+    assert.equal(parseSettings({ performance: 'true' }).performance, false);
+    assert.deepEqual(parseSettings(null), { sound: true, reducedMotion: null, helpSeen: false, controls: 'auto',
+      performance: false,
+    });
+    assert.deepEqual(
+      parseSettings({
+        sound: false, reducedMotion: true, helpSeen: true, controls: 'pad',
+      }), {
       sound: false,
       reducedMotion: true,
       helpSeen: true,
       controls: 'pad',
-    });
-    assert.deepEqual(parseSettings({ sound: 'no', reducedMotion: 'yes', helpSeen: 1, controls: 'mouse' }), {
+    performance: false,
+      }
+    );
+    assert.deepEqual(
+      parseSettings({
+        sound: 'no', reducedMotion: 'yes', helpSeen: 1, controls: 'mouse',
+      }), {
       sound: true,
       reducedMotion: null,
       helpSeen: false,
       controls: 'auto',
-    });
+    performance: false,
+      }
+    );
   });
 
   it('hands the feed card route to the expanded view once, briefly', () => {
@@ -222,7 +250,8 @@ describe('device settings and routes', () => {
       removeItem: (k: string) => void data.delete(k),
     };
     const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: fake, configurable: true,
+    });
     try {
       writeRoute('leaderboard', 1_000);
       assert.equal(takeRoute(2_000), 'leaderboard');
@@ -238,7 +267,8 @@ describe('device settings and routes', () => {
 
 describe('error states', () => {
   const apiError = (code: ErrorCode, retryable: boolean): ApiRequestError =>
-    new ApiRequestError('api', `${code}!`, ERROR_STATUS[code], { code, message: `${code}!`, retryable });
+    new ApiRequestError('api', `${code}!`, ERROR_STATUS[code], { code, message: `${code}!`, retryable,
+    });
 
   it('gives boot, unavailable, asset and start failures distinct kinds', () => {
     assert.equal(describeBootError(new ApiRequestError('network', 'x')).kind, 'bootstrap');
@@ -265,7 +295,8 @@ describe('error states', () => {
     assert.deepEqual(submissionOutcome(apiError('VERIFICATION_BUSY', true), 5_000, deadline), { kind: 'retry' });
     assert.equal(submissionOutcome(new ApiRequestError('network', 'x'), 10_001, deadline).kind, 'unranked');
     const expired = submissionOutcome(apiError('RUN_EXPIRED', false), 5_000, deadline);
-    assert.deepEqual(expired, { kind: 'unranked', reason: 'expired', message: 'RUN_EXPIRED!' });
+    assert.deepEqual(expired, { kind: 'unranked', reason: 'expired', message: 'RUN_EXPIRED!',
+    });
     const rejected = submissionOutcome(apiError('INPUT_INVALID', false), 5_000, deadline);
     assert.equal(rejected.kind === 'unranked' && rejected.reason, 'rejected');
     const conflict = submissionOutcome(apiError('SUBMISSION_CONFLICT', false), 5_000, deadline);

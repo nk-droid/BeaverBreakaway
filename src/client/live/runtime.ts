@@ -43,12 +43,14 @@ export type LiveSession = {
   settings: SettingsStore;
 };
 
-export type StandingRow = { slot: number; name: string; score: number; carried: number; me: boolean; place: number };
+export type StandingRow = { slot: number; name: string; score: number; carried: number; me: boolean; place: number;
+};
 
 export type LiveLocalResult = {
   matchId: string;
   /** The local prediction, labelled as such until the server's result arrives. */
-  standings: (StandingRow & { bumps: number; logsLost: number; bestHaul: number; deposits: number; bridgesBuilt: number })[];
+  standings: (StandingRow & { bumps: number; logsLost: number; bestHaul: number; deposits: number; bridgesBuilt: number;
+  })[];
   finalStateHash: string;
   confirmed: boolean;
 };
@@ -61,7 +63,8 @@ export type LiveHooks = {
 };
 
 /** A knocked-loose log in the air: from the scattering beaver to where the engine put it (world units). */
-export type ScatterFlight = { id: string; slot: number; from: { x: number; y: number }; to: { x: number; y: number }; startMs: number; endMs: number };
+export type ScatterFlight = { id: string; slot: number; from: { x: number; y: number }; to: { x: number; y: number }; startMs: number; endMs: number;
+};
 
 /** A per-sample input source for harness pilots (`?livepilot=`), given the predicted game. */
 export type LivePilot = (sample: number, state: LiveGameState, slot: number) => { direction: number; build: boolean };
@@ -69,11 +72,13 @@ export type LivePilot = (sample: number, state: LiveGameState, slot: number) => 
 /** A build press at a bridge another beaver is already building (D-040). */
 export const TAKEN_TEXT = 'Someone else is building this';
 
-type DebugGlobals = { __bbDebug?: boolean; __bbLive?: LiveRuntime; __bbRuntime?: unknown };
+type DebugGlobals = { __bbDebug?: boolean; __bbLive?: LiveRuntime; __bbRuntime?: unknown;
+};
 
 export const placesOf = <T extends { score: number; slot: number }>(rows: T[]): (T & { place: number })[] => {
   const sorted = rows.slice().sort((a, b) => b.score - a.score || a.slot - b.slot);
-  return sorted.map((row) => ({ ...row, place: 1 + sorted.filter((other) => other.score > row.score).length }));
+  return sorted.map((row) => ({ ...row, place: 1 + sorted.filter((other) => other.score > row.score).length,
+  }));
 };
 
 export class LiveRuntime implements SceneRuntime {
@@ -131,7 +136,8 @@ export class LiveRuntime implements SceneRuntime {
       timeLeftMs: (now) => this.timeLeftMs(now),
     };
 
-    net?.attachMatch(this.table, this.batcher, session.mySlot, { startAtMs: session.startAtMs, finishAtMs: session.finishAtMs });
+    net?.attachMatch(this.table, this.batcher, session.mySlot, { startAtMs: session.startAtMs, finishAtMs: session.finishAtMs,
+    });
     if (net) {
       net.events.snapshot = (snapshot) => this.onSnapshot(snapshot);
       net.events.status = (status) => this.hooks.status?.(status);
@@ -252,9 +258,14 @@ export class LiveRuntime implements SceneRuntime {
     }
     this.recordOwn(now, document.hidden);
     const target = ticksDueAt(now - this.session.startAtMs);
+    const beforeTick = this.sim.tick;
+    const beforeRollback = this.sim.rollbacks;
     const liveEvents = this.sim.advanceTo(target);
-    this.trackFlights(liveEvents);
-    this.facade = this.buildFacade();
+    const flightsChanged = this.trackFlights(liveEvents);
+    // A rollback can replace state at the same tick. Flight landings can change
+    // ground-log presentation between ticks, so neither may be skipped.
+    const changed = this.sim.tick !== beforeTick || this.sim.rollbacks !== beforeRollback || flightsChanged;
+    if (changed) this.facade = this.buildFacade();
     const events = this.mapEvents(liveEvents);
     const quiet = document.hidden;
     for (const event of events) this.react(event, quiet);
@@ -263,10 +274,12 @@ export class LiveRuntime implements SceneRuntime {
       this.reactLive(liveEvents, quiet);
     }
 
-    const hint = this.buildHint();
-    if (!sameHint(hint, this.hint)) {
-      this.hint = hint;
-      this.session.input.setBuildHint(hint);
+    if (changed) {
+      const hint = this.buildHint();
+      if (!sameHint(hint, this.hint)) {
+        this.hint = hint;
+        this.session.input.setBuildHint(hint);
+      }
     }
     const timeLeft = this.timeLeftMs(now);
     const hud = hudStateOf(this.facade, timeLeft);
@@ -275,11 +288,13 @@ export class LiveRuntime implements SceneRuntime {
       this.hudKey = key;
       this.hooks.hud.update(hud);
     }
-    const rows = this.standings();
-    const standingsKey = rows.map((r) => `${r.slot}:${r.score}:${r.carried}`).join(',');
-    if (standingsKey !== this.standingsKey) {
-      this.standingsKey = standingsKey;
-      this.hooks.standings?.(rows);
+    if (changed) {
+      const rows = this.standings();
+      const standingsKey = rows.map((r) => `${r.slot}:${r.score}:${r.carried}`).join(',');
+      if (standingsKey !== this.standingsKey) {
+        this.standingsKey = standingsKey;
+        this.hooks.standings?.(rows);
+      }
     }
     const seconds = Math.ceil(timeLeft / 1000);
     if (seconds <= 5 && seconds >= 1 && seconds !== this.finalTick) {
@@ -321,13 +336,15 @@ export class LiveRuntime implements SceneRuntime {
    * Starts a flight for each newly scattered log (it lands on the tick it can
    * be picked up, D-040) and drops flights that have landed.
    */
-  private trackFlights(events: LiveEvent[]): void {
+  private trackFlights(events: LiveEvent[]): boolean {
+    let changed = false;
     const now = performance.now();
     const state = this.sim.game.state;
     for (const e of events) {
       if (e.type !== 'scatter') continue;
       const from = state.beavers[e.slot];
       for (const log of e.logs) {
+        changed = true;
         this.flying.set(log.id, {
           id: log.id,
           slot: e.slot,
@@ -338,7 +355,11 @@ export class LiveRuntime implements SceneRuntime {
         });
       }
     }
-    for (const [id, flight] of this.flying) if (now >= flight.endMs) this.flying.delete(id);
+    for (const [id, flight] of this.flying) if (now >= flight.endMs) {
+      this.flying.delete(id);
+      changed = true;
+    }
+    return changed;
   }
 
   /** Logs in the air right now, for the beaver view to draw. */
@@ -392,7 +413,9 @@ export class LiveRuntime implements SceneRuntime {
         firstDepositTick: me.metrics.firstDepositTick,
       },
     };
-    return { context: { manifest: this.session.manifest, rules: this.rules, blocked: this.sim.game.blocked, logPositions: this.logPositions }, state };
+    return { context: { manifest: this.session.manifest, rules: this.rules, blocked: this.sim.game.blocked, logPositions: this.logPositions,
+      }, state,
+    };
   }
 
   /** Our beaver wears our slot's look (the hat on the solo frames, same layout). */
@@ -430,26 +453,31 @@ export class LiveRuntime implements SceneRuntime {
     for (const e of events) {
       switch (e.type) {
         case 'pickup':
-          if (e.slot === mine) out.push({ type: 'pickup', tick: e.tick, logId: e.logId, carried: e.carried });
+          if (e.slot === mine) out.push({ type: 'pickup', tick: e.tick, logId: e.logId, carried: e.carried,
+            });
           break;
         case 'capacityReached':
           if (e.slot === mine) out.push({ type: 'capacityReached', tick: e.tick });
           break;
         case 'deposit':
-          if (e.slot === mine) out.push({ type: 'deposit', tick: e.tick, count: e.count, score: e.score });
+          if (e.slot === mine) out.push({ type: 'deposit', tick: e.tick, count: e.count, score: e.score,
+            });
           break;
         case 'buildStart':
-          if (e.slot === mine) out.push({ type: 'buildStart', tick: e.tick, bridgeId: e.bridgeId, cost: e.cost });
+          if (e.slot === mine) out.push({ type: 'buildStart', tick: e.tick, bridgeId: e.bridgeId, cost: e.cost,
+            });
           break;
         case 'buildFail':
           // TAKEN (live only, D-040) is announced by reactLive; the scene knows solo reasons.
-          if (e.slot === mine && e.reason !== 'TAKEN') out.push({ type: 'buildFail', tick: e.tick, reason: e.reason, bridgeId: e.bridgeId, need: e.need });
+          if (e.slot === mine && e.reason !== 'TAKEN') out.push({ type: 'buildFail', tick: e.tick, reason: e.reason, bridgeId: e.bridgeId, need: e.need,
+            });
           break;
         case 'bridgeOpen':
           out.push({ type: 'bridgeOpen', tick: e.tick, bridgeId: e.bridgeId });
           break;
         case 'finished':
-          out.push({ type: 'finished', tick: e.tick, score: e.scores[mine] ?? 0 });
+          out.push({ type: 'finished', tick: e.tick, score: e.scores[mine] ?? 0,
+          });
           break;
         default:
           break;
@@ -494,7 +522,8 @@ export class LiveRuntime implements SceneRuntime {
             : theirN > 0
               ? `You bumped ${this.nameOf(other)}: ${logs(theirN)} loose`
               : `Bumped into ${this.nameOf(other)}`;
-        const toast = { icon: 'bump' as const, text: lostN > 0 ? `−${lostN}` : theirN > 0 ? `${theirN} loose` : 'Bump!' };
+        const toast = { icon: 'bump' as const, text: lostN > 0 ? `−${lostN}` : theirN > 0 ? `${theirN} loose` : 'Bump!',
+        };
         if (!quiet) {
           this.hooks.hud.announce(text, toast);
           sfx.bump(lostN + theirN);
@@ -531,7 +560,8 @@ export class LiveRuntime implements SceneRuntime {
         bridgesBuilt: b.metrics.bridgesBuilt,
       }))
     );
-    return { matchId: this.session.matchId, standings: rows, finalStateHash: this.sim.hash(), confirmed: this.table.confirmedBelow() >= 600 };
+    return { matchId: this.session.matchId, standings: rows, finalStateHash: this.sim.hash(), confirmed: this.table.confirmedBelow() >= 600,
+    };
   }
 
   private finish(): void {
@@ -551,12 +581,14 @@ export class LiveRuntime implements SceneRuntime {
       tick: state.tick,
       mySlot: this.mySlot,
       players: this.session.players.length,
-      beavers: state.beavers.map((b) => ({ slot: b.slot, x: b.playerX, y: b.playerY, carried: b.carried.length, score: b.score, bumps: b.metrics.bumps, logsLost: b.metrics.logsLost })),
+      beavers: state.beavers.map((b) => ({ slot: b.slot, x: b.playerX, y: b.playerY, carried: b.carried.length, score: b.score, bumps: b.metrics.bumps, logsLost: b.metrics.logsLost,
+      })),
       worldLogs: state.worldLogs.length,
       confirmedBelow: this.table.confirmedBelow(),
       rollbacks: this.sim.rollbacks,
       resimulated: this.sim.resimulated,
-      net: this.net ? { status: this.net.netStatus, realtime: this.net.realtimeConnected, polls: this.net.polls, messages: this.net.messages } : null,
+      net: this.net ? { status: this.net.netStatus, realtime: this.net.realtimeConnected, polls: this.net.polls, messages: this.net.messages,
+          } : null,
       sent: this.batcher.sent,
       hash: this.sim.hash(),
       uptimeMs: Math.round(performance.now() - this.startedAt),
