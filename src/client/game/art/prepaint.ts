@@ -1,6 +1,7 @@
 import type { DailyManifest } from '../../../shared/contracts/manifest.ts';
-import { currentEnv } from '../../shell/device.ts';
-import { paintBeaverAtlas } from './beaver.ts';
+import { leanRendering } from '../render-policy.ts';
+import { paintRivalAtlas } from './rivals.ts';
+import { paintBeaverAtlas, paintBeaverAtlasAsync } from './beaver.ts';
 import { TILE_PX } from './core.ts';
 import { paintArrow, paintCaustics, paintChip, paintDrop, paintPuff, paintRing, paintRipple, paintSpark } from './effects.ts';
 import { KIT_PARTS, spriteOf, type ArtKit } from './kit.ts';
@@ -45,7 +46,7 @@ export type BeaverAtlas = ReturnType<typeof paintBeaverAtlas>;
 
 export type SceneArt = {
   kit: ArtKit;
-  pieces: Readonly<Record<PieceName, HTMLCanvasElement>>;
+  pieces: Readonly<Partial<Record<PieceName, HTMLCanvasElement>>>;
   beaver: BeaverAtlas;
   terrain: HTMLCanvasElement;
   bridge(length: number, horizontal: boolean): BridgeArt;
@@ -53,13 +54,13 @@ export type SceneArt = {
 };
 
 const kit: Partial<ArtKit> = {};
-let pieces: Record<PieceName, HTMLCanvasElement> | null = null;
+let pieces: Partial<Record<PieceName, HTMLCanvasElement>> | null = null;
 let beaver: BeaverAtlas | null = null;
 let terrain: { key: string; canvas: HTMLCanvasElement } | null = null;
 const bridges = new Map<string, BridgeArt>();
 const badges = new Map<number, HTMLCanvasElement>();
 
-const terrainKey = (manifest: DailyManifest): string => `${manifest.challengeId}:${manifest.contentHash}`;
+const terrainKey = (manifest: DailyManifest): string => `${manifest.challengeId}:${manifest.contentHash}:${leanRendering() ? 'lean' : 'full'}`;
 
 const bridgeArt = (length: number, horizontal: boolean): BridgeArt => {
   const key = `${length}:${horizontal ? 'h' : 'v'}`;
@@ -90,16 +91,19 @@ const bridgeLength = (cells: readonly number[], n: number): { length: number; ho
 
 /** The work, in pieces small enough to yield between. Each step is idempotent. */
 const steps = (manifest: DailyManifest): (() => void)[] => [
-  ...(Object.keys(KIT_PARTS) as (keyof ArtKit)[]).map((part) => () => {
-    (kit as Record<string, unknown>)[part] ??= KIT_PARTS[part]();
+  ...(Object.keys(KIT_PARTS) as (keyof ArtKit)[]).filter((part) => !leanRendering() || part !== 'bush').map((part) => () => {
+    if (part === 'bush' && !leanRendering() && kit.bush?.length === 0) kit.bush = KIT_PARTS.bush();
+    else (kit as Record<string, unknown>)[part] ??= KIT_PARTS[part]();
   }),
   () => {
-    pieces ??= Object.fromEntries(Object.entries(PIECES).map(([name, paint]) => [name, paint()])) as Record<PieceName, HTMLCanvasElement>;
+    if (leanRendering()) kit.bush ??= [];
+    if (!pieces || (!leanRendering() && !pieces.cloud)) pieces = Object.fromEntries(Object.entries(PIECES).filter(([name]) => !leanRendering() || ['log', 'shadow', 'stake', 'arrow'].includes(name)).map(([name, paint]) => [name, paint()]));
   },
   () => {
     // 1x on phones: a quarter of the source/GPU pixels, with identical world
     // size, facings and poses. Desktop retains the detailed 2x atlas.
-    beaver ??= paintBeaverAtlas(currentEnv().coarse ? 1 : 2);
+    const resolution = leanRendering() ? 1 : 2;
+    if (beaver?.resolution !== resolution) beaver = paintBeaverAtlas(resolution);
   },
   () => {
     const key = terrainKey(manifest);
@@ -107,13 +111,14 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
     const full = kit as ArtKit;
     const props = layoutProps(manifest);
     const base = lodgeBase(manifest);
+    const scale = leanRendering() ? 0.5 : 1;
     const canvas = paintTerrain(manifest, {
       props,
-      decorations: layoutDecorations(manifest),
+      decorations: leanRendering() ? [] : layoutDecorations(manifest),
       lodge: { x: base.x, y: base.y, scale: LODGE_SCALE, rx: LODGE.rx, height: LODGE.height },
-      bushes: full.bush,
-    });
-    bakeProps(canvas, props, spriteOf(full));
+      bushes: full.bush ?? [],
+    }, scale);
+    bakeProps(canvas, props, spriteOf(full), scale);
     terrain = { key, canvas };
   },
   () => {
@@ -128,23 +133,40 @@ const steps = (manifest: DailyManifest): (() => void)[] => [
 const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Paints everything the round will need for `manifest`, yielding between pieces. */
-export const prepaint = async (manifest: DailyManifest, pause: () => Promise<void> = nextTask): Promise<void> => {
-  if (isPrepainted(manifest)) return;
-  const start = performance.now();
-  let busy = 0;
-  for (const step of steps(manifest)) {
-    const t = performance.now();
-    step();
-    busy += performance.now() - t;
-    await pause();
+const preparing = new Map<string, Promise<void>>();
+export const prepaint = (manifest: DailyManifest, pause: () => Promise<void> = nextTask): Promise<void> => {
+  if (isPrepainted(manifest)) return Promise.resolve();
+  const key = terrainKey(manifest);
+  const existing = preparing.get(key);
+  if (existing) return existing;
+  const job = (async () => {
+    const start = performance.now();
+    let busy = 0;
+    if (beaver?.resolution !== 1 && leanRendering()) beaver = await paintBeaverAtlasAsync(1, pause);
+    for (const step of steps(manifest)) {
+      const t = performance.now();
+      step();
+      busy += performance.now() - t;
+      await pause();
+    }
+    performance.measure?.('bb-prepaint', { start, detail: { paintMs: Math.round(busy) } });
+  })().finally(() => preparing.delete(key));
+  preparing.set(key, job);
+  return job;
+};
+
+/** Seat art is prepared a slot at a time, never all eight in a blocking mount. */
+export const prepaintLive = async (manifest: DailyManifest, slots: readonly number[]): Promise<void> => {
+  await prepaint(manifest);
+  for (const slot of slots) {
+    paintRivalAtlas(slot, beaver!);
+    await nextTask();
   }
-  // Visible in a performance profile: wall time, with the painting time in the detail.
-  performance.measure?.('bb-prepaint', { start, detail: { paintMs: Math.round(busy) } });
 };
 
 /** Whether `manifest`'s round is already fully painted. */
 export const isPrepainted = (manifest: DailyManifest): boolean =>
-  terrain?.key === terrainKey(manifest) && pieces !== null && beaver !== null && kit.lodge !== undefined;
+  terrain?.key === terrainKey(manifest) && pieces !== null && (leanRendering() || !!pieces.cloud) && beaver?.resolution === (leanRendering() ? 1 : 2) && kit.lodge !== undefined;
 
 /** The painted art for `manifest`, painting (synchronously) whatever is still missing. */
 export const sceneArt = (manifest: DailyManifest): SceneArt => {

@@ -22,8 +22,8 @@ export class FrameBudget {
   private badWindows = 0;
 
   constructor(touch: boolean, performanceMode = false) {
-    this.level = performanceMode ? 'low' : touch ? 'balanced' : 'high';
-    if (performanceMode) this.limit = 30;
+    this.level = performanceMode || touch ? 'low' : 'high';
+    if (performanceMode || touch) this.limit = 30;
   }
 
   get quality(): RenderQuality {

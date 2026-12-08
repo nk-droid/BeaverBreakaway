@@ -7,10 +7,10 @@ describe('adaptive rendering', () => {
   it('starts touch devices lighter while leaving HUD/CSS size independent of backing pixels', () => {
     const high = renderSize(390, 844, 3, new FrameBudget(false).quality);
     const touch = renderSize(390, 844, 3, new FrameBudget(true).quality);
-    assert.equal(touch.width, 585);
-    assert.equal(touch.height, 1266);
+    assert.equal(touch.width, 390);
+    assert.equal(touch.height, 844);
     assert.ok(touch.width * touch.height < high.width * high.height * 0.6);
-    assert.ok(touch.width * touch.height <= QUALITY_LIMITS.balanced.pixels);
+    assert.ok(touch.width * touch.height <= QUALITY_LIMITS.low.pixels);
   });
 
   it('sustained dropped frames lower quality without bouncing back during the round', () => {
@@ -23,8 +23,8 @@ describe('adaptive rendering', () => {
   });
 
   it('reduces sustained 50 FPS load and selects a stable 30 FPS after effects/resolution reductions', () => {
-    const budget = new FrameBudget(true);
-    for (let t = 0; t < 7000; t += 20) budget.observe(t);
+    const budget = new FrameBudget(false);
+    for (let t = 0; t < 9000; t += 20) budget.observe(t);
     assert.equal(budget.quality, 'low');
     assert.equal(budget.fps, 30);
     for (let t = 7000; t < 60_000; t += 1000 / 30) assert.equal(budget.observe(t), false);
@@ -39,12 +39,12 @@ describe('adaptive rendering', () => {
     assert.equal(manual.fps, 30);
   });
 
-  it('keeps 60/90/120/144 Hz frame streams at 60 FPS without sacrificing quality', () => {
+  it('keeps mobile 60/90/120/144 Hz frame streams at the conservative 30 FPS budget without sacrificing quality', () => {
     for (const hz of [60, 90, 120, 144]) {
       const budget = new FrameBudget(true);
       for (let t = 0; t < 20_000; t += 1000 / hz) budget.observe(t);
-      assert.equal(budget.quality, 'balanced');
-      assert.equal(budget.fps, 60);
+      assert.equal(budget.quality, 'low');
+      assert.equal(budget.fps, 30);
     }
   });
 

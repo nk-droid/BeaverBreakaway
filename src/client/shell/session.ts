@@ -106,6 +106,7 @@ export type MountGame = (container: HTMLElement, session: GameSession, hooks: Ga
 export type GameModule = {
   prepare?(manifest: DailyManifest): Promise<void>;
   mountGame: MountGame;
+  prepareLive?(manifest: DailyManifest, slots: readonly number[]): Promise<void>;
 };
 
 // ---------------------------------------------------------------- results (A60)

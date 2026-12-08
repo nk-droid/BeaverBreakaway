@@ -72,9 +72,16 @@ export const playLayout = (env: { width: number; height: number; device: DeviceC
 };
 
 /** The live environment (guarded for non-browser callers). */
+export const touchCapability = (coarse: boolean, fine: boolean, hovering: boolean, touches: number): boolean =>
+  coarse || (!fine && !hovering && touches > 0);
+
 export const currentEnv = (): { coarse: boolean; width: number; height: number } => {
   try {
-    return { coarse: matchMedia('(pointer: coarse)').matches, width: innerWidth, height: innerHeight };
+    // An embedded touch surface may expose no primary pointer. Keep fine,
+    // hover-capable hybrid laptops on the keyboard/desktop path.
+    const coarse = touchCapability(matchMedia('(pointer: coarse)').matches, matchMedia('(pointer: fine)').matches,
+      matchMedia('(hover: hover)').matches, navigator.maxTouchPoints ?? 0);
+    return { coarse, width: innerWidth, height: innerHeight };
   } catch {
     return { coarse: false, width: 1280, height: 800 };
   }

@@ -162,11 +162,17 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
     if (outer?.aborted) throw new ApiRequestError('aborted', 'Request cancelled');
     const controller = new AbortController();
     let timedOut = false;
-    const onAbort = (): void => controller.abort();
+    let rejectDeadline: (error: Error) => void = () => undefined;
+    const deadline = new Promise<never>((_resolve, reject) => { rejectDeadline = reject; });
+    const onAbort = (): void => {
+      controller.abort();
+      rejectDeadline(new ApiRequestError('aborted', 'Request cancelled'));
+    };
     outer?.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => {
       timedOut = true;
       controller.abort();
+      rejectDeadline(new ApiRequestError('timeout', 'The river server took too long to answer.'));
     }, call.timeoutMs ?? spec.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
     const transportFailure = (): ApiRequestError =>
       outer?.aborted
@@ -177,15 +183,20 @@ export const createApiClient = (options: ApiClientOptions = {}) => {
     let status: number;
     let text: string;
     try {
-      const response = await fetchImpl(`${base}${spec.path}`, {
-        method: spec.method,
-        ...(spec.body !== undefined ? { body: spec.body, headers: { 'Content-Type': 'application/json' } } : {}),
-        signal: controller.signal,
-        credentials: 'same-origin',
-        cache: 'no-store',
-      });
+      // Some embedded transports ignore AbortSignal, including while reading
+      // a response body. A real deadline must settle the caller independently.
+      const response = await Promise.race([deadline, (async () => {
+        const response = await fetchImpl(`${base}${spec.path}`, {
+          method: spec.method,
+          ...(spec.body !== undefined ? { body: spec.body, headers: { 'Content-Type': 'application/json' } } : {}),
+          signal: controller.signal,
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        return { status: response.status, text: await response.text() };
+      })()]);
       status = response.status;
-      text = await response.text();
+      text = response.text;
     } catch {
       throw transportFailure();
     } finally {

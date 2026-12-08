@@ -230,7 +230,19 @@ export class LiveFlow {
     const manifest = this.deps.manifest();
     if (manifest) void this.deps.loadGame().then((module) => module.prepare?.(manifest)).catch(() => undefined);
     const enterAt = Math.max(0, match.joinClosesAtMs + 150 - now);
-    match.timers.push(window.setTimeout(() => void this.enterPlay(match), enterAt));
+    const enter = (): void => { void this.enterPlay(match).catch((error: unknown) => {
+      if (match === this.match) this.deps.fail(error);
+    }); };
+    match.timers.push(window.setTimeout(enter, enterAt));
+    // Android can suspend a timer while Reddit moves the app between surfaces.
+    // Re-check the server clock rather than relying on one wall-clock timeout.
+    const check = (): void => {
+      if (match === this.match && !match.starting && !match.mount && this.deps.clock.now() >= match.joinClosesAtMs + 150) enter();
+    };
+    const pulse = window.setInterval(check, 1000);
+    const resume = (): void => { if (!document.hidden) check(); };
+    document.addEventListener('visibilitychange', resume);
+    match.cleanups.push(() => { window.clearInterval(pulse); document.removeEventListener('visibilitychange', resume); });
   }
 
   private onRoster(match: Match, players: { slot: number; displayName: string }[] | undefined): void {
@@ -286,12 +298,25 @@ export class LiveFlow {
 
   private async enterPlay(match: Match): Promise<void> {
     if (match !== this.match || match.starting) return;
+    if (this.deps.clock.now() >= match.finishAtMs) {
+      remember(null);
+      this.deps.fail(new Error('The race ended while connecting. Join the next race.'));
+      return;
+    }
     match.starting = true;
     this.renderLobby();
     // The roster is final once joining closes; the snapshot says which slot is ours.
     const snapshot = await match.net.poll();
     if (match !== this.match) return;
-    const players = snapshot?.players ?? match.players;
+    if (!snapshot) {
+      // Never start a simulation with a stale/incomplete roster. The heartbeat
+      // retries a bounded request; Leave remains available while reconnecting.
+      match.starting = false;
+      match.status = 'reconnecting';
+      this.renderLobby();
+      return;
+    }
+    const players = snapshot.players;
     const mine = players.find((p) => p.isMe) ?? players.find((p) => p.displayName === match.myName);
     const manifest = this.deps.manifest();
     if (!mine || !manifest || manifest.contentHash !== match.join.contentHash) {
@@ -299,15 +324,25 @@ export class LiveFlow {
       this.deps.fail(new Error('This race is not for this post’s river.'));
       return;
     }
-    let module: GameModule;
     let mountLive: typeof import('./mount.ts').mountLiveMatch;
+    let loadingTimer = 0;
     try {
-      module = await this.deps.loadGame();
-      await module.prepare?.(manifest);
-      mountLive = (await import('./mount.ts')).mountLiveMatch;
+      const loading = (async () => {
+        const module = await this.deps.loadGame();
+        if (match !== this.match) throw new Error('Race closed');
+        await module.prepare?.(manifest);
+        await module.prepareLive?.(manifest, players.map((p) => p.slot));
+        return (await import('./mount.ts')).mountLiveMatch;
+      })();
+      mountLive = await Promise.race([loading, new Promise<never>((_resolve, reject) => {
+        loadingTimer = window.setTimeout(() => reject(new Error('The game took too long to load. Return and join the next race.')), 20_000);
+        match.timers.push(loadingTimer);
+      })]);
     } catch (error) {
       if (match === this.match) this.deps.fail(error);
       return;
+    } finally {
+      window.clearTimeout(loadingTimer);
     }
     if (match !== this.match) return;
     const input = new InputController();

@@ -1,5 +1,32 @@
 # Performance and storage measurements
 
+## Lean touch rendering and lobby recovery — D-050, 2026-12-08
+
+The operator retested Reddit v0.0.9: Redmi Note 13 5G and realme C85 still lagged, and the lobby/countdown sometimes stopped progressing in the **Reddit Android app**. Those are real operator reports; no Android phone is attached to this workspace.
+
+The mobile path now defaults to **Canvas2D, 1x backing and 30 FPS**. Optional scenery/effect textures and scene objects are omitted at creation, ground-log shadows are omitted, terrain is painted at half linear resolution, and off-screen static props/ground logs are not drawn. The same map geometry, beaver animations/hats, logs, lodge, bridges, minimap, gameplay controls and deterministic simulation remain. Desktop keeps the detailed WebGL path. This reduces initialization/drawing demand; the Phaser library download remains unchanged.
+
+Hearth Meadow (96 logs), system headless Chrome on the development Mac, full motion:
+
+| Observation | Earlier full scene | Lean mobile |
+| --- | ---: | ---: |
+| Practice scene objects | 555 | 218 |
+| Eight-player Live objects | about 669 | 333 |
+| Terrain pixels | 1536×1536 (9 MiB RGBA) | 768×768 (2.25 MiB RGBA) |
+| Cloud/mote/caustic/ripple/glow textures prepared | present | none |
+| Character pixels for 8 racers | 40.47 MiB before D-049 | 10.12 MiB (D-049 retained) |
+| Render target | uncapped before D-049, then 60/30 adaptive | 30 from the start |
+
+Source-pixel byte counts estimate canvas/texture sizes, not measured total process/GPU memory. Culling affects rendering only; off-screen logs remain in the engine and minimap.
+
+Lobby recovery addresses independently testable waiting paths: a transport that ignores `AbortSignal` (including a stuck response body) is bounded by an independent deadline. Final snapshot failures retry instead of starting from a stale roster; clock/resume checks reconsider entry, Leave stays available, and a game download/preparation that never completes produces a recoverable error after 20 seconds. Atlas preparation yields between poses and live slots instead of blocking all their painting in a single mount.
+
+With eight local racers and **6× CDP CPU throttling**, an 18-second sample rendered 30.00 FPS in portrait (390×844 backing) and 29.94 FPS in landscape (844×390). Rendered-frame p95 was 34.6 / 35.0 ms respectively. Landscape included two long tasks (maximum 70 ms); no JavaScript errors occurred. These are desktop Canvas2D measurements, not Android GPU/WebView results. Raw conditions, samples and the distinction from unthrottled rAF intervals are in [2026-12-08-lean-render.json](performance/2026-12-08-lean-render.json).
+
+Validation: **918 unit/integration tests, 26 property tests, 27 distinct focused browser checks**, plus typecheck, lint, content validation, generated-bundle checks and production build. The browser coverage includes full local/server replay agreement, 30/60/120 FPS invariance, mobile resize/controls, loading, polling/reconnect and both lobby fault cases. Touch-capability tests also cover embedded surfaces exposing no primary pointer while preserving desktop/hybrid input.
+
+The fault-injection test stalls snapshot fetches while deliberately ignoring abort, then restores transport and confirms entry into the Canvas2D Live race. A separate test holds the Phaser download and checks that the lobby exits into a recoverable error. Physical Android/WebView performance must still be retested after installation; no desktop emulation can establish that result.
+
 ## Heavy daily mobile budgets — D-049, 2026-12-08
 
 The operator observed lag in both Practice and Live on Redmi Note 13 5G and realme C85, while Samsung S23 FE was smooth. Those are operator observations of the previous build, not measurements of this change. No physical phone is connected to this workspace for validation.

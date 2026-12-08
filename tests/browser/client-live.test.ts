@@ -421,4 +421,65 @@ describe('live daily races in the browser', { skip, concurrency: false }, () => 
       await bob.context.close();
     }
   });
+  it('recovers a mobile lobby when the embedded fetch transport ignores abort', async () => {
+    await control('liveNext=16000&realtime=0');
+    const ann = await open('stalled-mobile', '', { width: 390, height: 844 }, undefined, true);
+    try {
+      await ann.page.evaluate(() => {
+        const g = globalThis as unknown as { __holdSnapshots: boolean; __snapshotStarts: number };
+        g.__holdSnapshots = true;
+        g.__snapshotStarts = 0;
+        const original = globalThis.fetch.bind(globalThis);
+        globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+          if (g.__holdSnapshots && String(input).includes('/api/live/match/')) {
+            g.__snapshotStarts++;
+            // Deliberately ignores init.signal, as an embedded transport can.
+            return new Promise<Response>(() => undefined);
+          }
+          return original(input, init);
+        }) as typeof fetch;
+      });
+      await waitScreen(ann.page, 'Launch');
+      await ann.page.click('.launch-play');
+      await waitScreen(ann.page, 'Lobby');
+      await ann.page.waitForFunction(() => (globalThis as unknown as { __snapshotStarts: number }).__snapshotStarts >= 2, null, { timeout: 15_000 });
+      assert.equal(await ann.page.locator('.lobby-leave').isEnabled(), true, 'connection trouble never traps the player');
+      await ann.page.evaluate(() => { (globalThis as unknown as { __holdSnapshots: boolean }).__holdSnapshots = false; });
+      await waitScreen(ann.page, 'LivePlaying', 25_000);
+      const result = await ann.page.evaluate(() => {
+        const g = globalThis as unknown as { __bbLive: { session: { players: unknown[] } }; __bbScene: { game: { renderer: { type: number } } } };
+        return { players: g.__bbLive.session.players.length, renderer: g.__bbScene.game.renderer.type };
+      });
+      assert.equal(result.renderer, 1);
+      assert.ok(result.players >= 1);
+      assert.deepEqual(ann.errors, []);
+    } finally {
+      await control('realtime=1');
+      await ann.context.close();
+    }
+  });
+
+  it('leaves a stalled game download with a recoverable error instead of an endless starting lobby', async () => {
+    if (!browser) throw new Error('no browser');
+    await control('liveNext=16000&realtime=0');
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    try {
+      await context.addCookies([{ name: 'u', value: 'stalled-assets', url: base }]);
+      await context.addInitScript(() => localStorage.setItem('bb:settings', JSON.stringify({ sound: false, reducedMotion: true, helpSeen: true })));
+      let held = 0;
+      await context.route('**/phaser.js', () => { held++; });
+      const ann = await open('stalled-assets', '', { width: 390, height: 844 }, context, true);
+      await waitScreen(ann.page, 'Launch');
+      await ann.page.click('.launch-play');
+      await waitScreen(ann.page, 'Lobby');
+      await waitScreen(ann.page, 'RecoverableError', 40_000);
+      assert.ok(held > 0, 'the game engine request really was stalled');
+      assert.ok(await ann.page.getByRole('button').count() > 0, 'recovery actions stay available');
+      assert.deepEqual(ann.errors, []);
+    } finally {
+      await control('realtime=1');
+      await context.close();
+    }
+  });
+
 });

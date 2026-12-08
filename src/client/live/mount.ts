@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { debugParam } from '../game/runtime.ts';
 import { MiniMap } from '../game/minimap.ts';
 import { RiverScene } from '../game/scene.ts';
+import { leanRendering } from '../game/render-policy.ts';
 import { RenderSurface } from '../game/surface.ts';
 import { hudInset, touchControlInset } from '../game/viewport.ts';
 import { LiveBeaversView } from './beavers.ts';
@@ -61,7 +62,7 @@ export const mountLiveGame = (container: HTMLElement, runtime: LiveRuntime, redu
   });
   const pixels = surface.pixels;
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    type: leanRendering() ? Phaser.CANVAS : Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
     scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio,

@@ -164,6 +164,23 @@ describe('api client', () => {
     assert.deepEqual(Object.keys(sent.frames[0] ?? {}).sort(), ['build', 'direction', 'sample'], 'only contract fields are sent');
   });
 
+  it('bounds a WebView transport that ignores AbortSignal, including a stalled response body', async () => {
+    for (const bodyHangs of [false, true]) {
+      let aborted = false;
+      const fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+        init?.signal?.addEventListener('abort', () => { aborted = true; });
+        if (bodyHangs) return { status: 200, text: () => new Promise<string>(() => undefined) } as Response;
+        return new Promise<Response>(() => undefined);
+      }) as typeof globalThis.fetch;
+      const api = createApiClient({ fetch, timeoutMs: 15, maxAttempts: 1 });
+      const start = performance.now();
+      const error = await failure(api.bootstrap());
+      assert.equal(error.kind, 'timeout');
+      assert.equal(aborted, true);
+      assert.ok(performance.now() - start < 1000, 'the caller settles independently of the stuck transport');
+    }
+  });
+
   it('times out a hung attempt', async () => {
     const { api, calls } = harness(['hang', 'hang'], { timeoutMs: 15 });
     const error = await failure(api.bootstrap({ attempts: 2 }));

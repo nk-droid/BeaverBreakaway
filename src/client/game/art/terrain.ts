@@ -460,10 +460,10 @@ export const paintGround = (ctx: CanvasRenderingContext2D, manifest: DailyManife
 };
 
 /** The game's ground: the whole world at one texture pixel per world pixel. */
-export const paintTerrain = (manifest: DailyManifest, options: Omit<GroundOptions, 'scale' | 'detail'>): HTMLCanvasElement => {
+export const paintTerrain = (manifest: DailyManifest, options: Omit<GroundOptions, 'scale' | 'detail'>, scale = 1): HTMLCanvasElement => {
   const size = manifest.world.widthTiles * TILE_PX;
-  const [c, ctx] = canvas(size, size);
-  paintGround(ctx, manifest, { ...options, scale: 1, detail: 1 });
+  const [c, ctx] = canvas(Math.round(size * scale), Math.round(size * scale));
+  paintGround(ctx, manifest, { ...options, scale, detail: scale });
   return c;
 };
 
@@ -474,10 +474,13 @@ export const BORDER_TINT = 0xc9d6c4;
  * Paints the border forest that nothing can walk behind into the ground,
  * back to front, tinted like the live border sprites.
  */
-export const bakeProps = (terrain: HTMLCanvasElement, props: readonly PropPlacement[], sprites: (p: PropPlacement) => PropSprite): void => {
+export const bakeProps = (terrain: HTMLCanvasElement, props: readonly PropPlacement[], sprites: (p: PropPlacement) => PropSprite, scale = 1): void => {
   const ctx = terrain.getContext('2d');
   if (!ctx) return;
+  ctx.save();
+  ctx.scale(scale, scale);
   drawProps(ctx, props.filter((q) => q.baked), sprites);
+  ctx.restore();
 };
 
 const tintCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();

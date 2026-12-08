@@ -115,7 +115,7 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
       setText(countdown, '…');
       countdown.dataset.phase = 'joining';
     } else if (model.phase === 'starting' || (model.joinClosesAtMs !== null && now >= model.joinClosesAtMs)) {
-      setText(countdown, 'Go!');
+      setText(countdown, model.status === 'reconnecting' ? 'Retrying…' : 'Starting…');
       countdown.dataset.phase = 'starting';
       left = 0;
     } else {
@@ -126,30 +126,36 @@ export const liveLobbyView = (clock: { now(): number }, actions: LobbyActions, i
     ring.style.setProperty('--left', left.toFixed(3));
     ring.dataset.phase = countdown.dataset.phase;
     const closed = model.phase === 'starting' || (model.joinClosesAtMs !== null && now >= model.joinClosesAtMs);
-    leave.toggleAttribute('disabled', closed || model.phase === 'joining');
+    leave.toggleAttribute('disabled', model.phase === 'joining');
+    leave.title = closed ? 'Return to launch; this race continues without you' : 'Leave this room';
   };
 
   // Beavers already seated are redrawn as they are; a newcomer pops onto its stump.
   let seated: Set<number> | null = null;
+  let rosterKey = '';
   const update = (next: LobbyModel): void => {
     model = next;
     showKind(model.guest);
+    const key = model.players.map((p) => `${p.slot}:${p.displayName}:${p.isMe}`).join('|');
     const before = seated;
-    seated = new Set(model.players.map((p) => p.slot));
-    const seats: HTMLElement[] = model.players.map((p) =>
-      h(
-        'li',
-        { class: 'lobby-beaver', data: { me: String(p.isMe), new: String(before !== null && !before.has(p.slot)) } },
-        h('span', { class: 'lobby-stump', attrs: { style: slotStyle(p.slot) } }, icon('beaver')),
-        h('span', { class: 'lobby-name', text: p.displayName }),
-        p.isMe ? h('span', { class: 'lobby-you', text: 'you' }) : null
-      )
-    );
-    // Empty seats show how many more beavers can still join (decorative).
-    for (let i = model.players.length; i < LIVE_RULES.maxPlayers; i += 1) {
-      seats.push(h('li', { class: 'lobby-empty', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'lobby-stump' })));
+    if (key !== rosterKey || seated === null) {
+      rosterKey = key;
+      seated = new Set(model.players.map((p) => p.slot));
+      const seats: HTMLElement[] = model.players.map((p) =>
+        h(
+          'li',
+          { class: 'lobby-beaver', data: { me: String(p.isMe), new: String(before !== null && !before.has(p.slot)) } },
+          h('span', { class: 'lobby-stump', attrs: { style: slotStyle(p.slot) } }, icon('beaver')),
+          h('span', { class: 'lobby-name', text: p.displayName }),
+          p.isMe ? h('span', { class: 'lobby-you', text: 'you' }) : null
+        )
+      );
+      // Empty seats show how many more beavers can still join (decorative).
+      for (let i = model.players.length; i < LIVE_RULES.maxPlayers; i += 1) {
+        seats.push(h('li', { class: 'lobby-empty', attrs: { 'aria-hidden': 'true' } }, h('span', { class: 'lobby-stump' })));
+      }
+      roster.replaceChildren(...seats);
     }
-    roster.replaceChildren(...seats);
     const n = model.players.length;
     setText(seatsTag, `${n}/${LIVE_RULES.maxPlayers}`);
     setText(count, model.phase === 'joining' ? 'Joining the next race…' : `${n} of ${LIVE_RULES.maxPlayers} ${n === 1 ? 'beaver' : 'beavers'} ready${n < 2 ? ' — others can still join' : ''}`);

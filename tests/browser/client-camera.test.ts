@@ -286,7 +286,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
     }
   });
 
-  it('adaptive resolution and resizing mid-round change neither the tick nor the outcome', async () => {
+  it('the lean mobile budget and resizing mid-round change neither the tick nor the outcome', async () => {
     const steady = startRound('phone', { width: 390, height: 844 }, { autopilot: true, waitPlaying: false });
     const resized = startRound('phone', { width: 390, height: 844 }, { autopilot: true, dpr: 3 });
     const [a, b] = await Promise.all([steady, resized]);
@@ -301,7 +301,7 @@ describe('follow camera and mini-map (D-039)', { skip, concurrency: true }, () =
         const now = performance.now();
         for (let t = 0; t < 8000; t += 34) surface.frame(now + t);
         await new Promise<void>((resolve) => queueMicrotask(resolve));
-        return { quality: surface.quality, smaller: surface.ratio < ratio, sameViewport: JSON.stringify(before) === JSON.stringify(surface.size), msaa: g.__bbScene.game.config.antialiasGL, smoothedTime: g.__bbScene.game.loop.smoothStep };
+        return { quality: surface.quality, smaller: surface.ratio <= ratio, sameViewport: JSON.stringify(before) === JSON.stringify(surface.size), msaa: g.__bbScene.game.config.antialiasGL, smoothedTime: g.__bbScene.game.loop.smoothStep };
       });
       assert.deepEqual(quality, { quality: 'low', smaller: true, sameViewport: true, msaa: false, smoothedTime: false });
       const sizes: Size[] = [

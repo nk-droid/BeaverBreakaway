@@ -134,6 +134,10 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
             probe.destroy();
           }
           return {
+            renderer: s.game.renderer.type,
+            sceneObjects: s.children.list.length,
+            terrain: [s.textures.get('bb-terrain').source[0]!.width, s.textures.get('bb-terrain').source[0]!.height],
+            decorativeTextures: s.textures.getTextureKeys().filter((k) => /^bb-(cloud|mote|caustic|ripple|glow)/.test(k)),
             logs: s.runtime.session.manifest.logs.length,
             fps: s.game.loop.fpsLimit,
             quality: d.__bbRender.quality,
@@ -146,7 +150,7 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
           };
         });
         assert.equal(initial.logs, 96);
-        assert.equal(initial.fps, performanceMode ? 30 : 60);
+        assert.equal(initial.fps, desktop ? 60 : 30);
         assert.deepEqual(initial.frame, desktop ? [160, 148] : [80, 74]);
         assert.ok(Math.abs(initial.bodyWidth - 136) < 5, `same world-size beaver: ${initial.bodyWidth}`);
         assert.equal(initial.actors, live ? 8 : 1);
@@ -155,7 +159,13 @@ describe('heavy daily mobile rendering', { skip: !existsSync(CHROME) }, () => {
           initial.capped.every((n) => n >= 58 && n <= 60),
           `60 cap at 60/90/120/144 Hz: ${initial.capped}`
         );
-        if (!desktop) assert.equal(initial.lighting, 'none');
+        if (!desktop) {
+          assert.equal(initial.lighting, 'none');
+          assert.equal(initial.renderer, 1, 'mobile uses Canvas2D');
+          assert.deepEqual(initial.terrain, [768, 768]);
+          assert.deepEqual(initial.decorativeTextures, []);
+          assert.ok(initial.sceneObjects < (live ? 450 : 300));
+        }
         await page.waitForTimeout(1200);
         const idle = await page.evaluate(() => (globalThis as unknown as Debug).__sorts);
         if (!live) assert.ok(idle.reduce((a, b) => a + b, 0) <= 2, `idle sort requests ${idle}`);

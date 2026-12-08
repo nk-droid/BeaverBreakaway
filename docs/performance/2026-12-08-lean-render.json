@@ -1,0 +1,537 @@
+{
+  "label": "lean",
+  "reports": [
+    {
+      "name": "phone-heavy",
+      "width": 390,
+      "height": 844,
+      "dpr": 3,
+      "cpu": 6,
+      "present": {
+        "n": 539,
+        "mean": 33.33153988877121,
+        "p95": 34.60000014305115,
+        "max": 46.60000014305115
+      },
+      "rendererType": 1,
+      "fpsLimit": 30,
+      "logs": 96,
+      "renderedFPS": 30,
+      "draw": {
+        "n": 540,
+        "mean": 1.2392592664118167,
+        "p95": 3.5,
+        "max": 30.59999990463257
+      },
+      "runtime": {
+        "n": 540,
+        "mean": 0.566111108550319,
+        "p95": 2.0999999046325684,
+        "max": 9.199999809265137
+      },
+      "render": {
+        "n": 540,
+        "mean": 1.6807407392395868,
+        "p95": 2.700000047683716,
+        "max": 3.6999998092651367
+      },
+      "raw": {
+        "n": 540,
+        "mean": 16.81814814814814,
+        "p95": 16.799999999999272,
+        "max": 33.399999999999636
+      },
+      "raf": {
+        "n": 1075,
+        "mean": 16.743534883720947,
+        "p95": 16.700000000000728,
+        "max": 33.399999999999636
+      },
+      "calls": {
+        "n": 540,
+        "mean": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "long": {
+        "n": 0,
+        "mean": null,
+        "p95": 0,
+        "max": 0
+      },
+      "framesOver25": 5,
+      "canvas": [
+        390,
+        844
+      ],
+      "objects": 333,
+      "live": {
+        "tick": 486,
+        "mySlot": 7,
+        "players": 8,
+        "beavers": [
+          {
+            "slot": 0,
+            "x": 1562,
+            "y": 13299,
+            "carried": 1,
+            "score": 0,
+            "bumps": 2,
+            "logsLost": 6
+          },
+          {
+            "slot": 1,
+            "x": 17037,
+            "y": 4026,
+            "carried": 6,
+            "score": 16,
+            "bumps": 1,
+            "logsLost": 0
+          },
+          {
+            "slot": 2,
+            "x": 3435,
+            "y": 15150,
+            "carried": 2,
+            "score": 13,
+            "bumps": 2,
+            "logsLost": 0
+          },
+          {
+            "slot": 3,
+            "x": 8904,
+            "y": 17603,
+            "carried": 4,
+            "score": 0,
+            "bumps": 3,
+            "logsLost": 3
+          },
+          {
+            "slot": 4,
+            "x": 6279,
+            "y": 11234,
+            "carried": 8,
+            "score": 7,
+            "bumps": 2,
+            "logsLost": 6
+          },
+          {
+            "slot": 5,
+            "x": 14931,
+            "y": 5842,
+            "carried": 2,
+            "score": 13,
+            "bumps": 2,
+            "logsLost": 0
+          },
+          {
+            "slot": 6,
+            "x": 14886,
+            "y": 10731,
+            "carried": 0,
+            "score": 5,
+            "bumps": 0,
+            "logsLost": 0
+          },
+          {
+            "slot": 7,
+            "x": 8788,
+            "y": 13713,
+            "carried": 3,
+            "score": 0,
+            "bumps": 0,
+            "logsLost": 0
+          }
+        ],
+        "worldLogs": 16,
+        "confirmedBelow": 161,
+        "rollbacks": 80,
+        "resimulated": 381,
+        "net": {
+          "status": "live",
+          "realtime": true,
+          "polls": 14,
+          "messages": 638
+        },
+        "sent": 78,
+        "hash": "3dd866064b5550f109322b0720af704a8c713fa024a4ace6607cb6cce9e63f66",
+        "uptimeMs": 19055,
+        "durationTicks": 1800
+      },
+      "quality": "low",
+      "errors": []
+    },
+    {
+      "name": "landscape-heavy",
+      "width": 844,
+      "height": 390,
+      "dpr": 3,
+      "cpu": 6,
+      "present": {
+        "n": 538,
+        "mean": 33.39479553876756,
+        "p95": 35,
+        "max": 72.09999990463257
+      },
+      "rendererType": 1,
+      "fpsLimit": 30,
+      "logs": 96,
+      "renderedFPS": 29.944444444444443,
+      "draw": {
+        "n": 539,
+        "mean": 1.712987012013876,
+        "p95": 4.299999952316284,
+        "max": 35.80000019073486
+      },
+      "runtime": {
+        "n": 539,
+        "mean": 0.6795918428389173,
+        "p95": 2.3000001907348633,
+        "max": 10.700000047683716
+      },
+      "render": {
+        "n": 539,
+        "mean": 1.7244897928220222,
+        "p95": 2.799999952316284,
+        "max": 16
+      },
+      "raw": {
+        "n": 539,
+        "mean": 16.827087198515706,
+        "p95": 16.799999999999272,
+        "max": 66.79999999999927
+      },
+      "raf": {
+        "n": 1075,
+        "mean": 16.743534883720944,
+        "p95": 16.799999999999272,
+        "max": 66.79999999999927
+      },
+      "calls": {
+        "n": 539,
+        "mean": 0,
+        "p95": 0,
+        "max": 0
+      },
+      "long": {
+        "n": 2,
+        "mean": 62,
+        "p95": 70,
+        "max": 70
+      },
+      "framesOver25": 2,
+      "canvas": [
+        844,
+        390
+      ],
+      "objects": 346,
+      "live": {
+        "tick": 486,
+        "mySlot": 7,
+        "players": 8,
+        "beavers": [
+          {
+            "slot": 0,
+            "x": 10430,
+            "y": 10705,
+            "carried": 0,
+            "score": 0,
+            "bumps": 7,
+            "logsLost": 8
+          },
+          {
+            "slot": 1,
+            "x": 9776,
+            "y": 2889,
+            "carried": 2,
+            "score": 14,
+            "bumps": 1,
+            "logsLost": 3
+          },
+          {
+            "slot": 2,
+            "x": 13206,
+            "y": 5814,
+            "carried": 3,
+            "score": 15,
+            "bumps": 2,
+            "logsLost": 3
+          },
+          {
+            "slot": 3,
+            "x": 5693,
+            "y": 12750,
+            "carried": 0,
+            "score": 4,
+            "bumps": 2,
+            "logsLost": 4
+          },
+          {
+            "slot": 4,
+            "x": 10871,
+            "y": 12660,
+            "carried": 1,
+            "score": 12,
+            "bumps": 2,
+            "logsLost": 3
+          },
+          {
+            "slot": 5,
+            "x": 17121,
+            "y": 2678,
+            "carried": 5,
+            "score": 12,
+            "bumps": 3,
+            "logsLost": 3
+          },
+          {
+            "slot": 6,
+            "x": 14523,
+            "y": 7938,
+            "carried": 2,
+            "score": 1,
+            "bumps": 3,
+            "logsLost": 5
+          },
+          {
+            "slot": 7,
+            "x": 11033,
+            "y": 11451,
+            "carried": 0,
+            "score": 6,
+            "bumps": 2,
+            "logsLost": 2
+          }
+        ],
+        "worldLogs": 19,
+        "confirmedBelow": 161,
+        "rollbacks": 80,
+        "resimulated": 376,
+        "net": {
+          "status": "live",
+          "realtime": true,
+          "polls": 14,
+          "messages": 637
+        },
+        "sent": 77,
+        "hash": "04c81c707328a8c0bc935a2d74daa740c5390ebb4c0dd9896fb77058e3865346",
+        "uptimeMs": 19053,
+        "durationTicks": 1800
+      },
+      "quality": "low",
+      "errors": []
+    }
+  ],
+  "environment": {
+    "host": "development Mac, system headless Chrome",
+    "map": "Hearth Meadow",
+    "logs": 96,
+    "livePlayers": 8,
+    "localBots": 7,
+    "cpuThrottle": 6,
+    "durationPerCaseSeconds": 18,
+    "physicalAndroidDevice": false
+  },
+  "budgetChecks": [
+    {
+      "kind": "phone",
+      "renderer": 1,
+      "sceneObjects": 218,
+      "terrain": [
+        768,
+        768
+      ],
+      "decorativeTextures": [],
+      "logs": 96,
+      "fps": 30,
+      "quality": "low",
+      "actors": 1,
+      "actorBytes": 1326080,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 137.04361471382433,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "top": 0,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        }
+      }
+    },
+    {
+      "kind": "landscape-performance",
+      "renderer": 1,
+      "sceneObjects": 218,
+      "terrain": [
+        768,
+        768
+      ],
+      "decorativeTextures": [],
+      "logs": 96,
+      "fps": 30,
+      "quality": "low",
+      "actors": 1,
+      "actorBytes": 1326080,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 136.97469335174412,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 844,
+          "height": 390,
+          "top": 0,
+          "right": 844,
+          "bottom": 390,
+          "left": 0
+        }
+      }
+    },
+    {
+      "kind": "desktop",
+      "renderer": 2,
+      "sceneObjects": 555,
+      "terrain": [
+        1536,
+        1536
+      ],
+      "decorativeTextures": [
+        "bb-ripple",
+        "bb-caustic-0",
+        "bb-caustic-1",
+        "bb-glow",
+        "bb-cloud",
+        "bb-mote"
+      ],
+      "logs": 96,
+      "fps": 60,
+      "quality": "high",
+      "actors": 1,
+      "actorBytes": 5304320,
+      "frame": [
+        160,
+        148
+      ],
+      "bodyWidth": 136.5196785207133,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "\"\"",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 225,
+          "y": 67,
+          "width": 830,
+          "height": 830,
+          "top": 67,
+          "right": 1055,
+          "bottom": 897,
+          "left": 225
+        }
+      }
+    },
+    {
+      "kind": "live-eight",
+      "renderer": 1,
+      "sceneObjects": 333,
+      "terrain": [
+        768,
+        768
+      ],
+      "decorativeTextures": [],
+      "logs": 96,
+      "fps": 30,
+      "quality": "low",
+      "actors": 8,
+      "actorBytes": 10608640,
+      "frame": [
+        80,
+        74
+      ],
+      "bodyWidth": 134.7779270618226,
+      "capped": [
+        58,
+        59,
+        59,
+        59
+      ],
+      "lighting": "none",
+      "idleSorts": 0,
+      "low": {
+        "quality": "low",
+        "fps": 30
+      },
+      "reduced": {
+        "swaying": 0,
+        "ripples": 0,
+        "field": {
+          "x": 0,
+          "y": 0,
+          "width": 390,
+          "height": 844,
+          "top": 0,
+          "right": 390,
+          "bottom": 844,
+          "left": 0
+        }
+      }
+    }
+  ],
+  "validation": {
+    "unitIntegration": 918,
+    "property": 26,
+    "distinctFocusedBrowserChecks": 27,
+    "releaseCheck": "passed",
+    "stalledSnapshotIgnoringAbort": "recovered into LivePlaying",
+    "stalledEngineDownload": "recoverable error",
+    "physicalAndroidRetest": "pending"
+  }
+}

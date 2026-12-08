@@ -364,6 +364,30 @@ export const paintBeaverAtlas = (resolution: number = BEAVER.res): Atlas => {
   return { canvas: c, resolution, frames };
 };
 
+/** Same atlas, yielding between poses so a mobile lobby keeps responding. */
+export const paintBeaverAtlasAsync = async (resolution: number, pause: () => Promise<void>): Promise<Atlas> => {
+  const fw = BEAVER.w * resolution;
+  const fh = BEAVER.h * resolution;
+  const [c, ctx] = canvas(fw * VIEWS, fh * BEAVER_POSES);
+  const frames: Atlas['frames'] = [];
+  for (let view = 0; view < VIEWS; view += 1) {
+    for (let pose = 0; pose < BEAVER_POSES; pose += 1) {
+      ctx.save();
+      ctx.translate(view * fw, pose * fh);
+      ctx.beginPath();
+      ctx.rect(0, 0, fw, fh);
+      ctx.clip();
+      ctx.scale(resolution, resolution);
+      ctx.translate(BEAVER.ox, BEAVER.oy);
+      paintFrame(ctx, viewAngle(view), poseOf(pose));
+      ctx.restore();
+      frames.push({ name: beaverFrame(view, pose), x: view * fw, y: pose * fh, w: fw, h: fh });
+      await pause();
+    }
+  }
+  return { canvas: c, resolution, frames };
+};
+
 /** One frame on its own canvas (map snapshots draw the beaver at its start). */
 export const paintBeaverFrame = (view: number, pose: number): HTMLCanvasElement => {
   const [c, ctx] = canvas(BEAVER.w * BEAVER.res, BEAVER.h * BEAVER.res);

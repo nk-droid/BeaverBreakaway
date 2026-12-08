@@ -1,9 +1,10 @@
 import * as Phaser from 'phaser';
 import type { GameModule, MountGame } from '../shell/session.ts';
-import { prepaint } from './art/prepaint.ts';
+import { prepaint, prepaintLive } from './art/prepaint.ts';
 import { MiniMap } from './minimap.ts';
 import { debugParam, GameRuntime } from './runtime.ts';
 import { RiverScene } from './scene.ts';
+import { leanRendering } from './render-policy.ts';
 import { RenderSurface } from './surface.ts';
 import { hudInset, touchControlInset } from './viewport.ts';
 
@@ -31,7 +32,7 @@ export const mountGame: MountGame = (container, session, hooks) => {
   });
   const pixels = surface.pixels;
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    type: leanRendering() ? Phaser.CANVAS : Phaser.AUTO,
     parent: container,
     backgroundColor: '#4a7a3c',
     scale: { mode: Phaser.Scale.NONE, width: pixels.width, height: pixels.height, zoom: 1 / surface.ratio },
@@ -70,4 +71,5 @@ export const gameModule: GameModule = {
   // Paints the round's textures ahead (the shell calls this while it loads), so the scene starts at once.
   prepare: (manifest) => prepaint(manifest),
   mountGame,
+  prepareLive: prepaintLive,
 };
